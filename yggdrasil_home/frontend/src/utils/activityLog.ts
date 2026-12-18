@@ -1,6 +1,12 @@
-import type { HAEntityState, HALogbookEvent } from '../types/ha'
+import type {
+  HAAutomationTraceDetail,
+  HAAutomationTraceSummary,
+  HAEntityState,
+  HALogbookEvent,
+} from '../types/ha'
 
 export type ActivityCategory = 'automation' | 'climate' | 'control' | 'sensor' | 'other'
+export type ActivitySeverity = 'normal' | 'ok' | 'warn' | 'error'
 
 export interface ActivityEntry {
   key: string
@@ -12,10 +18,16 @@ export interface ActivityEntry {
   summary: string
   triggerSource: string
   live: boolean
+  severity?: ActivitySeverity
+  detail?: string
+  traceRef?: {
+    itemId: string
+    runId: string
+  }
 }
 
 export function classifyDomain(domain: string): ActivityCategory {
-  if (domain === 'automation' || domain === 'script' || domain === 'scene') return 'automation'
+  if (domain === 'automation' || domain === 'script' || domain === 'scene' || domain === 'trace') return 'automation'
   if (domain === 'climate' || domain === 'water_heater' || domain === 'fan') return 'climate'
   if (
     domain === 'light' ||
@@ -50,7 +62,7 @@ export function normalizeLogbookEvents(
   const out: ActivityEntry[] = []
 
   for (const { ev, live } of combined) {
-    const timeMs = Math.round((ev.when > 1e12 ? ev.when : ev.when * 1000))
+    const timeMs = Math.round(ev.when > 1e12 ? ev.when : ev.when * 1000)
     if (!Number.isFinite(timeMs) || timeMs <= 0) continue
 
     const entityId = ev.entity_id ?? ''
@@ -91,10 +103,182 @@ export function normalizeLogbookEvents(
       summary,
       triggerSource: triggerName,
       live,
+      severity: 'normal',
     })
   }
 
   return out.sort((a, b) => b.timeMs - a.timeMs)
+}
+
+function formatDurationMs(startMs: number, finishIso?: string): string {
+  if (!finishIso) return ''
+  const finishMs = Date.parse(finishIso)
+  if (!Number.isFinite(finishMs) || finishMs < startMs) return ''
+  const diff = finishMs - startMs
+  if (diff < 1000) return `${diff} ms`
+  if (diff < 60000) return `${(diff / 1000).toFixed(1)} s`
+  const mins = Math.floor(diff / 60000)
+  const secs = Math.round((diff % 60000) / 1000)
+  return `${mins}m ${secs}s`
+}
+
+export function normalizeAutomationTraces(
+  traces: HAAutomationTraceSummary[],
+  states: Record<string, HAEntityState>,
+  lang: 'nb' | 'en',
+  minTimeMs = 0
+): ActivityEntry[] {
+  const byItemId = new Map<string, HAEntityState>()
+  for (const s of Object.values(states)) {
+    if (!s.entity_id.startsWith('automation.')) continue
+    const id = String(s.attributes?.id ?? '').trim()
+    if (id) byItemId.set(id, s)
+  }
+
+  const out: ActivityEntry[] = []
+
+  for (const tr of traces) {
+    const startMs = Date.parse(tr.timestamp?.start ?? '')
+    if (!Number.isFinite(startMs) || startMs <= 0) continue
+    if (minTimeMs > 0 && startMs < minTimeMs) continue
+
+    const entity = byItemId.get(tr.item_id)
+    const entityId = entity?.entity_id ?? `automation.${tr.item_id}`
+    const name = String(entity?.attributes?.friendly_name || tr.item_id)
+    const exec = String(tr.script_execution ?? '').trim()
+    const lastStep = String(tr.last_step ?? '').trim()
+    const trig = String(tr.trigger ?? '').trim()
+    const err = String(tr.error ?? '').trim()
+    const dur = formatDurationMs(startMs, tr.timestamp?.finish)
+
+    let severity: ActivitySeverity = 'ok'
+    let summary = ''
+
+    if (err || exec === 'error') {
+      severity = 'error'
+      summary = lang === 'nb'
+        ? `FEIL${err ? `: ${err}` : ''}`
+        : `ERROR${err ? `: ${err}` : ''}`
+    } else if (tr.state === 'running') {
+      severity = 'warn'
+      summary = lang === 'nb'
+        ? `kjører / venter${lastStep ? ` (${lastStep})` : ''}`
+        : `running / waiting${lastStep ? ` (${lastStep})` : ''}`
+    } else if (exec === 'aborted' || exec === 'cancelled') {
+      severity = 'warn'
+      summary = lang === 'nb'
+        ? `avbrutt (${exec}${lastStep ? ` @ ${lastStep}` : ''})`
+        : `aborted (${exec}${lastStep ? ` @ ${lastStep}` : ''})`
+    } else if (exec === 'failed_conditions') {
+      severity = 'warn'
+      summary = lang === 'nb'
+        ? 'stoppet i betingelse (failed_conditions)'
+        : 'stopped at condition (failed_conditions)'
+    } else if (exec === 'failed_single' || exec === 'failed_max_runs') {
+      severity = 'warn'
+      summary = lang === 'nb'
+        ? `hoppet over — kjørte allerede (${exec})`
+        : `skipped — already running (${exec})`
+    } else if (!trig && lastStep === 'action/0') {
+      severity = 'warn'
+      summary = lang === 'nb'
+        ? 'fullført ved action/0 uten trigger-ID (manuelt kjørt på choose?)'
+        : 'finished at action/0 without trigger ID (manual run on choose?)'
+    } else {
+      severity = 'ok'
+      summary = lang === 'nb'
+        ? `fullført${dur ? ` (${dur})` : ''}`
+        : `finished${dur ? ` (${dur})` : ''}`
+    }
+
+    const detailParts: string[] = []
+    if (trig) detailParts.push(`trigger: ${trig}`)
+    else detailParts.push(lang === 'nb' ? 'trigger: manuell / ingen' : 'trigger: manual / none')
+    if (lastStep) detailParts.push(`${lang === 'nb' ? 'siste steg' : 'last step'}: ${lastStep}`)
+    if (exec) detailParts.push(`status: ${exec}`)
+    if (dur) detailParts.push(dur)
+
+    out.push({
+      key: `trace|${tr.item_id}|${tr.run_id}`,
+      timeMs: startMs,
+      category: 'automation',
+      domain: 'trace',
+      entityId,
+      name,
+      summary,
+      triggerSource: trig,
+      live: tr.state === 'running',
+      severity,
+      detail: detailParts.join(' · '),
+      traceRef: { itemId: tr.item_id, runId: tr.run_id },
+    })
+  }
+
+  return out.sort((a, b) => b.timeMs - a.timeMs)
+}
+
+export function formatTraceDetailAsLines(detail: HAAutomationTraceDetail, locale: string): string[] {
+  const lines: string[] = []
+  const header = [
+    `item_id: ${detail.item_id}`,
+    `run_id: ${detail.run_id}`,
+    `state: ${detail.state}`,
+    detail.script_execution ? `execution: ${detail.script_execution}` : '',
+    detail.trigger ? `trigger: ${detail.trigger}` : 'trigger: (none / manual)',
+    detail.last_step ? `last_step: ${detail.last_step}` : '',
+    detail.error ? `ERROR: ${detail.error}` : '',
+  ]
+    .filter(Boolean)
+    .join(' | ')
+  lines.push(header)
+
+  if (!detail.trace || typeof detail.trace !== 'object') return lines
+
+  const flatSteps: Array<{ path: string; ts: string; result?: Record<string, unknown>; error?: string; vars?: Record<string, unknown> }> = []
+  for (const [path, list] of Object.entries(detail.trace)) {
+    if (!Array.isArray(list)) continue
+    for (const step of list) {
+      flatSteps.push({
+        path,
+        ts: step.timestamp ?? '',
+        result: step.result,
+        error: step.error,
+        vars: step.changed_variables,
+      })
+    }
+  }
+  flatSteps.sort((a, b) => a.ts.localeCompare(b.ts))
+
+  for (const st of flatSteps) {
+    const ms = Date.parse(st.ts)
+    const timeStr = Number.isFinite(ms)
+      ? new Date(ms).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      : st.ts
+    const parts = [`${timeStr}  ${st.path}`]
+    if (st.result && Object.keys(st.result).length > 0) {
+      parts.push(`result=${JSON.stringify(st.result)}`)
+    }
+    if (st.vars && 'trigger' in st.vars && st.vars.trigger && typeof st.vars.trigger === 'object') {
+      const trigObj = st.vars.trigger as Record<string, unknown>
+      const trigInfo = [
+        trigObj.platform ? `platform=${String(trigObj.platform)}` : '',
+        trigObj.id !== undefined ? `id=${String(trigObj.id)}` : '',
+        trigObj.now ? `now=${String(trigObj.now)}` : '',
+      ].filter(Boolean)
+      if (trigInfo.length > 0) parts.push(`trigger{${trigInfo.join(', ')}}`)
+    }
+    if (st.error) parts.push(`ERROR: ${st.error}`)
+    lines.push(parts.join('  '))
+  }
+
+  return lines
+}
+
+export function mergeActivityEntries(
+  logbookEntries: ActivityEntry[],
+  traceEntries: ActivityEntry[]
+): ActivityEntry[] {
+  return [...traceEntries, ...logbookEntries].sort((a, b) => b.timeMs - a.timeMs)
 }
 
 export function formatActivityAsText(
@@ -114,8 +298,9 @@ export function formatActivityAsText(
         second: '2-digit',
       })
       const idPart = entry.entityId && entry.entityId !== entry.name ? ` (${entry.entityId})` : ''
-      const viaPart = entry.triggerSource ? ` [${byLabel} ${entry.triggerSource}]` : ''
-      return `${ts} | [${entry.domain}] ${entry.name}${idPart}: ${entry.summary}${viaPart}`
+      const viaPart = entry.triggerSource && !entry.detail ? ` [${byLabel} ${entry.triggerSource}]` : ''
+      const detailPart = entry.detail ? ` — ${entry.detail}` : ''
+      return `${ts} | [${entry.domain}] ${entry.name}${idPart}: ${entry.summary}${viaPart}${detailPart}`
     })
     .join('\n')
 }
@@ -153,6 +338,21 @@ export function createDemoLogbookEvents(nowMs: number): HALogbookEvent[] {
       name: 'Demo Hallway Light',
       state: 'on',
       context_name: 'Demo Motion Hallway',
+    },
+  ]
+}
+
+export function createDemoTraces(nowMs: number): HAAutomationTraceSummary[] {
+  const iso = (minAgo: number, plusMs = 0) => new Date(nowMs - minAgo * 60000 + plusMs).toISOString()
+  return [
+    {
+      item_id: 'vanaheim_demo_night_heating',
+      run_id: 'demo_run_1',
+      state: 'stopped',
+      script_execution: 'finished',
+      timestamp: { start: iso(2), finish: iso(2, 180) },
+      trigger: 'time',
+      last_step: 'action/0/choose/0/sequence/0',
     },
   ]
 }

@@ -1145,6 +1145,8 @@ export function App() {
               states={states}
               liveEvents={liveLogEvents}
               fetchLogbook={fetchLogbookEvents}
+              fetchAutomationTraces={fetchAutomationTraces}
+              fetchAutomationTraceDetail={fetchAutomationTraceDetail}
               demo={config.mode === 'demo'}
               connected={healthReady}
             />
