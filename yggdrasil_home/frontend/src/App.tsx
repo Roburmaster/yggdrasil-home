@@ -888,9 +888,13 @@ export function App() {
               )}
             </button>
 
-            <button type="button" onClick={() => setLoadOpen(true)}
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border border-teal-500/35 bg-teal-500/10 text-teal-200 hover:border-teal-300 cursor-pointer">
-              <Zap size={14}/>{t.loadControl.title}
+            <button
+              type="button"
+              onClick={() => setLoadOpen(true)}
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border border-amber-500/35 bg-gradient-to-r from-amber-500/10 to-orange-500/10 text-amber-200 hover:border-amber-400/60 hover:text-white transition cursor-pointer"
+            >
+              <Zap className="w-3.5 h-3.5 text-amber-400" />
+              <span>{t.loadControl.title}</span>
             </button>
 
             {/* Egen knapp for 2D/3D Energikart */}

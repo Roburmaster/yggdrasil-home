@@ -5,7 +5,7 @@ import type { HAEntityState } from '../types/ha'
 import { formatNumberNb, bindingValue, parseNumericState } from '../utils/format'
 
 interface EffektvaktCardProps {
-  onLoadPlan: () => void
+  onLoadPlan?: () => void
   effektkuttEntity?: HAEntityState
   savedTempEntity?: HAEntityState
   tvClimate?: HAEntityState
@@ -209,9 +209,15 @@ export function EffektvaktCard({
             <span className="text-emerald-400 font-medium">{t.resetRuleLabel}</span> {t.resetRuleText}
           </div>
         </div>
-        <button type="button" onClick={onLoadPlan} className="rounded-lg border border-teal-400/40 text-teal-200 px-3 py-2 font-semibold cursor-pointer">
-          {t.loadControl.title}
-        </button>
+        {onLoadPlan && (
+          <button
+            type="button"
+            onClick={onLoadPlan}
+            className="rounded-lg border border-amber-400/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 px-3 py-2 font-semibold transition cursor-pointer"
+          >
+            {t.loadControl.title}
+          </button>
+        )}
         {onOpenYamlPackage && (
           <button
             type="button"

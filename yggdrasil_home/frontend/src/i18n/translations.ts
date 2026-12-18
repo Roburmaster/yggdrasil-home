@@ -284,7 +284,25 @@ export const TRANSLATIONS = {
       "ready": "Klar for pause",
       "example": "Prøv en tenkt time",
       "exampleValue": "Forbruk uten kutt (kWh)",
-      "exampleAfter": "Beregnet med planen (kWh)"
+      "exampleAfter": "Beregnet med planen (kWh)",
+      "suspiciousEnergy": "Obs: Denne sensoren ser ut som et total-, dags- eller prognosefelt. Velg en timesensor som nullstilles hver klokketime.",
+      "conflictPeakGuard": "Eksisterende Effektvakt ble oppdaget i HA. Deaktiver gammel effektvakt for de samme enhetene før du slår på Smart laststyring, så de ikke motarbeider hverandre.",
+      "summaryLoads": "Valgte enheter",
+      "summaryWatts": "Totalt kuttpotensial",
+      "firstOut": "Pauses først",
+      "quickWatts": "Hurtigvalg effekt",
+      "previewYaml": "Forhåndsvis YAML",
+      "hideYaml": "Skjul YAML",
+      "copyYaml": "Kopier YAML",
+      "copiedYaml": "Kopiert!",
+      "issues": {
+        "missing": "Utilgjengelig eller ukjent i HA.",
+        "state": "Ustøttet tilstand (termostat må være i heat/off, bryter i on/off).",
+        "no_temp": "Mangler romtemperatur eller enkelt temperaturmål (°C).",
+        "range": "Måltemperatur over 35 °C støttes ikke (kun °C).",
+        "min_temp": "Laveste mål er under termostatens tillatte minimumstemperatur.",
+        "max_temp": "Laveste mål er over termostatens tillatte maksimumstemperatur."
+      }
     },
     effektvaktTitle: 'Effektvakt',
     effektvaktCutActive: (temp: number) => `Aktivt kutt · varme senket til ${temp} °C`,
@@ -1091,7 +1109,25 @@ export const TRANSLATIONS = {
       "ready": "Ready to pause",
       "example": "Try a sample hour",
       "exampleValue": "Usage without reductions (kWh)",
-      "exampleAfter": "Estimated with plan (kWh)"
+      "exampleAfter": "Estimated with plan (kWh)",
+      "suspiciousEnergy": "Heads up: This sensor looks like a daily, lifetime total or forecast sensor. Pick an hourly sensor that resets every clock hour.",
+      "conflictPeakGuard": "Existing Peak Guard detected in HA. Disable legacy Peak Guard for overlapping devices before turning on Smart load control so they never fight each other.",
+      "summaryLoads": "Selected devices",
+      "summaryWatts": "Total reduction capacity",
+      "firstOut": "Pauses first",
+      "quickWatts": "Quick power presets",
+      "previewYaml": "Preview YAML",
+      "hideYaml": "Hide YAML",
+      "copyYaml": "Copy YAML",
+      "copiedYaml": "Copied!",
+      "issues": {
+        "missing": "Unavailable or unknown in HA.",
+        "state": "Unsupported mode (thermostat must be heat/off, switch on/off).",
+        "no_temp": "Missing room temperature or single setpoint (°C).",
+        "range": "Target temperature above 35 °C is not supported (°C only).",
+        "min_temp": "Lowest target is below this thermostat's minimum supported temperature.",
+        "max_temp": "Lowest target is above this thermostat's maximum supported temperature."
+      }
     },
     effektvaktTitle: 'Peak Guard',
     effektvaktCutActive: (temp: number) => `Cut active · heater lowered to ${temp} °C`,

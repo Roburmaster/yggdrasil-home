@@ -5,10 +5,13 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.1-alpha.3 (2026-12-18)
 
 ### Added
-- **Smart load control** guides you through an hourly target, device priorities and a preview. Test a sample hour or seven days of home usage, then export an opt-in Home Assistant package with staged pauses, temperature limits and automatic recovery. The existing single-heater Peak Guard remains available.
+- **Smart Load Control (3-Step Wizard & Standalone HA Core Package):** Guided bilingual (`NO` / `EN`) wizard for setting an hourly kWh target, prioritizing up to 12 thermostats (`°C`) and approved switches via drag-and-drop or arrows with 1-tap wattage presets and auto-suggested measured power, running live + 7-day historical simulations, previewing/copying YAML, and exporting an opt-in Home Assistant Core package (`packages/yggdrasil_load_control.yaml`, starts `off` after every restart).
+- **Safety Guardrails & Conflict Protection:** Enforces per-device temperature floors (with `0.5 °C` hysteresis), max pause timeouts, reverse-order gradual recovery (`0.1 kWh` margin), 10-minute anti-chattering cooldowns, `:xx:10` hour-rollover protection against Utility Meter reset races, deadlock-free helper recovery, automatic sensor-sanity and legacy Peak Guard conflict warnings, and zero helper/automation ID overlap with the existing single-heater Peak Guard.
+
+---
 
 ## v0.1.1-alpha.2 (2026-12-18)
 
