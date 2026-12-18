@@ -23,6 +23,7 @@ import {
   Wifi,
   WifiOff,
   Archive,
+  ScrollText,
   ShieldCheck,
   Workflow,
   Zap,
@@ -41,6 +42,7 @@ import { PowerChart } from './components/PowerChart'
 import { PowerConsumersView } from './components/PowerConsumersView'
 import { WelcomeSetupView } from './components/WelcomeSetupView'
 
+const ActivityLogView = lazy(() => import('./components/ActivityLogView'))
 const ArchivePanel = lazy(() => import('./components/ArchivePanel'))
 const Heimdall = lazy(() => import('./components/Heimdall'))
 const VanaheimView = lazy(() => import('./vanaheim/VanaheimView'))
@@ -103,6 +105,8 @@ export function App() {
     fetchHaStructure,
     fetchAutomationTraces,
     fetchAutomationTraceDetail,
+    liveLogEvents,
+    fetchLogbookEvents,
     refreshHistory,
   } = useHomeAssistant(historyHours)
 
@@ -261,6 +265,7 @@ export function App() {
   const isFloorplanTab = activeTab === 'floorplan'
   const isVanaheimTab = activeTab === 'vanaheim'
   const isMimirTab = activeTab === 'mimir'
+  const isActivityTab = activeTab === 'activity'
   const backupConnected = config.mode === 'live' && status === 'connected' && snapshotReady
   const isHeimdallTab = activeTab === 'heimdall'
 
@@ -846,32 +851,32 @@ export function App() {
           />
         ) : (
         <>
-        {/* Navigasjon: Visninger + Fancy Strømbrukere-knapp + Tilpass / Minimer alle */}
-        <nav className="glass-card rounded-2xl px-3 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        {/* 2-rads navigasjon: Systemmoduler øverst, brukerens visninger nederst */}
+        <nav className="glass-card rounded-2xl px-3 py-2.5 flex flex-col gap-2">
+          {/* Rad 1: Systemmoduler (Energikart, Strømbrukere, Smart laststyring, Vanaheim, Heimdall, Mímir, Hugin) */}
           <div className="flex items-center gap-1.5 flex-wrap">
-            {/* Oversikt og brukerens egne visninger */}
-            {views.map((view) => {
-              const active = activeTab === view.id
-              return (
-                <button
-                  key={view.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveTab(view.id)
-                  }}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
-                    active
-                      ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-100'
-                      : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
-                  }`}
-                >
-                  <LayoutDashboard className="w-3.5 h-3.5" />
-                  <span>{view.isDefaultOverview ? t.navOverview : view.name}</span>
-                </button>
-              )
-            })}
+            <span className="hidden sm:inline text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-1.5 select-none">
+              {t.navModulesLabel}
+            </span>
 
-            {/* Egen fancy knapp for Strømbrukere ("hva bruker hva") */}
+            {/* 2D/3D Energikart */}
+            <button
+              type="button"
+              onClick={() => {
+                setEditMode(false)
+                setActiveTab('floorplan')
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                isFloorplanTab
+                  ? 'bg-gradient-to-r from-cyan-500/25 via-blue-500/25 to-violet-500/25 border-cyan-400/55 text-white shadow-[0_0_20px_-6px_rgba(34,211,238,0.6)]'
+                  : 'bg-gradient-to-r from-cyan-500/10 to-violet-500/10 border-cyan-500/30 text-cyan-200 hover:border-cyan-400/60 hover:text-white'
+              }`}
+            >
+              <Box className="w-3.5 h-3.5 text-cyan-400" />
+              <span>{t.navFloorplan}</span>
+            </button>
+
+            {/* Strømbrukere */}
             <button
               type="button"
               onClick={() => {
@@ -893,6 +898,7 @@ export function App() {
               )}
             </button>
 
+            {/* Smart laststyring */}
             <button
               type="button"
               onClick={() => setLoadOpen(true)}
@@ -902,24 +908,7 @@ export function App() {
               <span>{t.loadControl.title}</span>
             </button>
 
-            {/* Egen knapp for 2D/3D Energikart */}
-            <button
-              type="button"
-              onClick={() => {
-                setEditMode(false)
-                setActiveTab('floorplan')
-              }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
-                isFloorplanTab
-                  ? 'bg-gradient-to-r from-cyan-500/25 via-blue-500/25 to-violet-500/25 border-cyan-400/55 text-white shadow-[0_0_20px_-6px_rgba(34,211,238,0.6)]'
-                  : 'bg-gradient-to-r from-cyan-500/10 to-violet-500/10 border-cyan-500/30 text-cyan-200 hover:border-cyan-400/60 hover:text-white'
-              }`}
-            >
-              <Box className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{t.navFloorplan}</span>
-            </button>
-
-            {/* Egen topp-fane for Vanaheim (Blueprint-automasjon) */}
+            {/* Vanaheim (Blueprint-automasjon) */}
             <button
               type="button"
               onClick={() => {
@@ -936,6 +925,7 @@ export function App() {
               <span>{t.navVanaheim}</span>
             </button>
 
+            {/* Heimdall (Systemhelse) */}
             <button
               type="button"
               aria-pressed={isHeimdallTab}
@@ -950,6 +940,23 @@ export function App() {
               <span>Heimdall</span>
             </button>
 
+            {/* Hugin · Logg (Aktivitetslogg) */}
+            <button
+              type="button"
+              aria-pressed={isActivityTab}
+              title={t.activityLog.title}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                isActivityTab
+                  ? 'bg-gradient-to-r from-emerald-500/30 via-green-500/20 to-teal-500/25 border-emerald-400/60 text-white shadow-[0_0_20px_-6px_rgba(52,211,153,0.6)]'
+                  : 'bg-gradient-to-r from-emerald-500/10 to-teal-500/10 border-emerald-500/35 text-emerald-200 hover:border-emerald-400/60 hover:text-white'
+              }`}
+              onClick={() => { setEditMode(false); setActiveTab('activity') }}
+            >
+              <ScrollText className="w-3.5 h-3.5 text-emerald-300" />
+              <span>{t.activityLog.tab}</span>
+            </button>
+
+            {/* Mímir · Backup (Ingress-beskyttet) */}
             {serverInfo.canReset && (
               <button
                 type="button"
@@ -966,90 +973,121 @@ export function App() {
                 <span>{t.archive.tab}</span>
               </button>
             )}
-
-            {/* + Ny visning */}
-            <button
-              type="button"
-              onClick={() => setNewViewOpen(true)}
-              className="px-3 py-2 rounded-xl text-xs font-medium bg-slate-900/50 border border-dashed border-slate-700 text-slate-300 hover:text-cyan-200 hover:border-cyan-500/50 flex items-center gap-1.5 transition cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{t.newView}</span>
-            </button>
           </div>
 
-          {/* Høyre kontroller for aktiv kortvisning */}
-          {activeView && (
+          {/* Rad 2: Brukerens visninger + kontroller for aktiv visning */}
+          <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 flex-wrap">
-              {activeView.cards.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setAllCardsCollapsed(activeView.id, !allCollapsedInActiveView)}
-                  className="px-3 py-2 rounded-xl text-xs font-medium bg-slate-900/80 border border-slate-800 hover:border-slate-600 text-slate-300 hover:text-white flex items-center gap-1.5 transition cursor-pointer"
-                >
-                  {allCollapsedInActiveView ? (
-                    <>
-                      <ChevronsUpDown className="w-3.5 h-3.5 text-cyan-400" />
-                      <span>{t.expandAll}</span>
-                    </>
-                  ) : (
-                    <>
-                      <ChevronsDownUp className="w-3.5 h-3.5 text-slate-400" />
-                      <span>{t.collapseAll}</span>
-                    </>
-                  )}
-                </button>
-              )}
+              <span className="hidden sm:inline text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-1.5 select-none">
+                {t.navViewsLabel}
+              </span>
 
+              {/* Oversikt og brukerens egne visninger */}
+              {views.map((view) => {
+                const active = activeTab === view.id
+                return (
+                  <button
+                    key={view.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(view.id)
+                    }}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                      active
+                        ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-100'
+                        : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
+                    }`}
+                  >
+                    <LayoutDashboard className="w-3.5 h-3.5" />
+                    <span>{view.isDefaultOverview ? t.navOverview : view.name}</span>
+                  </button>
+                )
+              })}
+
+              {/* + Ny visning */}
               <button
                 type="button"
-                onClick={() => setAddCardOpen(true)}
-                className="px-3 py-2 rounded-xl text-xs font-semibold bg-cyan-500/15 border border-cyan-500/35 hover:bg-cyan-500/25 text-cyan-200 flex items-center gap-1.5 transition cursor-pointer"
+                onClick={() => setNewViewOpen(true)}
+                className="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900/50 border border-dashed border-slate-700 text-slate-300 hover:text-cyan-200 hover:border-cyan-500/50 flex items-center gap-1.5 transition cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>{t.addCard}</span>
+                <span>{t.newView}</span>
               </button>
-
-              <button
-                type="button"
-                onClick={() => setEditMode((v) => !v)}
-                className={`px-3 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition cursor-pointer ${
-                  editMode
-                    ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200'
-                    : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:text-white'
-                }`}
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                <span>{editMode ? t.doneCustomizing : t.customizeView}</span>
-              </button>
-
-              {editMode && activeView.isDefaultOverview && (
-                <button
-                  type="button"
-                  onClick={resetOverview}
-                  title={t.resetOverview}
-                  className="px-2.5 py-2 rounded-xl text-xs bg-slate-900 border border-slate-700 text-slate-300 hover:text-white flex items-center gap-1 transition cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-              )}
-
-              {editMode && !activeView.isDefaultOverview && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    deleteView(activeView.id)
-                    setEditMode(false)
-                  }}
-                  title={t.deleteView}
-                  className="px-2.5 py-2 rounded-xl text-xs bg-rose-500/15 border border-rose-500/35 text-rose-300 hover:bg-rose-500/25 flex items-center gap-1 transition cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{t.deleteView}</span>
-                </button>
-              )}
             </div>
-          )}
+
+            {/* Høyre kontroller for aktiv kortvisning */}
+            {activeView && (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {activeView.cards.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setAllCardsCollapsed(activeView.id, !allCollapsedInActiveView)}
+                    className="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900/80 border border-slate-800 hover:border-slate-600 text-slate-300 hover:text-white flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    {allCollapsedInActiveView ? (
+                      <>
+                        <ChevronsUpDown className="w-3.5 h-3.5 text-cyan-400" />
+                        <span>{t.expandAll}</span>
+                      </>
+                    ) : (
+                      <>
+                        <ChevronsDownUp className="w-3.5 h-3.5 text-slate-400" />
+                        <span>{t.collapseAll}</span>
+                      </>
+                    )}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setAddCardOpen(true)}
+                  className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-500/15 border border-cyan-500/35 hover:bg-cyan-500/25 text-cyan-200 flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{t.addCard}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setEditMode((v) => !v)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition cursor-pointer ${
+                    editMode
+                      ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200'
+                      : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>{editMode ? t.doneCustomizing : t.customizeView}</span>
+                </button>
+
+                {editMode && activeView.isDefaultOverview && (
+                  <button
+                    type="button"
+                    onClick={resetOverview}
+                    title={t.resetOverview}
+                    className="px-2.5 py-1.5 rounded-xl text-xs bg-slate-900 border border-slate-700 text-slate-300 hover:text-white flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
+                {editMode && !activeView.isDefaultOverview && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      deleteView(activeView.id)
+                      setEditMode(false)
+                    }}
+                    title={t.deleteView}
+                    className="px-2.5 py-1.5 rounded-xl text-xs bg-rose-500/15 border border-rose-500/35 text-rose-300 hover:bg-rose-500/25 flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{t.deleteView}</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </nav>
 
         {/* Demo / Feilbanner */}
@@ -1093,6 +1131,24 @@ export function App() {
             serviceBusy={serviceBusy}
             onCallService={callEntityService}
           />
+        )}
+
+        {isActivityTab && (
+          <Suspense
+            fallback={
+              <div className="glass-card rounded-2xl p-12 text-center text-sm text-slate-400">
+                {t.activityLog.loading}
+              </div>
+            }
+          >
+            <ActivityLogView
+              states={states}
+              liveEvents={liveLogEvents}
+              fetchLogbook={fetchLogbookEvents}
+              demo={config.mode === 'demo'}
+              connected={healthReady}
+            />
+          </Suspense>
         )}
 
         {serverInfo.canReset && isMimirTab && (

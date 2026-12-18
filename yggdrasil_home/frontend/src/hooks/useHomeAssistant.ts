@@ -27,6 +27,7 @@ import type {
   HABackupConfigUpdate,
   HAConnectionConfig,
   HAEntityState,
+  HALogbookEvent,
   HistoryPoint,
   HourlyStatEntry,
 } from '../types/ha'
@@ -99,6 +100,7 @@ export function useHomeAssistant(historyHours: number) {
     config.mode === 'demo' ? createDemoMonthlyStats() : []
   )
   const [energySnapshot, setEnergySnapshot] = useState<EnergyEngineSnapshot | null>(null)
+  const [liveLogEvents, setLiveLogEvents] = useState<HALogbookEvent[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [serviceBusy, setServiceBusy] = useState<string | null>(null)
 
@@ -290,6 +292,7 @@ export function useHomeAssistant(historyHours: number) {
           }
         },
         onStateChanged: (entityId, newState) => {
+          const prevEntity = statesRef.current[entityId]
           if (newState === null) {
             setStates(prev => {
               const next = { ...prev }
@@ -299,6 +302,40 @@ export function useHomeAssistant(historyHours: number) {
             return
           }
           setStates((prev) => ({ ...prev, [entityId]: newState }))
+
+          // Record meaningful live activations/changes (skip noisy numeric sensor ticks)
+          const domain = entityId.split('.')[0] ?? ''
+          const isNumericSensor = domain === 'sensor' && Boolean(newState.attributes?.unit_of_measurement)
+          const stateChanged = prevEntity !== undefined && prevEntity.state !== newState.state
+          const triggeredChanged =
+            domain === 'automation' &&
+            newState.attributes?.last_triggered &&
+            newState.attributes.last_triggered !== prevEntity?.attributes?.last_triggered
+          const targetTempChanged =
+            domain === 'climate' &&
+            prevEntity !== undefined &&
+            typeof newState.attributes?.temperature === 'number' &&
+            newState.attributes.temperature !== prevEntity.attributes?.temperature
+          if (!isNumericSensor && (stateChanged || triggeredChanged || targetTempChanged)) {
+            const whenSec = (Date.parse(newState.last_updated) || Date.now()) / 1000
+            const friendly = String(newState.attributes?.friendly_name ?? entityId)
+            const msg = triggeredChanged
+              ? 'triggered'
+              : targetTempChanged && !stateChanged
+                ? `target ${newState.attributes.temperature} °C`
+                : undefined
+            setLiveLogEvents(prev => [
+              {
+                when: whenSec,
+                entity_id: entityId,
+                domain,
+                name: friendly,
+                state: newState.state,
+                message: msg,
+              },
+              ...prev.slice(0, 199),
+            ])
+          }
 
           const b = liveBindingsRef.current
           if (entityId === b.totalPower || entityId === b.primaryClimatePower) {
@@ -724,6 +761,11 @@ export function useHomeAssistant(historyHours: number) {
     ): Promise<HAAutomationTraceDetail | null> => {
       if (config.mode !== 'live' || !clientRef.current) return null
       return clientRef.current.fetchAutomationTraceDetail(itemId, runId)
+    },
+    liveLogEvents,
+    fetchLogbookEvents: async (hoursBack: number): Promise<HALogbookEvent[]> => {
+      if (config.mode !== 'live' || !clientRef.current) return []
+      return clientRef.current.fetchLogbookEvents(hoursBack)
     },
     refreshHistory: () => refreshLiveHistory(historyHours),
   }

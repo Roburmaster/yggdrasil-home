@@ -30,4 +30,4 @@ export interface DashboardViewConfig {
   cards: DashboardCardConfig[]
 }
 
-export type ActiveTabId = 'consumers' | 'floorplan' | 'vanaheim' | 'heimdall' | 'mimir' | string
+export type ActiveTabId = 'consumers' | 'floorplan' | 'vanaheim' | 'heimdall' | 'mimir' | 'activity' | string

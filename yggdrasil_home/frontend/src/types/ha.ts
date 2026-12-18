@@ -210,3 +210,21 @@ export interface HABackupApi {
   startAutomatic: () => Promise<void>
   deleteBackup: (backupId: string) => Promise<void>
 }
+
+export interface HALogbookEvent {
+  when: number // Unix timestamp in seconds (from HA logbook/get_events with timestamp=True)
+  name?: string
+  message?: string
+  entity_id?: string
+  state?: string
+  domain?: string
+  context_id?: string
+  context_name?: string
+  context_message?: string
+  context_entity_id?: string
+  context_entity_id_name?: string
+  context_domain?: string
+  context_service?: string
+  context_event_type?: string
+  context_user_id?: string
+}

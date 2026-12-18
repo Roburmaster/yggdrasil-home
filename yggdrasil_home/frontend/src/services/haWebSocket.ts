@@ -8,6 +8,7 @@ import type {
   HABackupConfigUpdate,
   HABackupInfoResponse,
   HAEntityState,
+  HALogbookEvent,
   HistoryPoint,
   HourlyStatEntry,
 } from '../types/ha'
@@ -487,5 +488,16 @@ export class HAWebSocketClient {
 
   async deleteBackup(backupId: string): Promise<void> {
     await this.sendCommand({ type: 'backup/delete', backup_id: backupId })
+  }
+
+  async fetchLogbookEvents(hoursBack: number): Promise<HALogbookEvent[]> {
+    const end = new Date()
+    const start = new Date(end.getTime() - hoursBack * 3600 * 1000)
+    const res = await this.sendCommand<HALogbookEvent[]>({
+      type: 'logbook/get_events',
+      start_time: start.toISOString(),
+      end_time: end.toISOString(),
+    })
+    return Array.isArray(res) ? res : []
   }
 }
