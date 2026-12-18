@@ -20,8 +20,8 @@ it.each(['nb', 'en'] as const)('renders tabs, demo note and gates tablets (%s)',
   for (const label of [r.title, r.tabInbox, r.tabMap, r.tabPair, r.demoNote]) expect(demo).toContain(label)
   expect(render(null)).toContain(r.unavailable)
   expect(render(null, true)).toContain(r.waiting)
-  // First visit stores a one-week baseline so old devices do not flood the inbox.
-  expect(saveShared).toHaveBeenCalledWith('ratatosk', expect.objectContaining({ dismissed: [] }))
+  // Demo mode must never write demo inbox state to live shared storage.
+  expect(saveShared).not.toHaveBeenCalled()
 })
 
 it('keeps nb and en Ratatosk strings in sync', () => {

@@ -28,12 +28,12 @@ interface Props {
 
 type Tab = 'inbox' | 'map' | 'pair'
 
-function loadStored(): RatatoskStored {
-  const stored = parseStored(shared.ratatosk)
-  if (stored) return stored
-  const first = firstRunStored(Math.floor(Date.now() / 1000))
-  saveShared('ratatosk', first)
-  return first
+function initialStored(isDemo: boolean): RatatoskStored {
+  if (!isDemo) {
+    const stored = parseStored(shared.ratatosk)
+    if (stored) return stored
+  }
+  return firstRunStored(Math.floor(Date.now() / 1000))
 }
 
 export default function RatatoskView({ api, states, connecting }: Props) {
@@ -46,11 +46,19 @@ export default function RatatoskView({ api, states, connecting }: Props) {
   const [registryError, setRegistryError] = useState(false)
   const [zha, setZha] = useState<ZhaDevice[] | null>(null)
   const [zhaState, setZhaState] = useState<'idle' | 'loading' | 'missing' | 'error'>('idle')
-  const [stored, setStored] = useState<RatatoskStored>(loadStored)
+  const [stored, setStored] = useState<RatatoskStored>(() => initialStored(Boolean(api?.demo)))
   const [focus, setFocus] = useState<string | null>(null)
   const [pairVia, setPairVia] = useState<string | undefined>()
   const apiRef = useRef(api)
   apiRef.current = api
+
+  // Persist the one-week first-run baseline only in live mode (never pollute shared server storage from Demo mode).
+  useEffect(() => {
+    if (!api || api.demo) return
+    if (!parseStored(shared.ratatosk)) {
+      saveShared('ratatosk', stored)
+    }
+  }, [api, stored])
 
   const loadRegistry = useCallback(async () => {
     if (!api) return
@@ -105,7 +113,7 @@ export default function RatatoskView({ api, states, connecting }: Props) {
 
   const updateStored = (next: RatatoskStored) => {
     setStored(next)
-    saveShared('ratatosk', next)
+    if (!api?.demo) saveShared('ratatosk', next)
   }
 
   const fresh = useMemo(() => (devices ? newDevices(devices, stored) : []), [devices, stored])

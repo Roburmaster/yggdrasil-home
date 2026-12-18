@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { ExternalLink, Maximize2, Minus, Plus, PlusCircle, RefreshCw, ScanLine } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
 import { buildGraph, layoutGraph, linkLqi, lqiTone, summarize, type MapLink, type MapNode, type Role, type Tone } from './model'
@@ -67,7 +67,7 @@ export default function NetworkMap({ api, devices, state, areaName, focus, onFoc
     }
   }
 
-  function zoom(factor: number) {
+  const zoom = useCallback((factor: number) => {
     setView(v => {
       const k = Math.min(4, Math.max(0.5, v.k * factor))
       // Keep the centre of the picture fixed.
@@ -75,11 +75,19 @@ export default function NetworkMap({ api, devices, state, areaName, focus, onFoc
       const cy = HEIGHT / 2
       return { k, x: cx - ((cx - v.x) * k) / v.k, y: cy - ((cy - v.y) * k) / v.k }
     })
-  }
+  }, [])
 
-  function onWheel(e: ReactWheelEvent<SVGSVGElement>) {
-    zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15)
-  }
+  // Attach native non-passive wheel listener so zooming never scrolls the host page.
+  useEffect(() => {
+    const el = svgRef.current
+    if (!el) return undefined
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15)
+    }
+    el.addEventListener('wheel', handleWheel, { passive: false })
+    return () => el.removeEventListener('wheel', handleWheel)
+  }, [zoom, graph.nodes.length])
 
   function onPointerDown(e: ReactPointerEvent<SVGSVGElement>) {
     drag.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }
@@ -177,7 +185,6 @@ export default function NetworkMap({ api, devices, state, areaName, focus, onFoc
               className="w-full h-auto touch-none select-none cursor-grab active:cursor-grabbing"
               role="img"
               aria-label={r.tabMap}
-              onWheel={onWheel}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={endDrag}

@@ -79,7 +79,7 @@ function allowedCall(msg, entities) {
   if (typeof msg.domain !== 'string' || typeof msg.service !== 'string') return false
   const data = msg.service_data ?? {}
   if (!record(data)) return false
-  const allowedData = DATA_KEYS[msg.service] ?? new Set()
+  const allowedData = Object.hasOwn(DATA_KEYS, msg.service) ? DATA_KEYS[msg.service] : new Set()
   if (Object.keys(data).some(key => !allowedData.has(key))) return false
   if (!Object.values(data).every(value => typeof value === 'number' || typeof value === 'string')) return false
   const ids = targetEntities(msg)
@@ -87,7 +87,7 @@ function allowedCall(msg, entities) {
   return ids.every(id => {
     if (!entities.has(id)) return false
     const entityDomain = id.split('.')[0]
-    const services = TABLET_SERVICES[entityDomain]
+    const services = Object.hasOwn(TABLET_SERVICES, entityDomain) ? TABLET_SERVICES[entityDomain] : null
     if (!services) return false
     if (msg.domain === 'homeassistant') return GENERIC_SERVICES.has(msg.service) && services.has(msg.service)
     return msg.domain === entityDomain && services.has(msg.service)

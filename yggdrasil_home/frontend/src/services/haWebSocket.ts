@@ -489,11 +489,17 @@ export class HAWebSocketClient {
   }
 
   async watchRegistries(onChange: () => void): Promise<() => Promise<void>> {
-    const stops = await Promise.all(
+    const results = await Promise.allSettled(
       ['device_registry_updated', 'entity_registry_updated', 'area_registry_updated'].map(event_type =>
         this.subscribe({ type: 'subscribe_events', event_type }, () => onChange())
       )
     )
+    const stops = results.flatMap(r => (r.status === 'fulfilled' ? [r.value] : []))
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+    if (failed) {
+      await Promise.all(stops.map(stop => stop()))
+      throw failed.reason
+    }
     return async () => {
       await Promise.all(stops.map(stop => stop()))
     }
