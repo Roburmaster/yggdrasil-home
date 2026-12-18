@@ -1459,6 +1459,18 @@ export function compileVanaheimGraph(graph: VanaheimGraph): CompiledGraphResult 
 
   const yaml = formatYaml(automationObject)
   const sourceMap = computeSourceMap(yaml, ctx.astPathsByNodeId)
+  const tracePathToNodeId: Record<string, string> = {}
+  for (const [nodeId, paths] of ctx.astPathsByNodeId.entries()) {
+    for (const segments of paths) {
+      if (segments.length === 0) continue
+      const normalized = segments.map((seg, idx) => {
+        if (idx === 0 && seg === 'triggers') return 'trigger'
+        if (idx === 0 && seg === 'actions') return 'action'
+        return String(seg)
+      })
+      tracePathToNodeId[normalized.join('/')] = nodeId
+    }
+  }
   const hasErrors = ctx.diagnostics.some((d) => d.severity === 'error')
 
   return {
@@ -1466,6 +1478,7 @@ export function compileVanaheimGraph(graph: VanaheimGraph): CompiledGraphResult 
     automationObject,
     nodeYamlById: ctx.nodeYamlById,
     sourceMap,
+    tracePathToNodeId,
     diagnostics: ctx.diagnostics,
     hasErrors,
   }

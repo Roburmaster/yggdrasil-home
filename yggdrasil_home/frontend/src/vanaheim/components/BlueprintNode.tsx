@@ -27,6 +27,10 @@ export interface BlueprintNodeData extends Record<string, unknown> {
   diagnostics: DiagnosticItem[]
   highlightedFromYaml: boolean
   isYamlOverridden: boolean
+  liveEntityBadge?: string
+  simState?: 'active' | 'visited' | 'error' | null
+  simBadge?: string
+  traceState?: 'hit' | 'error' | null
 }
 
 export type BlueprintFlowNode = Node<BlueprintNodeData, 'blueprint'>
@@ -126,7 +130,18 @@ function summarizeNodeConfig(node: VanaheimNode, pinCtx: NodePinContext): string
 }
 
 export const BlueprintNode = memo(function BlueprintNode({ data, selected }: NodeProps<BlueprintFlowNode>) {
-  const { vanaheimNode, lang, pinCtx, diagnostics, highlightedFromYaml, isYamlOverridden } = data
+  const {
+    vanaheimNode,
+    lang,
+    pinCtx,
+    diagnostics,
+    highlightedFromYaml,
+    isYamlOverridden,
+    liveEntityBadge,
+    simState,
+    simBadge,
+    traceState,
+  } = data
   const def = getNodeDefinition(vanaheimNode.type)
   const category: NodeCategory = def?.category ?? 'action'
   const meta = CATEGORY_META[category]
@@ -140,13 +155,22 @@ export const BlueprintNode = memo(function BlueprintNode({ data, selected }: Nod
   const title = vanaheimNode.label?.trim() || (def ? (lang === 'nb' ? def.titleNb : def.titleEn) : vanaheimNode.type)
   const summary = summarizeNodeConfig(vanaheimNode, pinCtx)
 
-  const ringClass = selected
-    ? 'ring-2 ring-cyan-400 shadow-[0_0_24px_-4px_rgba(34,211,238,0.65)]'
-    : highlightedFromYaml
-      ? 'ring-2 ring-amber-400 shadow-[0_0_24px_-4px_rgba(251,191,36,0.65)]'
-      : hasError
-        ? 'ring-1 ring-rose-500/80'
-        : ''
+  const ringClass =
+    simState === 'active'
+      ? 'ring-2 ring-emerald-400 shadow-[0_0_28px_-2px_rgba(52,211,153,0.85)]'
+      : simState === 'error' || traceState === 'error'
+        ? 'ring-2 ring-rose-500 shadow-[0_0_24px_-4px_rgba(244,63,94,0.8)]'
+        : simState === 'visited'
+          ? 'ring-1 ring-emerald-500/70 shadow-[0_0_16px_-6px_rgba(16,185,129,0.55)]'
+          : traceState === 'hit'
+            ? 'ring-2 ring-violet-400 shadow-[0_0_22px_-4px_rgba(167,139,250,0.75)]'
+            : selected
+              ? 'ring-2 ring-cyan-400 shadow-[0_0_24px_-4px_rgba(34,211,238,0.65)]'
+              : highlightedFromYaml
+                ? 'ring-2 ring-amber-400 shadow-[0_0_24px_-4px_rgba(251,191,36,0.65)]'
+                : hasError
+                  ? 'ring-1 ring-rose-500/80'
+                  : ''
 
   return (
     <div
@@ -251,10 +275,25 @@ export const BlueprintNode = memo(function BlueprintNode({ data, selected }: Nod
         </div>
       </div>
 
-      {/* Compact config summary footer */}
-      {summary && (
-        <div className="px-3 py-1.5 rounded-b-[11px] bg-slate-900/80 border-t border-slate-800/90 text-[10px] font-mono text-slate-400 truncate">
-          {summary}
+      {/* Compact config summary + live/sim badges */}
+      {(summary || liveEntityBadge || simBadge) && (
+        <div className="px-3 py-1.5 rounded-b-[11px] bg-slate-900/80 border-t border-slate-800/90 space-y-1">
+          {summary && <div className="text-[10px] font-mono text-slate-400 truncate">{summary}</div>}
+          {(liveEntityBadge || simBadge) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {liveEntityBadge && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/35 text-[9px] font-mono text-cyan-200 truncate max-w-full">
+                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shrink-0" />
+                  <span className="truncate">{liveEntityBadge}</span>
+                </span>
+              )}
+              {simBadge && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-400/45 text-[9px] font-mono text-emerald-200 truncate max-w-full">
+                  {simBadge}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

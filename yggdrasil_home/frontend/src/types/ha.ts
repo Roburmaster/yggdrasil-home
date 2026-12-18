@@ -64,3 +64,30 @@ export interface DiscoveredPowerEntity {
   lastUpdated: string
   areaHint?: string
 }
+
+export interface HAAutomationTraceSummary {
+  item_id: string
+  run_id: string
+  state: string
+  script_execution?: string
+  timestamp: {
+    start: string
+    finish?: string
+  }
+  trigger?: string
+  last_step?: string
+  error?: string
+}
+
+export interface HAAutomationTraceStep {
+  path: string
+  timestamp: string
+  result?: Record<string, unknown>
+  changed_variables?: Record<string, unknown>
+  error?: string
+}
+
+export interface HAAutomationTraceDetail extends HAAutomationTraceSummary {
+  trace?: Record<string, HAAutomationTraceStep[]>
+  config?: Record<string, unknown>
+}

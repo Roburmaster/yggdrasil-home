@@ -87,6 +87,8 @@ export function App() {
     togglePeakGuard,
     callEntityService,
     fetchHaStructure,
+    fetchAutomationTraces,
+    fetchAutomationTraceDetail,
     refreshHistory,
   } = useHomeAssistant(historyHours)
 
@@ -1026,7 +1028,12 @@ export function App() {
               </div>
             }
           >
-            <VanaheimView states={states} />
+            <VanaheimView
+              states={states}
+              haConnected={config.mode === 'live' && status === 'connected'}
+              fetchAutomationTraces={fetchAutomationTraces}
+              fetchAutomationTraceDetail={fetchAutomationTraceDetail}
+            />
           </Suspense>
         )}
 

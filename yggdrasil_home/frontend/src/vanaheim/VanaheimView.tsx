@@ -15,6 +15,7 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import {
+  Activity,
   AlertTriangle,
   ArrowLeft,
   Boxes,
@@ -27,11 +28,13 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Radio,
   Redo2,
   RefreshCw,
   Save,
   Search,
   Sparkles,
+  Terminal,
   Trash2,
   Undo2,
   Variable,
@@ -39,11 +42,17 @@ import {
   X,
 } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
-import type { HAEntityState } from '../types/ha'
+import type {
+  HAAutomationTraceDetail,
+  HAAutomationTraceSummary,
+  HAEntityState,
+} from '../types/ha'
 import { compileVanaheimGraph } from './compiler/compileToHaYaml'
 import { BlueprintNode, type BlueprintFlowNode } from './components/BlueprintNode'
+import { DebugTracePanel } from './components/DebugTracePanel'
 import { FullYamlPanel } from './components/FullYamlPanel'
 import { NodeInspector } from './components/NodeInspector'
+import { simulateVanaheimGraph, type SimulationResult } from './simulator/simulateGraph'
 import {
   CATEGORY_META,
   NODE_REGISTRY,
@@ -76,6 +85,9 @@ import type {
 
 export interface VanaheimViewProps {
   states: Record<string, HAEntityState>
+  haConnected?: boolean
+  fetchAutomationTraces?: (itemId?: string) => Promise<HAAutomationTraceSummary[]>
+  fetchAutomationTraceDetail?: (itemId: string, runId: string) => Promise<HAAutomationTraceDetail | null>
 }
 
 const NODE_TYPES: NodeTypes = {
@@ -95,7 +107,12 @@ function downloadJson(filename: string, data: unknown) {
   URL.revokeObjectURL(url)
 }
 
-function VanaheimWorkspace({ states }: VanaheimViewProps) {
+function VanaheimWorkspace({
+  states,
+  haConnected = false,
+  fetchAutomationTraces,
+  fetchAutomationTraceDetail,
+}: VanaheimViewProps) {
   const { lang, t } = useLanguage()
   const reactFlow = useReactFlow()
   const canvasWrapperRef = useRef<HTMLDivElement | null>(null)
@@ -113,9 +130,20 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
   const [hoveredYamlNodeId, setHoveredYamlNodeId] = useState<string | null>(null)
   const [showSidebar, setShowSidebar] = useState(true)
-  const [showFullYaml, setShowFullYaml] = useState(true)
+  const [bottomDrawer, setBottomDrawer] = useState<'none' | 'yaml' | 'sim' | 'trace'>('yaml')
+  const [showLiveValues, setShowLiveValues] = useState(true)
   const [sidebarTab, setSidebarTab] = useState<'nodes' | 'vars' | 'macros'>('nodes')
   const [paletteQuery, setPaletteQuery] = useState('')
+
+  // Phase 3: Simulator & HA Trace state
+  const [selectedTriggerId, setSelectedTriggerId] = useState('')
+  const [entityOverrides, setEntityOverrides] = useState<Record<string, string>>({})
+  const [waitOutcome, setWaitOutcome] = useState<'triggered' | 'timeout'>('triggered')
+  const [simulateServiceError, setSimulateServiceError] = useState(false)
+  const [simulation, setSimulation] = useState<SimulationResult | null>(null)
+  const [activeStepIndex, setActiveStepIndex] = useState(-1)
+  const [isPlaying, setIsPlaying] = useState(false)
+  const [activeTraceDetail, setActiveTraceDetail] = useState<HAAutomationTraceDetail | null>(null)
 
   // New graph creator
   const [newGraphName, setNewGraphName] = useState('')
@@ -382,28 +410,165 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
     })
   }, [activeMacro, graph])
 
+  // Clear simulation playback when graph ID changes
+  useEffect(() => {
+    setSimulation(null)
+    setActiveStepIndex(-1)
+    setIsPlaying(false)
+    setActiveTraceDetail(null)
+    setSelectedTriggerId('')
+    setEntityOverrides({})
+  }, [graph?.id])
+
+  // Step-by-step playback timer for Dry-Run Simulator
+  useEffect(() => {
+    if (!isPlaying || !simulation || simulation.steps.length === 0) return
+    const timer = window.setInterval(() => {
+      setActiveStepIndex((prev) => {
+        if (prev >= simulation.steps.length - 1) {
+          setIsPlaying(false)
+          return prev
+        }
+        return prev + 1
+      })
+    }, 650)
+    return () => window.clearInterval(timer)
+  }, [isPlaying, simulation])
+
+  const handleRunSimulation = useCallback(() => {
+    if (!graph) return
+    const res = simulateVanaheimGraph(graph, {
+      triggerNodeId: selectedTriggerId || undefined,
+      states,
+      entityOverrides,
+      waitOutcome,
+      simulateServiceError,
+    })
+    setActiveMacroId(null)
+    setActiveTraceDetail(null)
+    setSimulation(res)
+    setActiveStepIndex(res.steps.length > 0 ? 0 : -1)
+    setIsPlaying(res.steps.length > 1)
+    setBottomDrawer('sim')
+  }, [entityOverrides, graph, selectedTriggerId, simulateServiceError, states, waitOutcome])
+
+  // Compute highlighted nodes/edges up to activeStepIndex (or from HA Trace)
+  const simOverlay = useMemo(() => {
+    const visitedNodes = new Set<string>()
+    const visitedEdges = new Set<string>()
+    let activeNodeId: string | null = null
+    const errorNodes = new Set<string>()
+
+    if (simulation && activeStepIndex >= 0) {
+      const limit = Math.min(activeStepIndex, simulation.steps.length - 1)
+      for (let i = 0; i <= limit; i++) {
+        const st = simulation.steps[i]
+        if (!st.nodeId.includes(':')) {
+          visitedNodes.add(st.nodeId)
+          if (st.status === 'error') errorNodes.add(st.nodeId)
+          if (i === limit) activeNodeId = st.nodeId
+        }
+        if (st.incomingEdgeId) visitedEdges.add(st.incomingEdgeId)
+      }
+      // Include pure data nodes & wires evaluated for the graph once simulation starts
+      for (const nid of simulation.visitedNodeIds) {
+        const def = graph ? getNodeDefinition(graph.nodes.find((n) => n.id === nid)?.type ?? '') : undefined
+        if (def?.category === 'data' || def?.category === 'variable') visitedNodes.add(nid)
+      }
+      for (const eid of simulation.visitedEdgeIds) {
+        const edge = graph?.edges.find((e) => e.id === eid)
+        if (edge && edge.pinType !== 'exec' && visitedNodes.has(edge.target)) {
+          visitedEdges.add(eid)
+        }
+      }
+    }
+    return { visitedNodes, visitedEdges, activeNodeId, errorNodes }
+  }, [activeStepIndex, graph, simulation])
+
+  const traceOverlay = useMemo(() => {
+    const map = new Map<string, 'hit' | 'error'>()
+    if (!activeTraceDetail?.trace || !compiled) return map
+    for (const [pathKey, stepList] of Object.entries(activeTraceDetail.trace)) {
+      const nodeId = compiled.tracePathToNodeId[pathKey]
+      if (!nodeId) continue
+      const hasErr = Array.isArray(stepList) && stepList.some((s) => Boolean(s.error))
+      map.set(nodeId, hasErr ? 'error' : 'hit')
+    }
+    return map
+  }, [activeTraceDetail, compiled])
+
   const flowNodes: BlueprintFlowNode[] = useMemo(() => {
     if (!graph || !compiled) return []
-    return surfaceNodes.map((node) => ({
-      id: node.id,
-      type: 'blueprint',
-      position: node.position,
-      selected: node.id === selectedNodeId,
-      data: {
-        vanaheimNode: node,
-        lang,
-        pinCtx,
-        diagnostics: activeMacro ? [] : compiled.diagnostics.filter((d) => d.nodeId === node.id),
-        highlightedFromYaml: !activeMacro && hoveredYamlNodeId === node.id,
-        isYamlOverridden: Boolean(node.yamlOverride?.enabled),
-      },
-    }))
-  }, [activeMacro, compiled, graph, hoveredYamlNodeId, lang, pinCtx, selectedNodeId, surfaceNodes])
+    return surfaceNodes.map((node) => {
+      let liveEntityBadge: string | undefined
+      if (showLiveValues) {
+        const eid = String(node.config.entity_id ?? '').trim()
+        const st = eid ? states[eid] : undefined
+        if (st) {
+          const unit = String(st.attributes.unit_of_measurement ?? '').trim()
+          liveEntityBadge = unit ? `${st.state} ${unit}` : st.state
+        }
+      }
+
+      let simState: 'active' | 'visited' | 'error' | null = null
+      let simBadge: string | undefined
+      if (!activeMacro && simulation && activeStepIndex >= 0) {
+        if (simOverlay.errorNodes.has(node.id)) simState = 'error'
+        else if (simOverlay.activeNodeId === node.id) simState = 'active'
+        else if (simOverlay.visitedNodes.has(node.id)) simState = 'visited'
+
+        if (simState && simulation.nodeValuesById[node.id]) {
+          const entries = Object.entries(simulation.nodeValuesById[node.id])
+          if (entries.length > 0) {
+            const [k, v] = entries[entries.length - 1]
+            simBadge = `${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`
+          }
+        }
+      }
+
+      const traceState = !activeMacro ? traceOverlay.get(node.id) ?? null : null
+
+      return {
+        id: node.id,
+        type: 'blueprint',
+        position: node.position,
+        selected: node.id === selectedNodeId,
+        data: {
+          vanaheimNode: node,
+          lang,
+          pinCtx,
+          diagnostics: activeMacro ? [] : compiled.diagnostics.filter((d) => d.nodeId === node.id),
+          highlightedFromYaml: !activeMacro && hoveredYamlNodeId === node.id,
+          isYamlOverridden: Boolean(node.yamlOverride?.enabled),
+          liveEntityBadge,
+          simState,
+          simBadge,
+          traceState,
+        },
+      }
+    })
+  }, [
+    activeMacro,
+    activeStepIndex,
+    compiled,
+    graph,
+    hoveredYamlNodeId,
+    lang,
+    pinCtx,
+    selectedNodeId,
+    showLiveValues,
+    simOverlay,
+    simulation,
+    states,
+    surfaceNodes,
+    traceOverlay,
+  ])
 
   const flowEdges: Edge[] = useMemo(() => {
     return surfaceEdges.map((edge) => {
       const isExec = edge.pinType === 'exec'
-      const color = PIN_COLORS[edge.pinType] ?? '#94a3b8'
+      const isSimActive = !activeMacro && simOverlay.visitedEdges.has(edge.id)
+      const color = isSimActive && isExec ? '#34d399' : PIN_COLORS[edge.pinType] ?? '#94a3b8'
       return {
         id: edge.id,
         source: edge.source,
@@ -411,15 +576,16 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
         target: edge.target,
         targetHandle: edge.targetHandle,
         type: 'default',
-        animated: false,
+        animated: isSimActive,
         style: {
           stroke: color,
-          strokeWidth: isExec ? 2.8 : 2.1,
-          opacity: isExec ? 0.95 : 0.85,
+          strokeWidth: isSimActive ? 3.5 : isExec ? 2.8 : 2.1,
+          opacity: isSimActive ? 1 : isExec ? 0.92 : 0.82,
+          filter: isSimActive ? 'drop-shadow(0 0 6px rgba(52,211,153,0.75))' : undefined,
         },
       }
     })
-  }, [surfaceEdges])
+  }, [activeMacro, simOverlay.visitedEdges, surfaceEdges])
 
   const onNodesChange: OnNodesChange<BlueprintFlowNode> = useCallback(
     (changeset) => {
@@ -803,9 +969,49 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
 
               <button
                 type="button"
-                onClick={() => setShowFullYaml((v) => !v)}
+                onClick={() => setShowLiveValues((v) => !v)}
+                title={t.vanaheimLiveValuesHint}
+                className={`px-2 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border transition cursor-pointer ${
+                  showLiveValues
+                    ? 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200'
+                    : 'bg-slate-900 border-slate-700/80 text-slate-400 hover:text-white'
+                }`}
+              >
+                <Radio className="w-3.5 h-3.5" />
+                <span>Live</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setBottomDrawer((d) => (d === 'sim' ? 'none' : 'sim'))}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border transition cursor-pointer ${
-                  showFullYaml
+                  bottomDrawer === 'sim'
+                    ? 'bg-emerald-500/20 border-emerald-400/55 text-emerald-200'
+                    : 'bg-slate-900 border-slate-700/80 text-slate-300 hover:text-white'
+                }`}
+              >
+                <Terminal className="w-3.5 h-3.5" />
+                <span>{t.vanaheimSimShort}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setBottomDrawer((d) => (d === 'trace' ? 'none' : 'trace'))}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border transition cursor-pointer ${
+                  bottomDrawer === 'trace'
+                    ? 'bg-violet-500/20 border-violet-400/55 text-violet-200'
+                    : 'bg-slate-900 border-slate-700/80 text-slate-300 hover:text-white'
+                }`}
+              >
+                <Activity className="w-3.5 h-3.5" />
+                <span>Trace</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setBottomDrawer((d) => (d === 'yaml' ? 'none' : 'yaml'))}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border transition cursor-pointer ${
+                  bottomDrawer === 'yaml'
                     ? 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200'
                     : 'bg-slate-900 border-slate-700/80 text-slate-300 hover:text-white'
                 }`}
@@ -1455,14 +1661,58 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
             </div>
           </div>
 
-          {showFullYaml && compiled && (
+          {bottomDrawer === 'yaml' && compiled && (
             <FullYamlPanel
               graphId={graph.id}
               compiled={compiled}
               selectedNodeId={activeMacro ? null : selectedNodeId}
               onSelectNodeFromYaml={focusNode}
               onHoverNodeFromYaml={setHoveredYamlNodeId}
-              onClose={() => setShowFullYaml(false)}
+              onClose={() => setBottomDrawer('none')}
+            />
+          )}
+
+          {(bottomDrawer === 'sim' || bottomDrawer === 'trace') && compiled && (
+            <DebugTracePanel
+              mode={bottomDrawer}
+              onChangeMode={(m) => setBottomDrawer(m)}
+              onClose={() => setBottomDrawer('none')}
+              graph={graph}
+              compiled={compiled}
+              states={states}
+              haConnected={haConnected}
+              selectedTriggerId={selectedTriggerId}
+              onSelectTriggerId={setSelectedTriggerId}
+              entityOverrides={entityOverrides}
+              onChangeOverride={(eid, val) => setEntityOverrides((prev) => ({ ...prev, [eid]: val }))}
+              waitOutcome={waitOutcome}
+              onChangeWaitOutcome={setWaitOutcome}
+              simulateServiceError={simulateServiceError}
+              onChangeSimulateServiceError={setSimulateServiceError}
+              simulation={simulation}
+              activeStepIndex={activeStepIndex}
+              isPlaying={isPlaying}
+              onRunSimulation={handleRunSimulation}
+              onTogglePlay={() => setIsPlaying((p) => !p)}
+              onSelectStep={(idx) => {
+                setIsPlaying(false)
+                setActiveStepIndex(idx)
+              }}
+              onClearSimulation={() => {
+                setIsPlaying(false)
+                setSimulation(null)
+                setActiveStepIndex(-1)
+              }}
+              onFocusNode={focusNode}
+              fetchAutomationTraces={fetchAutomationTraces}
+              fetchAutomationTraceDetail={fetchAutomationTraceDetail}
+              activeTraceDetail={activeTraceDetail}
+              onSelectTraceDetail={(detail) => {
+                setSimulation(null)
+                setActiveStepIndex(-1)
+                setIsPlaying(false)
+                setActiveTraceDetail(detail)
+              }}
             />
           )}
         </div>

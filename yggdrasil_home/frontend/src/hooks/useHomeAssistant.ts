@@ -18,6 +18,8 @@ import {
 import type {
   ConnectionMode,
   ConnectionStatus,
+  HAAutomationTraceDetail,
+  HAAutomationTraceSummary,
   HAConnectionConfig,
   HAEntityState,
   HistoryPoint,
@@ -568,7 +570,7 @@ export function useHomeAssistant(historyHours: number) {
     [monthlyStats, hourlyEnergyKwh, config.mode]
   )
 
-  return {
+    return {
     serverInfo,
     config,
     saveConfig,
@@ -587,6 +589,17 @@ export function useHomeAssistant(historyHours: number) {
     togglePeakGuard,
     callEntityService,
     fetchHaStructure,
+    fetchAutomationTraces: async (itemId?: string): Promise<HAAutomationTraceSummary[]> => {
+      if (config.mode !== 'live' || !clientRef.current) return []
+      return clientRef.current.fetchAutomationTraces(itemId)
+    },
+    fetchAutomationTraceDetail: async (
+      itemId: string,
+      runId: string
+    ): Promise<HAAutomationTraceDetail | null> => {
+      if (config.mode !== 'live' || !clientRef.current) return null
+      return clientRef.current.fetchAutomationTraceDetail(itemId, runId)
+    },
     refreshHistory: () => refreshLiveHistory(historyHours),
   }
 }

@@ -1,5 +1,11 @@
 import { checkTabletSession, sessionProtocol } from './serverSync'
-import type { HAEntityState, HistoryPoint, HourlyStatEntry } from '../types/ha'
+import type {
+  HAAutomationTraceDetail,
+  HAAutomationTraceSummary,
+  HAEntityState,
+  HistoryPoint,
+  HourlyStatEntry,
+} from '../types/ha'
 import type {
   HAAreaRegistryEntry,
   HADeviceRegistryEntry,
@@ -419,5 +425,25 @@ export class HAWebSocketClient {
     ])
 
     return { floors, areas, devices, entities }
+  }
+
+  async fetchAutomationTraces(itemId?: string): Promise<HAAutomationTraceSummary[]> {
+    const payload: Record<string, unknown> = {
+      type: 'trace/list',
+      domain: 'automation',
+      ...(itemId ? { item_id: itemId } : {}),
+    }
+    const res = await this.sendCommand<HAAutomationTraceSummary[]>(payload)
+    return Array.isArray(res) ? res : []
+  }
+
+  async fetchAutomationTraceDetail(itemId: string, runId: string): Promise<HAAutomationTraceDetail | null> {
+    const res = await this.sendCommand<HAAutomationTraceDetail>({
+      type: 'trace/get',
+      domain: 'automation',
+      item_id: itemId,
+      run_id: runId,
+    })
+    return res && typeof res === 'object' ? res : null
   }
 }

@@ -121,6 +121,8 @@ export interface CompiledGraphResult {
   automationObject: Record<string, unknown>
   nodeYamlById: Record<string, NodeYamlResult>
   sourceMap: Record<string, SourceLineRange>
+  /** Maps HA trace step paths (e.g. 'trigger/0', 'action/0/then/0') to Vanaheim node IDs */
+  tracePathToNodeId: Record<string, string>
   diagnostics: DiagnosticItem[]
   hasErrors: boolean
 }
