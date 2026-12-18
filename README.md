@@ -1,42 +1,59 @@
-# Yggdrasil Home — HAOS Add-on & Smarthus-system
+# Yggdrasil Home
 
-**Yggdrasil Home** er et totalsystem for styring og visualisering av hele boligen koblet til Home Assistant (HAOS) — bygget for PC, nettbrett og HAOS-sidefeltet.
+**Yggdrasil Home** is an open-source, spatial 2D/3D smart-home command center and Home Assistant OS (HAOS) add-on designed to unify your entire home into one fast, tablet-ready interface.
 
-## Funksjoner (v1.0)
-- **Automatisk HAOS-tilkobling (`homeassistant_api: true`):** Kobler rett mot Home Assistant WebSocket via `SUPERVISOR_TOKEN` uten manuell token-liming per enhet.
-- **Sentral synkronisering (`/data/yggdrasil-state.json`):** 3D-hus, etasjer, romformer (`m²`), taktype, plassering av enheter og egne visninger lagres sentralt på HAOS og synkes automatisk mellom PC og nettbrett.
-- **Moduler:** Strøm & Effektvakt, Elvia kapasitetsledd, Strømbrukere-oversikt med effekt-simulator, 2D/3D Energikart & fleretasjes 3D-hus, egne visninger med valgfrie HA-kort, samt NO/EN-språk.
+> **Current Release:** `0.1.0-alpha.3` (`experimental`)  
+> Energy monitoring, animated 2D/3D multi-floor modeling, and custom HA entity dashboards are live today — serving as the foundation for a complete whole-home operating interface (climate, lighting, security, media, and automations).
+
+## Highlights
+- **3D Multi-Floor House & 2D Blueprint Editor:** View all floors stacked in 3D with animated power flows, click any floor to lift upper levels and focus inside, customize 3D roofs (Gable, Sloped, Flat, Hip), sculpt real polygon room shapes with exact `m²` & `W/m²`, or import your own floorplan image (`PNG`/`JPG`/`SVG`/`WebP`).
+- **Build Your Own Dashboards:** Create custom views from scratch and place built-in modules or **any Home Assistant entity** (`climate`, `switch`, `light`, `sensor`, `input_boolean`) as metric cards, gauges, switches, or thermostats — with 1-click minimize all.
+- **Live Energy & Consumers Suite:** Real-time power and hourly forecast gauges, 6h/12h/24h history chart, interactive power breakdown donut, What-If load shedding simulator, Peak Guard controls, and capacity-tariff tracking.
+- **Native HAOS Add-on + Standalone Tablet PWA:** Runs inside the Home Assistant sidebar via Ingress (zero manual token setup via `SUPERVISOR_TOKEN`) **and** exposes port `8099` for standalone fullscreen tablet apps with Wake Lock support.
+- **Central Sync Between PC & Tablets:** All views, 3D house geometry, rooms, and device placements are stored centrally in `/data/yggdrasil-state.json` on HAOS.
+- **Norwegian & English (`NO` / `EN`)** built in.
 
 ---
 
-## Installere i HAOS direkte fra GitHub
-1. I Home Assistant: gå til **Innstillinger → Tillegg → Tilleggsbutikk**.
-2. Klikk menyen (**`⋮`**) øverst til høyre → **Repositorier** (*Repositories*).
-3. Lim inn URL-en og klikk **Legg til**:
-   ```
+## Install in Home Assistant OS (HAOS)
+1. In Home Assistant, go to **Settings → Apps (Add-ons) → App Store**.
+2. Open the top-right menu (**`⋮`**) → **Repositories**.
+3. Add this repository URL:
+   ```text
    https://github.com/Roburmaster/yggdrasil-home
    ```
-4. Oppdater siden, finn **Yggdrasil Home** nederst i Tilleggsbutikken og klikk **Installer** (første bygg tar 1–3 min).
-5. Slå på **Start ved oppstart**, **Watchdog** og **Vis i sidefeltet** → klikk **Start**.
+4. Refresh the store (**`⋮` → Check for updates**), select **Yggdrasil Home**, and click **Install** (first local Docker build takes 1–3 minutes).
+5. Enable **Start on boot**, **Watchdog**, and **Show in sidebar**, then click **Start**.
 
-### Tilgang etter oppstart
-- **I Home Assistant:** Klikk **Yggdrasil Home** i sidefeltet (Ingress).
-- **På nettbrett (egen fullskjerms app):** Åpne `http://homeassistant.local:8099` (eller `<HA-IP>:8099`) og velg **Legg til på startskjermen**.
+### Access
+- **Home Assistant Sidebar:** Click **Yggdrasil Home** (Ingress).
+- **Tablet / Standalone PWA:** Open `http://homeassistant.local:8099` (or `http://<HA-IP>:8099`) and choose **Add to Home Screen**.
 
 ---
 
-## Arbeidsflyt: Lokal testing → Publisering til HAOS
+## Local Development & Release Workflow
 
-### 1. Test lokalt på PC (endrer ingenting på HAOS)
+### 1. Develop & test locally (without affecting HAOS)
 ```powershell
 .\dev.ps1
 ```
-- Frontend (hot-reload): `http://localhost:5174`
-- Backend (synk-API): `http://localhost:8099`
+- Frontend with hot-reload: `http://localhost:5174`
+- Local sync server: `http://localhost:8099`
 
-### 2. Publiser ny versjon til GitHub & HAOS
-Når alt er testet lokalt:
+### 2. Publish a new version to GitHub & HAOS
 ```powershell
-.\release.ps1 "Kort beskrivelse av endringen"
+.\release.ps1 "Short description of changes"
 ```
-Skriptet bygger og sjekker koden, øker versjonsnummeret i `yggdrasil_home/config.yaml`, committer og pusher til GitHub. Deretter trykker du bare **Sjekk etter oppdateringer → Oppdater** i HAOS!
+Automatically verifies `tsc` + Vite production build, increments the version in `yggdrasil_home/config.yaml`, commits, and pushes to `origin main`. Then click **Check for updates → Update** in HAOS.
+
+---
+
+## Roadmap
+- [x] Real-time Home Assistant WebSocket engine & HAOS Supervisor bridge
+- [x] Interactive 2D/3D multi-floor house, polygon rooms (`m²`), 3D roofs & layout import
+- [x] Real-time Energy, Peak Guard, Elvia tariff & Power Consumers simulator
+- [x] Custom View Builder for any Home Assistant entity + centralized HAOS sync
+- [ ] Dedicated Lighting & Room Scenes module
+- [ ] Whole-Home Climate & Heating Schedules module
+- [ ] Security, Presence & Sensor Overview module
+- [ ] Native tablet app packaging (Capacitor / Android APK)

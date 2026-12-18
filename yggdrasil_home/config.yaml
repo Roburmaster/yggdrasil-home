@@ -1,9 +1,9 @@
 name: "Yggdrasil Home"
-version: "0.1.0-alpha.2"
+version: "0.1.0-alpha.3"
 slug: "yggdrasil_home"
 stage: experimental
 url: "https://github.com/Roburmaster/yggdrasil-home"
-description: "Alpha test 0.1 — Totalsystem for smarthus i 2D/3D med sanntids strøm, varme, enhetsstyring og sentral synk"
+description: "Alpha 0.1 — Spatial 2D/3D smart-home control center for Home Assistant with multi-floor house view, custom dashboards, live energy insights, and PC/tablet sync"
 arch:
   - amd64
   - aarch64
@@ -21,7 +21,7 @@ homeassistant_api: true
 ports:
   8099/tcp: 8099
 ports_description:
-  8099/tcp: "Direkte nettbrett-/PWA-tilgang uten HA-sidefelt"
+  8099/tcp: "Direct tablet / standalone PWA access (without HA sidebar)"
 options:
   ha_url: "http://homeassistant.local"
 schema:
