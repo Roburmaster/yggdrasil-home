@@ -4,9 +4,14 @@
   i config.yaml, server/index.mjs og README.md, committer og pusher til GitHub.
 .EXAMPLE
   .\release.ps1 "Add TLS tablet access and factory reset"
+  .\release.ps1 "New minor milestone" -Bump minor
+  .\release.ps1 "Exact version release" -Version "0.2.0-alpha.1"
 #>
 param(
-  [string]$Message = "Update Yggdrasil Home"
+  [string]$Message = "Update Yggdrasil Home",
+  [ValidateSet("auto", "alpha", "patch", "minor", "major")]
+  [string]$Bump = "auto",
+  [string]$Version = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -56,15 +61,38 @@ if ($secretHits) {
 
 Write-Host "4/6 Øker og synkroniserer versjonsnummer..." -ForegroundColor Cyan
 $yaml = Get-Content -Path $configFile -Raw
-if ($yaml -match 'version:\s*"(\d+\.\d+\.\d+-alpha\.)(\d+)"') {
-  $prefix = $Matches[1]
-  $num = [int]$Matches[2] + 1
-  $nextVersion = "$prefix$num"
+if ($Version) {
+  if ($Version -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.]+)?$') {
+    throw "Ugyldig SemVer i -Version: '$Version' (kan ikke inneholde mellomrom)."
+  }
+  $nextVersion = $Version
+} elseif ($yaml -match 'version:\s*"(\d+)\.(\d+)\.(\d+)-alpha\.(\d+)"') {
+  $major = [int]$Matches[1]
+  $minor = [int]$Matches[2]
+  $patch = [int]$Matches[3]
+  $alpha = [int]$Matches[4]
+  switch ($Bump) {
+    "major" { $nextVersion = "$($major + 1).0.0-alpha.1" }
+    "minor" { $nextVersion = "$major.$($minor + 1).0-alpha.1" }
+    "patch" { $nextVersion = "$major.$minor.$($patch + 1)-alpha.1" }
+    "alpha" { $nextVersion = "$major.$minor.$patch-alpha.$($alpha + 1)" }
+    default {
+      if ($alpha -ge 10) {
+        $nextVersion = "$major.$minor.$($patch + 1)-alpha.1"
+      } else {
+        $nextVersion = "$major.$minor.$patch-alpha.$($alpha + 1)"
+      }
+    }
+  }
 } elseif ($yaml -match 'version:\s*"(\d+)\.(\d+)\.(\d+)"') {
   $major = [int]$Matches[1]
   $minor = [int]$Matches[2]
-  $patch = [int]$Matches[3] + 1
-  $nextVersion = "$major.$minor.$patch"
+  $patch = [int]$Matches[3]
+  switch ($Bump) {
+    "major" { $nextVersion = "$($major + 1).0.0" }
+    "minor" { $nextVersion = "$major.$($minor + 1).0" }
+    default { $nextVersion = "$major.$minor.$($patch + 1)" }
+  }
 } else {
   throw "Fant ikke gyldig version-felt i config.yaml"
 }
