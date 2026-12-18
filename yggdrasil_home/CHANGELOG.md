@@ -5,7 +5,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.1-alpha.8 (2026-12-18)
 
 ### Improved
 - **Hugin · Activity Log Embedded Automation Traces:** Merged Home Assistant automation execution traces (`trace/list` + inline expandable `trace/get` step-by-step details) directly into **Hugin · Log** alongside Logbook and live events — showing exact trigger source, `last_step`, running/waiting pauses, skipped/aborted runs, manual-trigger `choose` hints, and HA errors with a 1-click **Errors & warnings** filter and **Copy trace** button so troubleshooting happens in one place without digging into HA Settings.
