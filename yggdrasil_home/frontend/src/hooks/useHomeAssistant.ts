@@ -640,6 +640,22 @@ export function useHomeAssistant(historyHours: number) {
     history,
     historyLoading,
     capacitySummary,
+    loadAuditHours: async (from: number, until: number) => {
+      if (config.mode !== 'live') return null
+      const id = activeBindings.totalEnergyKwh
+      const unit = statesRef.current[id]?.attributes.unit_of_measurement
+      const client = clientRef.current
+      const within = (row: { startMs: number; endMs: number }) =>
+        row.startMs >= from && row.endMs <= Math.min(until, Date.now())
+      if (id && client && (unit === 'Wh' || unit === 'kWh')) {
+        const rows = await client.fetchMonthlyHourlyEnergy(id, unit === 'Wh', { from, until })
+        if (client !== clientRef.current || liveBindingsRef.current.totalEnergyKwh !== id) throw Error()
+        if (rows.some(within)) return { rows: rows.filter(within), estimated: false }
+      }
+      if (!engineHourlyReady) return null
+      const rows = energySnapshot.hourlyHistory.filter(within)
+      return rows.length ? { rows, estimated: true } : null
+    },
     energySnapshot,
     resetEnergyCounters,
     serviceBusy,

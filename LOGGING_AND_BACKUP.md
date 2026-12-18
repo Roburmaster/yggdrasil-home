@@ -30,7 +30,7 @@ Keep an independent record of imported energy for each metering point and interv
 
 Use [Elhub's monthly CSV](https://elhub.no/artikler/veiledning-til-mine-strommalere) as a reference after validating the file format, units, metering point and timezone. Archive the original privately with its checksum. Keep each corrected version. Store the applicable grid operator, tariff version, effective dates, time bands, energy rates, capacity thresholds and monthly charges separately from the power supply contract. Retain the invoiced tier and charges for comparison. Show differences in kWh and whether they change the monthly tier.
 
-The standalone Node utility accepts **normalized JSON**, pending a verified raw CSV adapter. Run from the repository root with a private input file outside Git.
+The [dashboard audit](yggdrasil_home/DOCS.md#electricity-audit) reads CSV and hourly XLSX files in the browser. The standalone Node utility accepts **normalized JSON**. Both share the same reconciliation code. Run from the repository root with a private input file outside Git.
 
 ```sh
 node yggdrasil_home/server/energyAudit.mjs input.json

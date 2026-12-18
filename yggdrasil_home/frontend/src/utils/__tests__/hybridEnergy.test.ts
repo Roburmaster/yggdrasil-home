@@ -17,26 +17,20 @@ describe('computeRemainingHourBudgetKwh', () => {
   it('applies exact color thresholds (green > 1.5, amber 0.5-1.5, red <= 0.5, exceeded <= 0)', () => {
     expect(computeRemainingHourBudgetKwh(null)).toEqual({ remainingKwh: null, exceeded: false, tone: 'slate' })
 
-    // 5.0 - 2.0 = 3.0 (> 1.5 => emerald)
-    expect(computeRemainingHourBudgetKwh(2.0)).toEqual({ remainingKwh: 3.0, exceeded: false, tone: 'emerald' })
+    expect(computeRemainingHourBudgetKwh(1.9)).toEqual({ remainingKwh: 3.0, exceeded: false, tone: 'emerald' })
 
-    // 5.0 - 3.5 = 1.5 (0.5..1.5 => amber)
-    expect(computeRemainingHourBudgetKwh(3.5)).toEqual({ remainingKwh: 1.5, exceeded: false, tone: 'amber' })
+    expect(computeRemainingHourBudgetKwh(3.4)).toEqual({ remainingKwh: 1.5, exceeded: false, tone: 'amber' })
 
-    // 5.0 - 4.4 = 0.6 (> 0.5 => amber)
-    const r06 = computeRemainingHourBudgetKwh(4.4)
+    const r06 = computeRemainingHourBudgetKwh(4.3)
     expect(r06.tone).toBe('amber')
     expect(r06.exceeded).toBe(false)
     expect(r06.remainingKwh).toBeCloseTo(0.6, 6)
 
-    // 5.0 - 4.5 = 0.5 (<= 0.5 => rose)
-    expect(computeRemainingHourBudgetKwh(4.5)).toEqual({ remainingKwh: 0.5, exceeded: false, tone: 'rose' })
+    expect(computeRemainingHourBudgetKwh(4.4)).toEqual({ remainingKwh: 0.5, exceeded: false, tone: 'rose' })
 
-    // 5.0 - 5.0 = 0 (<= 0 => exceeded + rose)
-    expect(computeRemainingHourBudgetKwh(5.0)).toEqual({ remainingKwh: 0, exceeded: true, tone: 'rose' })
+    expect(computeRemainingHourBudgetKwh(4.9)).toEqual({ remainingKwh: 0, exceeded: true, tone: 'rose' })
 
-    // 5.0 - 5.4 = -0.4 (exceeded + rose)
-    const over = computeRemainingHourBudgetKwh(5.4)
+    const over = computeRemainingHourBudgetKwh(5.3)
     expect(over.exceeded).toBe(true)
     expect(over.tone).toBe('rose')
     expect(over.remainingKwh).toBeCloseTo(-0.4, 6)

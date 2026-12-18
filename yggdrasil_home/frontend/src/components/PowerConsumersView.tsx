@@ -1,3 +1,4 @@
+import { EFFEKTVAKT_RULES } from '../config/haEntities'
 import { useMemo, useState } from 'react'
 import {
   Activity,
@@ -515,7 +516,7 @@ export function PowerConsumersView({
               <div className="text-[10px] uppercase tracking-wider text-slate-400">{t.simulatedForecast}</div>
               <div
                 className={`text-xl font-bold tabular-nums mt-0.5 ${
-                  (simulatedForecastKwh ?? 0) > 5.0
+                  (simulatedForecastKwh ?? 0) > EFFEKTVAKT_RULES.targetTierLimitKw
                     ? 'text-rose-400'
                     : (simulatedForecastKwh ?? 0) > 4.6
                       ? 'text-amber-300'

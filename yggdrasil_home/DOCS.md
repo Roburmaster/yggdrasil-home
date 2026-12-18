@@ -49,3 +49,15 @@ Keep port 8099 on a trusted private network and never forward it to the internet
 In live mode, open **HA Setup → Select sensors and controls**. Choose the main meter, climate and peak guard entities. Select **None** to clear a field. Re-detection previews new choices. Select **Save bindings** to apply the whole set.
 
 Reload to see another device's changes. If two devices edit the same section, the first save wins. Download the local copy before reloading and reapply any missing edits. Keep the download private. If storage cannot be read, stop the add-on, preserve the original state file and restore a known-good backup before restarting. To start over intentionally, use **HA Setup → Reset to fresh install** from Home Assistant (Ingress), which clears shared state, local browser settings, and active tablet sessions.
+
+## Electricity audit
+
+Open **Elhub · Usage audit** on the dashboard capacity card. Choose a consumption CSV from [Elhub](https://elhub.no/artikler/veiledning-til-mine-strommalere) or a value-only XLSX export with a **Time** sheet, text timestamps and a consumption column. The upload limit is 8 MB. Files are parsed locally in this tab. Clear the import before handing the screen to another person. Downloaded reports contain private usage history.
+
+1. Check that the file and the bound HA cumulative import sensor represent the same meter and direction. The app cannot verify the physical meter automatically. Choose a month and verify the start, end and consumption columns using the sample row. With no end column, select 60 or 15 minutes.
+2. Choose **Compare with HA**. The app queries closed hours in the selected Oslo month. Without usable HA statistics it can show recent estimated power integration history for the same bound power sensor. Demo values never enter a report. A failed HA request still allows review of the imported data.
+3. Compare available totals, the three largest daily maxima on separate dates and each tier. The signed difference uses matched hours only. An empty value means missing or incomplete data. A tilde marks an estimate. The hourly CSV includes UTC boundaries, local labels and quality flags. The JSON report also includes the calculation settings, summary and hourly CSV.
+
+CSV supports semicolon, comma and tab separators, decimal commas in quoted or semicolon-separated values, and Wh or kWh (assumed when unspecified). Example headers are Fra, Til and Forbruk (kWh). Use timestamps such as 2025-01-01 00:00 or 01.01.2025 00:00. Supply explicit offsets for repeated autumn hours. Ambiguous or nonexistent local times are skipped with a warning. Duplicate intervals and mixed metering point IDs in a recognized ID column are rejected.
+
+The report applies [Elvia residential tiers 1–5](https://www.elvia.no/nettleie/alt-om-nettleiepriser/nettleie-pris/) to every selected month as a comparison. A three-day average of exactly 5.00 kW starts tier 3. The separate dashboard budget is 4.9 kWh per clock hour. Existing HA automations and cut thresholds remain unchanged. Check historical tariffs independently. The report does not calculate invoice charges or synchronize imported data to a server.

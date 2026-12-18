@@ -90,6 +90,7 @@ export function App() {
     setPrimaryClimateMode,
     togglePeakGuard,
     callEntityService,
+    loadAuditHours,
     fetchHaStructure,
     fetchAutomationTraces,
     fetchAutomationTraceDetail,
@@ -229,7 +230,7 @@ export function App() {
   const forecastTone =
     hourlyForecastKwh === null
       ? 'emerald'
-      : hourlyForecastKwh >= 5.0
+      : hourlyForecastKwh >= EFFEKTVAKT_RULES.targetTierLimitKw
         ? 'rose'
         : hourlyForecastKwh >= EFFEKTVAKT_RULES.cutForecastKwh
           ? 'amber'
@@ -241,8 +242,8 @@ export function App() {
   )
   const powerBreakdown = useMemo(() => buildPowerBreakdown(states, bindings), [states, bindings])
 
-  const hourlyPctOf5 =
-    hourlyEnergyKwh !== null ? Math.min(100, Math.max(0, (hourlyEnergyKwh / 5.0) * 100)) : 0
+  const hourlyTargetPct =
+    hourlyEnergyKwh !== null ? Math.min(100, Math.max(0, (hourlyEnergyKwh / EFFEKTVAKT_RULES.targetTierLimitKw) * 100)) : 0
   const isCutActive = bindings.peakGuardToggle ? states[bindings.peakGuardToggle]?.state === 'on' : false
 
   const activeView = views.find((v) => v.id === activeTab) ?? null
@@ -393,20 +394,20 @@ export function App() {
             markers={[
               { value: EFFEKTVAKT_RULES.resetForecastKwh, label: formatNumberNb(3.3, 1, locale), color: '#34d399' },
               { value: EFFEKTVAKT_RULES.cutForecastKwh, label: formatNumberNb(4.6, 1, locale), color: '#fbbf24' },
-              { value: EFFEKTVAKT_RULES.targetTierLimitKw, label: formatNumberNb(5.0, 1, locale), color: '#fb7185' },
+              { value: EFFEKTVAKT_RULES.targetTierLimitKw, label: formatNumberNb(EFFEKTVAKT_RULES.targetTierLimitKw, 1, locale), color: '#fb7185' },
             ]}
             badge={
               hourlyForecastKwh !== null && (
                 <span
                   className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
-                    hourlyForecastKwh > 5.0
+                    hourlyForecastKwh > EFFEKTVAKT_RULES.targetTierLimitKw
                       ? 'bg-rose-500/15 border-rose-500/35 text-rose-300'
                       : hourlyForecastKwh > EFFEKTVAKT_RULES.cutForecastKwh
                         ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
                         : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
                   }`}
                 >
-                  {hourlyForecastKwh > 5.0
+                  {hourlyForecastKwh > EFFEKTVAKT_RULES.targetTierLimitKw
                     ? t.overTier2
                     : hourlyForecastKwh > EFFEKTVAKT_RULES.cutForecastKwh
                       ? t.cutZone
@@ -472,7 +473,7 @@ export function App() {
                       className={`h-full rounded-full transition-all duration-500 ${
                         (hourlyEnergyKwh ?? 0) >= 4.4 ? 'bg-rose-500' : 'bg-cyan-400'
                       }`}
-                      style={{ width: `${hourlyPctOf5}%` }}
+                      style={{ width: `${hourlyTargetPct}%` }}
                     />
                   </div>
                   <div className="text-[10px] text-slate-500 mt-1 tabular-nums">{t.cutAt44}</div>
@@ -598,7 +599,7 @@ export function App() {
         )
 
       case 'elvia':
-        return <ElviaCard summary={capacitySummary} />
+        return <ElviaCard key={JSON.stringify([config.mode, bindings.totalEnergyKwh, bindings.totalPower])} summary={capacitySummary} load={loadAuditHours} />
 
       case 'additional_entities':
         return <AdditionalEntitiesPanel entities={additionalEntities} />

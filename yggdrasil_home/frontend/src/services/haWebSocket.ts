@@ -1,3 +1,4 @@
+import { clock, monthSlots } from '../utils/energyAudit.mjs'
 import { checkTabletSession, sessionProtocol } from './serverSync'
 import type {
   HAAutomationTraceDetail,
@@ -330,14 +331,14 @@ export class HAWebSocketClient {
     return parsed
   }
 
-  async fetchMonthlyHourlyEnergy(statisticId: string, wattHours = false): Promise<HourlyStatEntry[]> {
+  async fetchMonthlyHourlyEnergy(statisticId: string, wattHours = false, range?: { from: number; until: number }): Promise<HourlyStatEntry[]> {
     const now = new Date()
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0)
+    const monthStart = range?.from ?? [...monthSlots(clock.format(now).slice(0, 7)).keys()][0]
 
     const raw = await this.sendCommand<Record<string, Array<Record<string, unknown>>>>({
       type: 'recorder/statistics_during_period',
-      start_time: monthStart.toISOString(),
-      end_time: now.toISOString(),
+      start_time: new Date(monthStart - 3600000).toISOString(),
+      end_time: new Date(Math.min(range?.until ?? Infinity, now.getTime())).toISOString(),
       statistic_ids: [statisticId],
       period: 'hour',
       types: ['change', 'sum', 'state'],
@@ -346,6 +347,7 @@ export class HAWebSocketClient {
     const rows = raw?.[statisticId] ?? []
     const entries: HourlyStatEntry[] = []
     let prevSum: number | null = null
+    let prevEnd = NaN
 
     for (const row of rows) {
       const rawStart = row.start
@@ -373,18 +375,19 @@ export class HAWebSocketClient {
       if (typeof row.change === 'number' && Number.isFinite(row.change)) {
         kwh = row.change
       } else if (typeof row.sum === 'number' && Number.isFinite(row.sum)) {
-        if (prevSum !== null) {
+        if (prevSum !== null && prevEnd === startMs) {
           kwh = row.sum - prevSum
         }
-        prevSum = row.sum
       }
 
+      prevEnd = endMs
+      prevSum = null
       if (typeof row.sum === 'number' && Number.isFinite(row.sum)) {
         prevSum = row.sum
       }
 
       if (wattHours && kwh !== null) kwh /= 1000
-      if (kwh !== null && kwh >= 0 && kwh < 30) {
+      if (kwh !== null && kwh >= 0 && startMs >= monthStart && endMs <= (range?.until ?? Infinity)) {
         entries.push({ startMs, endMs, kwh })
       }
     }

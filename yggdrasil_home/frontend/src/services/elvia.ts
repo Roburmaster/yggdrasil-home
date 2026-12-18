@@ -1,33 +1,27 @@
-import { CAPACITY_TIERS } from '../config/haEntities'
+import { clock } from '../utils/energyAudit.mjs'
+import { CAPACITY_TIERS, EFFEKTVAKT_RULES } from '../config/haEntities'
 import type { ElviaMonthlySummary, ElviaPeakHour, HourlyStatEntry } from '../types/ha'
 
 const MONTHS_NB = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des']
 
 export function formatLocalDateKey(ms: number): string {
-  const d = new Date(ms)
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
+  return clock.format(ms).slice(0, 10)
 }
 
 export function formatShortDateNb(ms: number): string {
-  const d = new Date(ms)
-  return `${d.getDate()}. ${MONTHS_NB[d.getMonth()]}`
+  const [, month, day] = formatLocalDateKey(ms).split('-')
+  return Number(day) + '. ' + MONTHS_NB[Number(month) - 1]
 }
 
 export function formatHourRange(ms: number): string {
-  const d = new Date(ms)
-  const h = d.getHours()
-  const nextH = (h + 1) % 24
-  return `${String(h).padStart(2, '0')}:00–${String(nextH).padStart(2, '0')}:00`
+  return clock.format(ms).slice(-5) + '–' + clock.format(ms + 3600000).slice(-5)
 }
 
 export function getElviaTier(avgKw: number) {
   for (const t of CAPACITY_TIERS) {
-    if (avgKw <= t.maxKw) return t
+    if (avgKw >= t.minKw && avgKw < t.maxKw) return t
   }
-  return CAPACITY_TIERS[CAPACITY_TIERS.length - 1]
+  return null
 }
 
 /**
@@ -41,22 +35,14 @@ export function computeElviaMonthlySummary(
   source: 'ha_statistics' | 'hybrid_engine' | 'demo'
 ): ElviaMonthlySummary {
   const now = new Date()
-  const monthStartMs = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime()
-  const currentHourStartMs = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-    now.getHours(),
-    0,
-    0,
-    0
-  ).getTime()
+  const currentHourStartMs = Math.floor(now.getTime() / 3600000) * 3600000
+  const month = formatLocalDateKey(currentHourStartMs).slice(0, 7)
 
   // Finn høyeste klokketime per lokal dato
   const bestByDate = new Map<string, ElviaPeakHour>()
 
   for (const entry of hourlyEntries) {
-    if (entry.startMs < monthStartMs) continue
+    if (entry.startMs >= currentHourStartMs || !formatLocalDateKey(entry.startMs).startsWith(month)) continue
     if (!Number.isFinite(entry.kwh) || entry.kwh < 0) continue
     const dateKey = formatLocalDateKey(entry.startMs)
     const existing = bestByDate.get(dateKey)
@@ -89,7 +75,7 @@ export function computeElviaMonthlySummary(
 
   const allDayPeaks = Array.from(bestByDate.values()).sort((a, b) => b.kwh - a.kwh)
   const top3 = allDayPeaks.slice(0, 3)
-  const daysAbove5Kw = allDayPeaks.filter((p) => p.kwh > 5.0).length
+  const daysAbove5Kw = allDayPeaks.filter((p) => p.kwh >= 5).length
 
   if (top3.length === 0) {
     return {
@@ -100,23 +86,23 @@ export function computeElviaMonthlySummary(
       price2027Nok: null,
       distinctDaysWithData: 0,
       daysAbove5Kw: 0,
-      marginTo5Kw: null,
+      targetMarginKw: null,
       source: 'insufficient_data',
     }
   }
 
-  const averageKw = top3.reduce((sum, p) => sum + p.kwh, 0) / top3.length
-  const tierObj = getElviaTier(averageKw)
+  const averageKw = top3.reduce((sum, p) => sum + Math.round(p.kwh * 1e6), 0) / (top3.length * 1e6)
+  const tierObj = top3.length === 3 ? getElviaTier(averageKw) : null
 
   return {
     peaks: top3,
     averageKw,
-    tier: tierObj.tier,
-    tierLabel: tierObj.label,
-    price2027Nok: tierObj.price2027Nok,
+    tier: tierObj?.tier ?? null,
+    tierLabel: tierObj?.label ?? '',
+    price2027Nok: tierObj?.price2027Nok ?? null,
     distinctDaysWithData: allDayPeaks.length,
     daysAbove5Kw,
-    marginTo5Kw: 5.0 - averageKw,
+    targetMarginKw: EFFEKTVAKT_RULES.targetTierLimitKw - averageKw,
     source,
   }
 }
@@ -128,7 +114,7 @@ export function computeElviaMonthlySummary(
 export function computeRemainingPowerBudgetW(
   spentThisHourKwh: number,
   now: Date,
-  limitKwh = 5.0
+  limitKwh = EFFEKTVAKT_RULES.targetTierLimitKw
 ): number | null {
   const elapsedSec = now.getMinutes() * 60 + now.getSeconds()
   const remSec = 3600 - elapsedSec

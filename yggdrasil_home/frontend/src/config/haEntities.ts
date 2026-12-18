@@ -67,7 +67,7 @@ export const EFFEKTVAKT_RULES = {
   cutTargetTempC: 10,
   resetForecastKwh: 3.3,
   resetForecastMinutes: 5,
-  targetTierLimitKw: 5.0,
+  targetTierLimitKw: 4.9,
 } as const
 
 export interface CapacityTier {
