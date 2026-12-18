@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body {
+    background-color: #080c14;
+    color: #f1f5f9;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.glass-card {
+  background: linear-gradient(180deg, rgba(21, 30, 48, 0.88) 0%, rgba(14, 20, 34, 0.92) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.11);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.safe-area-pad {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+/* Energikart 2D/3D animasjoner */
+@keyframes energyDashFlow {
+  from {
+    stroke-dashoffset: 48;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes energyRadarPulse {
+  0% {
+    transform: translate(-50%, -50%) scale(0.7);
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.2);
+    opacity: 0;
+  }
+}
+
+.energy-flow-dash {
+  stroke-dasharray: 8 16;
+  animation-name: energyDashFlow;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.energy-radar-ring {
+  animation: energyRadarPulse 2.4s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+}
+
+.floorplan-grid-bg {
+  background-image:
+    radial-gradient(rgba(56, 189, 248, 0.16) 1px, transparent 1px),
+    linear-gradient(to right, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+  background-size: 24px 24px, 48px 48px, 48px 48px;
+}
+
+.floorplan-blueprint-filter {
+  filter: invert(1) hue-rotate(185deg) saturate(1.4) brightness(0.82) contrast(1.15);
+}

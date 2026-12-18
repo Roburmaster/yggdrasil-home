@@ -1,0 +1,26 @@
+# Steg 1: Bygg React/TypeScript-frontend
+FROM node:22-alpine AS builder
+WORKDIR /build
+
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+
+COPY frontend/ ./
+RUN npm run build
+
+# Steg 2: Lettvekts produksjonsserver for HAOS (statisk frontend + /data synk + HAOS WS-bro)
+FROM node:22-alpine AS runtime
+WORKDIR /app
+
+COPY server/package.json ./
+RUN npm install --omit=dev
+
+COPY server/index.mjs ./index.mjs
+COPY --from=builder /build/dist ./public
+
+ENV NODE_ENV=production
+ENV PORT=8099
+ENV DATA_DIR=/data
+
+EXPOSE 8099
+CMD ["node", "index.mjs"]

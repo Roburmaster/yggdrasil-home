@@ -1,0 +1,1001 @@
+import { useEffect, useMemo, useState } from 'react'
+import {
+  Activity,
+  Box,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Clock,
+  Flame,
+  Gauge,
+  LayoutDashboard,
+  Maximize2,
+  Minimize2,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Settings,
+  Sparkles,
+  Sun,
+  Thermometer,
+  Trash2,
+  Wifi,
+  WifiOff,
+  Zap,
+} from 'lucide-react'
+import { AddCardModal } from './components/AddCardModal'
+import { AdditionalEntitiesPanel } from './components/AdditionalEntitiesPanel'
+import { ArcGauge } from './components/ArcGauge'
+import { CollapsibleCardFrame } from './components/CollapsibleCardFrame'
+import { ConnectionModal } from './components/ConnectionModal'
+import { CustomEntityCard } from './components/CustomEntityCard'
+import { EffektvaktCard } from './components/EffektvaktCard'
+import { ElviaCard } from './components/ElviaCard'
+import { EnergyFloorplanView } from './components/EnergyFloorplanView'
+import { NewViewModal } from './components/NewViewModal'
+import { PowerChart } from './components/PowerChart'
+import { PowerConsumersView } from './components/PowerConsumersView'
+import { EFFEKTVAKT_RULES, HA_ENTITIES } from './config/haEntities'
+import { useDashboardLayout } from './hooks/useDashboardLayout'
+import { useHomeAssistant } from './hooks/useHomeAssistant'
+import { useLanguage } from './i18n/LanguageContext'
+import { computeRemainingPowerBudgetW } from './services/elvia'
+import type { DashboardCardConfig } from './types/layout'
+import { buildPowerBreakdown } from './utils/consumers'
+import {
+  discoverAdditionalPowerEntities,
+  formatNumberNb,
+  formatTimeWithSeconds,
+  parseNumericState,
+  secondsSince,
+} from './utils/format'
+
+export function App() {
+  const { lang, setLang, t, locale } = useLanguage()
+  const [historyHours, setHistoryHours] = useState(6)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [addCardOpen, setAddCardOpen] = useState(false)
+  const [newViewOpen, setNewViewOpen] = useState(false)
+  const [editMode, setEditMode] = useState(false)
+  const [now, setNow] = useState(() => new Date())
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  const [wakeLockActive, setWakeLockActive] = useState(false)
+
+  const {
+    serverInfo,
+    config,
+    saveConfig,
+    status,
+    error,
+    haVersion,
+    states,
+    history,
+    historyLoading,
+    elviaSummary,
+    serviceBusy,
+    setTvRoomTemperature,
+    setTvRoomHvacMode,
+    toggleEffektkuttPrio1,
+    callEntityService,
+    refreshHistory,
+  } = useHomeAssistant(historyHours)
+
+  const {
+    views,
+    activeTab,
+    collapsedCards,
+    setActiveTab,
+    toggleCardCollapsed,
+    setAllCardsCollapsed,
+    createView,
+    deleteView,
+    resetOverview,
+    addBuiltinCard,
+    addEntityCard,
+    removeCard,
+    moveCard,
+    toggleCardWidth,
+  } = useDashboardLayout()
+
+  // 1-sekunds klokketikk
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 1000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  // Fullskjerm-lytter
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [])
+
+  // Screen Wake Lock for nettbrett
+  useEffect(() => {
+    if (!wakeLockActive || !('wakeLock' in navigator)) return
+    let sentinel: WakeLockSentinel | null = null
+    let cancelled = false
+
+    const acquire = async () => {
+      try {
+        sentinel = await navigator.wakeLock.request('screen')
+        sentinel.addEventListener('release', () => {
+          if (!cancelled) setWakeLockActive(false)
+        })
+      } catch {
+        if (!cancelled) setWakeLockActive(false)
+      }
+    }
+    void acquire()
+
+    return () => {
+      cancelled = true
+      void sentinel?.release()
+    }
+  }, [wakeLockActive])
+
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen()
+      } else {
+        await document.exitFullscreen()
+      }
+    } catch {
+      // ikke støttet
+    }
+  }
+
+  // Hovedverdier fra Eva + TV-rom
+  const totalPowerW = parseNumericState(states[HA_ENTITIES.totalPower])
+  const voltageV = parseNumericState(states[HA_ENTITIES.voltage])
+  const currentA = parseNumericState(states[HA_ENTITIES.current])
+  const cabinetTempC = parseNumericState(states[HA_ENTITIES.cabinetTemp])
+
+  const hourlyEnergyKwh = parseNumericState(states[HA_ENTITIES.hourlyEnergyKwh])
+  const dailyEnergyKwh = parseNumericState(states[HA_ENTITIES.dailyEnergyKwh])
+  const totalEnergyKwh = parseNumericState(states[HA_ENTITIES.totalEnergyKwh])
+  const hourlyForecastKwh = parseNumericState(states[HA_ENTITIES.hourlyForecastKwh])
+
+  const tvRoomPowerW = parseNumericState(states[HA_ENTITIES.tvRoomPower])
+  const otherLoadW =
+    totalPowerW !== null && tvRoomPowerW !== null ? Math.max(0, totalPowerW - tvRoomPowerW) : null
+
+  const evaAgeSec = secondsSince(states[HA_ENTITIES.totalPower]?.last_updated, now.getTime())
+
+  const elapsedSec = now.getMinutes() * 60 + now.getSeconds()
+  const remSec = 3600 - elapsedSec
+  const remMin = Math.floor(remSec / 60)
+  const remSecPart = remSec % 60
+  const hourProgressPct = (elapsedSec / 3600) * 100
+
+  const budget5kW =
+    hourlyEnergyKwh !== null ? computeRemainingPowerBudgetW(hourlyEnergyKwh, now, 5.0) : null
+
+  const powerTone =
+    totalPowerW === null
+      ? 'cyan'
+      : totalPowerW >= 5000
+        ? 'rose'
+        : totalPowerW >= 4200
+          ? 'amber'
+          : 'cyan'
+
+  const forecastTone =
+    hourlyForecastKwh === null
+      ? 'emerald'
+      : hourlyForecastKwh >= 5.0
+        ? 'rose'
+        : hourlyForecastKwh >= EFFEKTVAKT_RULES.cutForecastKwh
+          ? 'amber'
+          : 'emerald'
+
+  const additionalEntities = useMemo(() => discoverAdditionalPowerEntities(states), [states])
+  const powerBreakdown = useMemo(() => buildPowerBreakdown(states), [states])
+
+  const hourlyPctOf5 =
+    hourlyEnergyKwh !== null ? Math.min(100, Math.max(0, (hourlyEnergyKwh / 5.0) * 100)) : 0
+  const isCutActive = states[HA_ENTITIES.effektkuttPrio1]?.state === 'on'
+
+  const activeView = views.find((v) => v.id === activeTab) ?? null
+  const isConsumersTab = activeTab === 'consumers'
+  const isFloorplanTab = activeTab === 'floorplan'
+
+  const allCollapsedInActiveView = useMemo(() => {
+    if (!activeView || activeView.cards.length === 0) return false
+    return activeView.cards.every((c) => Boolean(collapsedCards[c.id]))
+  }, [activeView, collapsedCards])
+
+  // Hjelper for å få tittel + kompakt oppsummering (for minimert kort)
+  const getCardMeta = (
+    card: DashboardCardConfig
+  ): { title: string; summary?: string; tone: 'cyan' | 'emerald' | 'amber' | 'rose' | 'slate' } => {
+    if (card.type === 'entity') {
+      const e = card.entityId ? states[card.entityId] : undefined
+      const title = card.customTitle || String(e?.attributes.friendly_name ?? card.entityId ?? 'Entitet')
+      const unit = String(e?.attributes.unit_of_measurement ?? '')
+      const num = parseNumericState(e)
+      const val =
+        num !== null
+          ? `${formatNumberNb(num, unit === 'W' || unit === '%' ? 0 : 1, locale)} ${unit}`.trim()
+          : e?.state ?? t.unavailable
+      return { title, summary: val, tone: 'cyan' }
+    }
+
+    switch (card.builtinKind) {
+      case 'power_gauge':
+        return {
+          title: t.powerNow,
+          summary: `${formatNumberNb(totalPowerW, 0, locale)} W`,
+          tone: powerTone,
+        }
+      case 'forecast_gauge':
+        return {
+          title: t.hourlyForecast,
+          summary: `${formatNumberNb(hourlyForecastKwh, 2, locale)} kWh`,
+          tone: forecastTone,
+        }
+      case 'kpi_strip':
+        return {
+          title: t.kpiRowTitle,
+          summary: `${formatNumberNb(hourlyEnergyKwh, 2, locale)} kWh · ${formatNumberNb(dailyEnergyKwh, 1, locale)} kWh · ${formatNumberNb(voltageV, 0, locale)} V`,
+          tone: 'slate',
+        }
+      case 'power_chart':
+        return {
+          title: t.powerHistory,
+          summary: `${historyHours}t · ${formatNumberNb(totalPowerW, 0, locale)} W`,
+          tone: 'cyan',
+        }
+      case 'effektvakt':
+        return {
+          title: t.effektvaktTitle,
+          summary: `${isCutActive ? t.cutOn : t.standby} · ${formatNumberNb(tvRoomPowerW, 0, locale)} W`,
+          tone: isCutActive ? 'rose' : 'emerald',
+        }
+      case 'elvia':
+        return {
+          title: t.elviaTitle,
+          summary:
+            elviaSummary.averageKw !== null
+              ? `${t.tierPrefix} ${elviaSummary.tier} · ${formatNumberNb(elviaSummary.averageKw, 2, locale)} kW`
+              : '—',
+          tone: (elviaSummary.tier ?? 0) > 2 ? 'rose' : 'emerald',
+        }
+      case 'additional_entities':
+        return {
+          title: t.additionalTitle,
+          summary: `${additionalEntities.length}`,
+          tone: 'slate',
+        }
+      case 'consumers_mini':
+        return {
+          title: t.liveFlowTitle,
+          summary: `${formatNumberNb(powerBreakdown.measuredSumW, 0, locale)} W (${formatNumberNb(powerBreakdown.coveragePct, 0, locale)}%)`,
+          tone: 'amber',
+        }
+      default:
+        return { title: 'Kort', tone: 'slate' }
+    }
+  }
+
+  // Render innholdet for hvert kort
+  const renderCardContent = (card: DashboardCardConfig) => {
+    if (card.type === 'entity') {
+      return (
+        <CustomEntityCard
+          card={card}
+          entity={card.entityId ? states[card.entityId] : undefined}
+          nowMs={now.getTime()}
+          serviceBusy={serviceBusy}
+          onCallService={callEntityService}
+        />
+      )
+    }
+
+    switch (card.builtinKind) {
+      case 'power_gauge':
+        return (
+          <ArcGauge
+            title={t.powerNow}
+            subtitle={t.powerNowSub}
+            value={totalPowerW}
+            displayValue={formatNumberNb(totalPowerW, 0, locale)}
+            unit="W"
+            min={0}
+            max={8000}
+            tone={powerTone}
+            markers={[{ value: 5000, label: '5kW', color: '#fb7185' }]}
+            badge={
+              totalPowerW !== null && (
+                <span className="px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-800 text-xs font-semibold text-slate-200 tabular-nums">
+                  {formatNumberNb(totalPowerW / 1000, 2, locale)} kW
+                </span>
+              )
+            }
+            footer={
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-3 tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 text-amber-300">
+                    <Flame className="w-3.5 h-3.5" />
+                    {t.tvRoomHeater}: <strong>{formatNumberNb(tvRoomPowerW, 0, locale)} W</strong>
+                  </span>
+                  <span className="text-slate-400">
+                    {t.otherLoad}: <strong className="text-slate-200">{formatNumberNb(otherLoadW, 0, locale)} W</strong>
+                  </span>
+                </div>
+                {isCutActive && <span className="text-rose-400 font-semibold">{t.effektkuttActiveBadge}</span>}
+              </div>
+            }
+          />
+        )
+
+      case 'forecast_gauge':
+        return (
+          <ArcGauge
+            title={t.hourlyForecast}
+            subtitle={`${t.clockHour} ${String(now.getHours()).padStart(2, '0')}:00–${String((now.getHours() + 1) % 24).padStart(2, '0')}:00`}
+            value={hourlyForecastKwh}
+            displayValue={formatNumberNb(hourlyForecastKwh, 2, locale)}
+            unit="kWh"
+            min={0}
+            max={8}
+            tone={forecastTone}
+            markers={[
+              { value: EFFEKTVAKT_RULES.resetForecastKwh, label: formatNumberNb(3.3, 1, locale), color: '#34d399' },
+              { value: EFFEKTVAKT_RULES.cutForecastKwh, label: formatNumberNb(4.6, 1, locale), color: '#fbbf24' },
+              { value: EFFEKTVAKT_RULES.targetTierLimitKw, label: formatNumberNb(5.0, 1, locale), color: '#fb7185' },
+            ]}
+            badge={
+              hourlyForecastKwh !== null && (
+                <span
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                    hourlyForecastKwh > 5.0
+                      ? 'bg-rose-500/15 border-rose-500/35 text-rose-300'
+                      : hourlyForecastKwh > EFFEKTVAKT_RULES.cutForecastKwh
+                        ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                        : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                  }`}
+                >
+                  {hourlyForecastKwh > 5.0
+                    ? t.overTier2
+                    : hourlyForecastKwh > EFFEKTVAKT_RULES.cutForecastKwh
+                      ? t.cutZone
+                      : t.withinTier2}
+                </span>
+              )
+            }
+            footer={
+              <div className="flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                <span className="text-slate-400">{t.maxAvgRestOfHour}</span>
+                <span
+                  className={`font-semibold ${
+                    budget5kW !== null && budget5kW < 2500
+                      ? 'text-rose-400'
+                      : budget5kW !== null && budget5kW < 4000
+                        ? 'text-amber-300'
+                        : 'text-emerald-400'
+                  }`}
+                >
+                  {budget5kW === null
+                    ? '—'
+                    : budget5kW <= 0
+                      ? t.passed5Kwh
+                      : `${formatNumberNb(budget5kW, 0, locale)} W`}
+                </span>
+              </div>
+            }
+          />
+        )
+
+      case 'kpi_strip':
+        return (
+          <div className="glass-card rounded-2xl p-3 sm:p-4">
+            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 pr-8">
+              {t.kpiRowTitle}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              {/* Denne timen */}
+              <div className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>{t.thisHour}</span>
+                  <Clock className="w-3.5 h-3.5 text-cyan-400" />
+                </div>
+                <div className="mt-2">
+                  <div className="text-2xl font-bold text-white tabular-nums">
+                    {formatNumberNb(hourlyEnergyKwh, 2, locale)}{' '}
+                    <span className="text-xs font-medium text-slate-400">kWh</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-slate-950 mt-2 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        (hourlyEnergyKwh ?? 0) >= 4.4 ? 'bg-rose-500' : 'bg-cyan-400'
+                      }`}
+                      style={{ width: `${hourlyPctOf5}%` }}
+                    />
+                  </div>
+                  <div className="text-[10px] text-slate-500 mt-1 tabular-nums">{t.cutAt44}</div>
+                </div>
+              </div>
+
+              {/* Forbruk i dag */}
+              <div className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>{t.todayUsage}</span>
+                  <Activity className="w-3.5 h-3.5 text-emerald-400" />
+                </div>
+                <div className="mt-2">
+                  <div className="text-2xl font-bold text-white tabular-nums">
+                    {formatNumberNb(dailyEnergyKwh, 1, locale)}{' '}
+                    <span className="text-xs font-medium text-slate-400">kWh</span>
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-2 tabular-nums truncate">
+                    {t.totalLabel}: {formatNumberNb(totalEnergyKwh, 1, locale)} kWh
+                  </div>
+                </div>
+              </div>
+
+              {/* Spenning */}
+              <div className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>{t.voltage}</span>
+                  <Zap className="w-3.5 h-3.5 text-amber-400" />
+                </div>
+                <div className="mt-2">
+                  <div className="text-2xl font-bold text-white tabular-nums">
+                    {formatNumberNb(voltageV, 1, locale)}{' '}
+                    <span className="text-xs font-medium text-slate-400">V</span>
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-2">
+                    {voltageV === null
+                      ? '—'
+                      : voltageV >= 207 && voltageV <= 253
+                        ? t.voltageNormal
+                        : t.voltageAbnormal}
+                  </div>
+                </div>
+              </div>
+
+              {/* Strøm */}
+              <div className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>{t.current1Phase}</span>
+                  <Gauge className="w-3.5 h-3.5 text-cyan-400" />
+                </div>
+                <div className="mt-2">
+                  <div className="text-2xl font-bold text-white tabular-nums">
+                    {formatNumberNb(currentA, 1, locale)}{' '}
+                    <span className="text-xs font-medium text-slate-400">A</span>
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-2 tabular-nums">
+                    {currentA !== null && voltageV !== null
+                      ? `${t.apparentPower}: ${formatNumberNb((currentA * voltageV) / 1000, 2, locale)} kVA`
+                      : 'Eva HAN'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Sikringsskap */}
+              <div className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between col-span-2 sm:col-span-1">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>{t.cabinetTemp}</span>
+                  <Thermometer className="w-3.5 h-3.5 text-rose-400" />
+                </div>
+                <div className="mt-2">
+                  <div className="text-2xl font-bold text-white tabular-nums">
+                    {formatNumberNb(cabinetTempC, 1, locale)}{' '}
+                    <span className="text-xs font-medium text-slate-400">°C</span>
+                  </div>
+                  <div
+                    className={`text-[11px] mt-2 ${
+                      cabinetTempC !== null && cabinetTempC > 40
+                        ? 'text-rose-400 font-semibold'
+                        : 'text-slate-400'
+                    }`}
+                  >
+                    {cabinetTempC === null
+                      ? '—'
+                      : cabinetTempC > 40
+                        ? t.cabinetTempHigh
+                        : t.cabinetTempNormal}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+
+      case 'power_chart':
+        return (
+          <PowerChart
+            totalPoints={history[HA_ENTITIES.totalPower] ?? []}
+            tvRoomPoints={history[HA_ENTITIES.tvRoomPower] ?? []}
+            hoursBack={historyHours}
+            onChangeHours={setHistoryHours}
+            loading={historyLoading}
+            onRefresh={refreshHistory}
+          />
+        )
+
+      case 'effektvakt':
+        return (
+          <EffektvaktCard
+            effektkuttEntity={states[HA_ENTITIES.effektkuttPrio1]}
+            savedTempEntity={states[HA_ENTITIES.savedTempTvRoom]}
+            tvClimate={states[HA_ENTITIES.tvRoomClimate]}
+            tvPowerEntity={states[HA_ENTITIES.tvRoomPower]}
+            tvCurrentEntity={states[HA_ENTITIES.tvRoomCurrent]}
+            tvVoltageEntity={states[HA_ENTITIES.tvRoomVoltage]}
+            hourlyForecastKwh={hourlyForecastKwh}
+            hourlyEnergyKwh={hourlyEnergyKwh}
+            serviceBusy={serviceBusy}
+            onSetTemp={setTvRoomTemperature}
+            onSetMode={setTvRoomHvacMode}
+            onToggleEffektkutt={toggleEffektkuttPrio1}
+          />
+        )
+
+      case 'elvia':
+        return <ElviaCard summary={elviaSummary} />
+
+      case 'additional_entities':
+        return <AdditionalEntitiesPanel entities={additionalEntities} />
+
+      case 'consumers_mini':
+        return (
+          <PowerConsumersView
+            states={states}
+            hourlyEnergyKwh={hourlyEnergyKwh}
+            hourlyForecastKwh={hourlyForecastKwh}
+            now={now}
+            serviceBusy={serviceBusy}
+            onCallService={callEntityService}
+          />
+        )
+
+      default:
+        return null
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-[#080c14] text-slate-100 safe-area-pad">
+      {/* Bakgrunnsglød */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden -z-10">
+        <div className="absolute -top-40 left-1/4 w-[520px] h-[520px] rounded-full bg-cyan-500/[0.06] blur-[120px]" />
+        <div className="absolute top-1/3 -right-32 w-[460px] h-[460px] rounded-full bg-emerald-500/[0.05] blur-[120px]" />
+      </div>
+
+      <div className="max-w-[1440px] mx-auto flex flex-col gap-3.5">
+        {/* Toppfelt */}
+        <header className="glass-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-slate-900/90 border border-cyan-400/30 flex items-center justify-center overflow-hidden shadow-inner">
+              <img src="./icon.svg" alt="Yggdrasil Home" className="w-9 h-9 object-contain" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-base sm:text-lg font-bold tracking-tight text-white">{t.appTitle}</h1>
+                {serverInfo.serverMode && (
+                  <span
+                    title={
+                      serverInfo.haosManaged
+                        ? 'HAOS Add-on (automatisk tilkobling + sentral synk)'
+                        : 'Server-modus (sentral synk til /data)'
+                    }
+                    className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-cyan-500/15 border border-cyan-500/35 text-cyan-200"
+                  >
+                    {serverInfo.haosManaged ? 'HAOS Add-on' : 'Server Synk'}
+                  </span>
+                )}
+                {config.mode === 'demo' ? (
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen(true)}
+                    className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/15 border border-amber-500/35 text-amber-300 hover:bg-amber-500/25 transition cursor-pointer"
+                  >
+                    {t.demoMode}
+                  </button>
+                ) : (
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                      status === 'connected'
+                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                        : 'bg-rose-500/15 border-rose-500/35 text-rose-300'
+                    }`}
+                  >
+                    {status === 'connected' ? (
+                      <>
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        {t.liveHa}
+                      </>
+                    ) : (
+                      <>
+                        <WifiOff className="w-3 h-3" />
+                        {status === 'connecting' || status === 'authenticating' ? t.connecting : t.disconnected}
+                      </>
+                    )}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-400 tabular-nums">
+                {t.evaSubtitle}
+                {evaAgeSec !== null && ` · ${t.updatedAgo(evaAgeSec)}`}
+              </p>
+            </div>
+          </div>
+
+          {/* Klokketime-nedtelling */}
+          <div className="hidden xl:flex items-center gap-3 px-3.5 py-2 rounded-xl bg-slate-900/70 border border-slate-800/80 min-w-[235px]">
+            <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
+            <div className="flex-1">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-200 tabular-nums">{formatTimeWithSeconds(now)}</span>
+                <span className="text-slate-400 tabular-nums">
+                  {String(remMin).padStart(2, '0')}:{String(remSecPart).padStart(2, '0')} {t.remainingInHour}
+                </span>
+              </div>
+              <div className="h-1.5 rounded-full bg-slate-800 mt-1.5 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-cyan-400 transition-all duration-1000"
+                  style={{ width: `${hourProgressPct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Verktøyknapper + NO/EN språkvelger */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* NO / EN toggle */}
+            <div
+              className="flex items-center bg-slate-900/90 border border-slate-800 rounded-xl p-0.5 text-[11px] font-semibold"
+              role="group"
+              aria-label="Language"
+            >
+              <button
+                type="button"
+                onClick={() => setLang('nb')}
+                className={`px-2.5 py-1.5 rounded-lg transition cursor-pointer ${
+                  lang === 'nb'
+                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/35'
+                    : 'text-slate-400 hover:text-white border border-transparent'
+                }`}
+              >
+                NO
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className={`px-2.5 py-1.5 rounded-lg transition cursor-pointer ${
+                  lang === 'en'
+                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/35'
+                    : 'text-slate-400 hover:text-white border border-transparent'
+                }`}
+              >
+                EN
+              </button>
+            </div>
+
+            {'wakeLock' in navigator && (
+              <button
+                type="button"
+                onClick={() => setWakeLockActive((v) => !v)}
+                title={t.screenWakeTitle}
+                className={`p-2.5 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
+                  wakeLockActive
+                    ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-200'
+                    : 'bg-slate-900/80 border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                <Sun className="w-4 h-4" />
+                <span className="hidden md:inline">{wakeLockActive ? t.screenOn : t.screen}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              title={isFullscreen ? t.fullscreenExit : t.fullscreenEnter}
+              className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-400 hover:text-white transition cursor-pointer"
+            >
+              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="px-3 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 hover:border-cyan-500/50 text-slate-200 hover:text-white text-xs font-semibold flex items-center gap-2 transition cursor-pointer"
+            >
+              <Settings className="w-4 h-4 text-cyan-400" />
+              <span>{t.haSetup}</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Navigasjon: Visninger + Fancy Strømbrukere-knapp + Tilpass / Minimer alle */}
+        <nav className="glass-card rounded-2xl px-3 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {/* Oversikt og brukerens egne visninger */}
+            {views.map((view) => {
+              const active = activeTab === view.id
+              return (
+                <button
+                  key={view.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(view.id)
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                    active
+                      ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-100'
+                      : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
+                  }`}
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5" />
+                  <span>{view.isDefaultOverview ? t.navOverview : view.name}</span>
+                </button>
+              )
+            })}
+
+            {/* Egen fancy knapp for Strømbrukere ("hva bruker hva") */}
+            <button
+              type="button"
+              onClick={() => {
+                setEditMode(false)
+                setActiveTab('consumers')
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                isConsumersTab
+                  ? 'bg-gradient-to-r from-amber-500/25 via-cyan-500/25 to-violet-500/25 border-amber-400/50 text-white shadow-[0_0_20px_-6px_rgba(245,158,11,0.55)]'
+                  : 'bg-gradient-to-r from-amber-500/10 to-cyan-500/10 border-amber-500/30 text-amber-200 hover:border-amber-400/60 hover:text-white'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+              <span>{t.navConsumers}</span>
+              {powerBreakdown.activeCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-md bg-amber-500/20 text-amber-300 text-[10px] tabular-nums">
+                  {powerBreakdown.activeCount}
+                </span>
+              )}
+            </button>
+
+            {/* Egen knapp for 2D/3D Energikart */}
+            <button
+              type="button"
+              onClick={() => {
+                setEditMode(false)
+                setActiveTab('floorplan')
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                isFloorplanTab
+                  ? 'bg-gradient-to-r from-cyan-500/25 via-blue-500/25 to-violet-500/25 border-cyan-400/55 text-white shadow-[0_0_20px_-6px_rgba(34,211,238,0.6)]'
+                  : 'bg-gradient-to-r from-cyan-500/10 to-violet-500/10 border-cyan-500/30 text-cyan-200 hover:border-cyan-400/60 hover:text-white'
+              }`}
+            >
+              <Box className="w-3.5 h-3.5 text-cyan-400" />
+              <span>{t.navFloorplan}</span>
+            </button>
+
+            {/* + Ny visning */}
+            <button
+              type="button"
+              onClick={() => setNewViewOpen(true)}
+              className="px-3 py-2 rounded-xl text-xs font-medium bg-slate-900/50 border border-dashed border-slate-700 text-slate-300 hover:text-cyan-200 hover:border-cyan-500/50 flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{t.newView}</span>
+            </button>
+          </div>
+
+          {/* Høyre kontroller for aktiv kortvisning */}
+          {activeView && (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {activeView.cards.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setAllCardsCollapsed(activeView.id, !allCollapsedInActiveView)}
+                  className="px-3 py-2 rounded-xl text-xs font-medium bg-slate-900/80 border border-slate-800 hover:border-slate-600 text-slate-300 hover:text-white flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  {allCollapsedInActiveView ? (
+                    <>
+                      <ChevronsUpDown className="w-3.5 h-3.5 text-cyan-400" />
+                      <span>{t.expandAll}</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronsDownUp className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{t.collapseAll}</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setAddCardOpen(true)}
+                className="px-3 py-2 rounded-xl text-xs font-semibold bg-cyan-500/15 border border-cyan-500/35 hover:bg-cyan-500/25 text-cyan-200 flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{t.addCard}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setEditMode((v) => !v)}
+                className={`px-3 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition cursor-pointer ${
+                  editMode
+                    ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200'
+                    : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:text-white'
+                }`}
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>{editMode ? t.doneCustomizing : t.customizeView}</span>
+              </button>
+
+              {editMode && activeView.isDefaultOverview && (
+                <button
+                  type="button"
+                  onClick={resetOverview}
+                  title={t.resetOverview}
+                  className="px-2.5 py-2 rounded-xl text-xs bg-slate-900 border border-slate-700 text-slate-300 hover:text-white flex items-center gap-1 transition cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              {editMode && !activeView.isDefaultOverview && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    deleteView(activeView.id)
+                    setEditMode(false)
+                  }}
+                  title={t.deleteView}
+                  className="px-2.5 py-2 rounded-xl text-xs bg-rose-500/15 border border-rose-500/35 text-rose-300 hover:bg-rose-500/25 flex items-center gap-1 transition cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{t.deleteView}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </nav>
+
+        {/* Demo / Feilbanner */}
+        {config.mode === 'demo' && (
+          <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-amber-200">
+              <Wifi className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>{t.demoBanner}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold transition cursor-pointer"
+            >
+              {t.connectHa}
+            </button>
+          </div>
+        )}
+
+        {config.mode === 'live' && error && (
+          <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-200">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="px-3 py-1 rounded-lg bg-rose-500/25 hover:bg-rose-500/35 border border-rose-400/40 text-white font-semibold transition cursor-pointer"
+            >
+              {t.editSettings}
+            </button>
+          </div>
+        )}
+
+        {/* Visning 1: Fancy Strømbrukere */}
+        {isConsumersTab && (
+          <PowerConsumersView
+            states={states}
+            hourlyEnergyKwh={hourlyEnergyKwh}
+            hourlyForecastKwh={hourlyForecastKwh}
+            now={now}
+            serviceBusy={serviceBusy}
+            onCallService={callEntityService}
+          />
+        )}
+
+        {/* Visning 2: 2D / 3D Energikart */}
+        {isFloorplanTab && (
+          <EnergyFloorplanView
+            states={states}
+            serviceBusy={serviceBusy}
+            onCallService={callEntityService}
+          />
+        )}
+
+        {/* Visning 2: Oversikt eller egendefinert visning */}
+        {activeView && (
+          <>
+            {activeView.cards.length === 0 ? (
+              <div className="glass-card rounded-2xl p-10 text-center flex flex-col items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 flex items-center justify-center">
+                  <LayoutDashboard className="w-6 h-6" />
+                </div>
+                <h2 className="text-base font-semibold text-white">{t.emptyCustomViewTitle}</h2>
+                <p className="text-xs text-slate-400 max-w-md">{t.emptyCustomViewDesc}</p>
+                <button
+                  type="button"
+                  onClick={() => setAddCardOpen(true)}
+                  className="mt-1 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-semibold flex items-center gap-2 transition cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  {t.addCard}
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+                {activeView.cards.map((card, idx) => {
+                  const meta = getCardMeta(card)
+                  return (
+                    <CollapsibleCardFrame
+                      key={card.id}
+                      title={meta.title}
+                      summaryValue={meta.summary}
+                      summaryTone={meta.tone}
+                      collapsed={Boolean(collapsedCards[card.id])}
+                      onToggleCollapse={() => toggleCardCollapsed(card.id)}
+                      editMode={editMode}
+                      width={card.width}
+                      canMoveUp={idx > 0}
+                      canMoveDown={idx < activeView.cards.length - 1}
+                      onMoveUp={() => moveCard(activeView.id, card.id, -1)}
+                      onMoveDown={() => moveCard(activeView.id, card.id, 1)}
+                      onToggleWidth={() => toggleCardWidth(activeView.id, card.id)}
+                      onRemove={() => removeCard(activeView.id, card.id)}
+                    >
+                      {renderCardContent(card)}
+                    </CollapsibleCardFrame>
+                  )
+                })}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Modaler */}
+      <ConnectionModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        config={config}
+        onSave={saveConfig}
+        status={status}
+        error={error}
+        haVersion={haVersion}
+        states={states}
+      />
+
+      {activeView && (
+        <AddCardModal
+          open={addCardOpen}
+          onClose={() => setAddCardOpen(false)}
+          states={states}
+          existingCards={activeView.cards}
+          onAddBuiltin={(kind, width) => addBuiltinCard(activeView.id, kind, width)}
+          onAddEntity={(entityId, style, width, customTitle, gaugeMax) =>
+            addEntityCard(activeView.id, entityId, style, width, customTitle, gaugeMax)
+          }
+        />
+      )}
+
+      <NewViewModal
+        open={newViewOpen}
+        onClose={() => setNewViewOpen(false)}
+        onCreate={(name, template) => {
+          createView(name, template)
+          setEditMode(true)
+        }}
+      />
+    </div>
+  )
+}
+
+export default App

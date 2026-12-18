@@ -1,0 +1,393 @@
+import type { HAEntityState, HistoryPoint, HourlyStatEntry } from '../types/ha'
+
+type PendingRequest = {
+  resolve: (value: unknown) => void
+  reject: (reason: Error) => void
+}
+
+export interface HAWebSocketCallbacks {
+  onStatusChange: (status: 'connecting' | 'authenticating' | 'connected' | 'disconnected' | 'error', error?: string) => void
+  onInitialStates: (states: Record<string, HAEntityState>, haVersion: string) => void
+  onStateChanged: (entityId: string, newState: HAEntityState) => void
+}
+
+export function buildWebSocketUrl(baseUrl: string): string {
+  const trimmed = baseUrl.trim().replace(/\/+$/, '')
+  if (!trimmed) {
+    throw new Error('Home Assistant-adresse mangler.')
+  }
+  if (trimmed.startsWith('ws://') || trimmed.startsWith('wss://')) {
+    if (trimmed.endsWith('/api/websocket') || trimmed.endsWith('/api/ha-ws')) return trimmed
+    return `${trimmed}/api/websocket`
+  }
+  if (trimmed.startsWith('https://')) {
+    return `wss://${trimmed.slice('https://'.length)}/api/websocket`
+  }
+  if (trimmed.startsWith('http://')) {
+    return `ws://${trimmed.slice('http://'.length)}/api/websocket`
+  }
+  return `ws://${trimmed}/api/websocket`
+}
+
+export class HAWebSocketClient {
+  private ws: WebSocket | null = null
+  private msgId = 1
+  private pending = new Map<number, PendingRequest>()
+  private subscriptionId: number | null = null
+  private reconnectTimer: number | null = null
+  private pingTimer: number | null = null
+  private reconnectAttempts = 0
+  private intentionallyClosed = false
+  private haVersion = ''
+  private url: string
+  private token: string
+  private isBridge: boolean
+  private callbacks: HAWebSocketCallbacks
+
+  constructor(url: string, token: string, callbacks: HAWebSocketCallbacks, isBridge = false) {
+    this.url = url
+    this.token = token.trim()
+    this.isBridge = isBridge
+    this.callbacks = callbacks
+  }
+
+  connect() {
+    this.intentionallyClosed = false
+    this.clearTimers()
+
+    let wsUrl: string
+    try {
+      wsUrl = buildWebSocketUrl(this.url)
+    } catch (err) {
+      this.callbacks.onStatusChange('error', err instanceof Error ? err.message : 'Ugyldig adresse')
+      return
+    }
+
+    if (!this.isBridge && !this.token) {
+      this.callbacks.onStatusChange('error', 'Long-Lived Access Token mangler.')
+      return
+    }
+
+    this.callbacks.onStatusChange('connecting')
+
+    try {
+      this.ws = new WebSocket(wsUrl)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Kunne ikke åpne WebSocket-tilkobling.'
+      this.callbacks.onStatusChange('error', msg)
+      this.scheduleReconnect()
+      return
+    }
+
+    this.ws.onopen = () => {
+      // HA sender auth_required automatisk ved tilkobling
+    }
+
+    this.ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(String(event.data))
+        this.handleMessage(msg)
+      } catch {
+        // Ignorer uleselig ramme
+      }
+    }
+
+    this.ws.onerror = () => {
+      const hint = this.url.includes(':8123')
+        ? ' Port :8123 svarte ikke — prøv uten port (http://homeassistant.local eller lokal IP-adresse).'
+        : ' Kunne ikke nå Home Assistant over lokalt nettverk. Sjekk URL (f.eks. http://homeassistant.local eller IP-adresse).'
+      this.callbacks.onStatusChange('error', `WebSocket-feil mot ${wsUrl}.${hint}`)
+    }
+
+    this.ws.onclose = () => {
+      this.clearPing()
+      this.rejectAllPending(new Error('WebSocket lukket'))
+      if (!this.intentionallyClosed) {
+        this.scheduleReconnect()
+      } else {
+        this.callbacks.onStatusChange('disconnected')
+      }
+    }
+  }
+
+  disconnect() {
+    this.intentionallyClosed = true
+    this.clearTimers()
+    if (this.ws) {
+      this.ws.onclose = null
+      this.ws.onerror = null
+      this.ws.close()
+      this.ws = null
+    }
+    this.rejectAllPending(new Error('Frakoblet'))
+    this.callbacks.onStatusChange('disconnected')
+  }
+
+  private clearPing() {
+    if (this.pingTimer !== null) {
+      window.clearInterval(this.pingTimer)
+      this.pingTimer = null
+    }
+  }
+
+  private clearTimers() {
+    this.clearPing()
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
+  }
+
+  private scheduleReconnect() {
+    if (this.intentionallyClosed) return
+    const delayMs = Math.min(30000, 2000 * Math.pow(1.6, this.reconnectAttempts))
+    this.reconnectAttempts += 1
+    this.reconnectTimer = window.setTimeout(() => {
+      if (!this.intentionallyClosed) {
+        this.connect()
+      }
+    }, delayMs)
+  }
+
+  private rejectAllPending(err: Error) {
+    for (const req of this.pending.values()) {
+      req.reject(err)
+    }
+    this.pending.clear()
+  }
+
+  private handleMessage(msg: Record<string, unknown>) {
+    const type = msg.type as string
+
+    if (type === 'auth_required') {
+      this.callbacks.onStatusChange('authenticating')
+      this.ws?.send(JSON.stringify({ type: 'auth', access_token: this.token }))
+      return
+    }
+
+    if (type === 'auth_invalid') {
+      this.intentionallyClosed = true
+      this.callbacks.onStatusChange(
+        'error',
+        `Autentisering avvist av Home Assistant: ${String(msg.message ?? 'Ugyldig token')}`
+      )
+      this.ws?.close()
+      return
+    }
+
+    if (type === 'auth_ok') {
+      this.haVersion = String(msg.ha_version ?? '')
+      this.reconnectAttempts = 0
+      this.callbacks.onStatusChange('connected')
+      this.startPing()
+      void this.bootstrapSession()
+      return
+    }
+
+    if (type === 'pong') {
+      return
+    }
+
+    if (type === 'event' && msg.id === this.subscriptionId) {
+      const eventObj = msg.event as { data?: { entity_id?: string; new_state?: HAEntityState | null } } | undefined
+      const entityId = eventObj?.data?.entity_id
+      const newState = eventObj?.data?.new_state
+      if (entityId && newState) {
+        this.callbacks.onStateChanged(entityId, newState)
+      }
+      return
+    }
+
+    if (type === 'result' && typeof msg.id === 'number') {
+      const req = this.pending.get(msg.id)
+      if (!req) return
+      this.pending.delete(msg.id)
+      if (msg.success) {
+        req.resolve(msg.result)
+      } else {
+        const errObj = msg.error as { message?: string; code?: string } | undefined
+        req.reject(new Error(errObj?.message ?? errObj?.code ?? 'HA-kommando feilet'))
+      }
+    }
+  }
+
+  private startPing() {
+    this.clearPing()
+    this.pingTimer = window.setInterval(() => {
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        const id = this.msgId++
+        this.ws.send(JSON.stringify({ id, type: 'ping' }))
+      }
+    }, 30000)
+  }
+
+  sendCommand<T = unknown>(payload: Record<string, unknown>): Promise<T> {
+    return new Promise((resolve, reject) => {
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+        reject(new Error('Ikke tilkoblet Home Assistant'))
+        return
+      }
+      const id = this.msgId++
+      this.pending.set(id, {
+        resolve: resolve as (value: unknown) => void,
+        reject,
+      })
+      this.ws.send(JSON.stringify({ id, ...payload }))
+    })
+  }
+
+  private async bootstrapSession() {
+    try {
+      const states = await this.sendCommand<HAEntityState[]>({ type: 'get_states' })
+      const stateMap: Record<string, HAEntityState> = {}
+      for (const s of states) {
+        stateMap[s.entity_id] = s
+      }
+      this.callbacks.onInitialStates(stateMap, this.haVersion)
+
+      const subId = this.msgId++
+      this.subscriptionId = subId
+      await new Promise<void>((resolve, reject) => {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+          reject(new Error('WebSocket lukket'))
+          return
+        }
+        this.pending.set(subId, {
+          resolve: () => resolve(),
+          reject,
+        })
+        this.ws.send(
+          JSON.stringify({
+            id: subId,
+            type: 'subscribe_events',
+            event_type: 'state_changed',
+          })
+        )
+      })
+    } catch (err) {
+      this.callbacks.onStatusChange(
+        'error',
+        `Klarte ikke hente tilstander fra HA: ${err instanceof Error ? err.message : 'Ukjent feil'}`
+      )
+    }
+  }
+
+  async fetchHistory(entityIds: string[], hoursBack: number): Promise<Record<string, HistoryPoint[]>> {
+    const end = new Date()
+    const start = new Date(end.getTime() - hoursBack * 3600 * 1000)
+
+    const raw = await this.sendCommand<Record<string, Array<Record<string, unknown>>>>({
+      type: 'history/history_during_period',
+      start_time: start.toISOString(),
+      end_time: end.toISOString(),
+      entity_ids: entityIds,
+      minimal_response: true,
+      no_attributes: true,
+      significant_changes_only: false,
+    })
+
+    const parsed: Record<string, HistoryPoint[]> = {}
+    for (const entityId of entityIds) {
+      const list = raw?.[entityId] ?? []
+      const points: HistoryPoint[] = []
+      for (const item of list) {
+        const stateStr = String(item.s ?? item.state ?? '')
+        const val = Number.parseFloat(stateStr)
+        if (!Number.isFinite(val)) continue
+
+        let ts: number
+        if (typeof item.lu === 'number') {
+          ts = item.lu > 1e12 ? item.lu : item.lu * 1000
+        } else if (typeof item.last_updated === 'string') {
+          ts = Date.parse(item.last_updated)
+        } else if (typeof item.last_changed === 'string') {
+          ts = Date.parse(item.last_changed)
+        } else {
+          continue
+        }
+
+        if (Number.isFinite(ts)) {
+          points.push({ ts, value: val })
+        }
+      }
+      parsed[entityId] = points
+    }
+    return parsed
+  }
+
+  async fetchMonthlyHourlyEnergy(statisticId: string): Promise<HourlyStatEntry[]> {
+    const now = new Date()
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0)
+
+    const raw = await this.sendCommand<Record<string, Array<Record<string, unknown>>>>({
+      type: 'recorder/statistics_during_period',
+      start_time: monthStart.toISOString(),
+      end_time: now.toISOString(),
+      statistic_ids: [statisticId],
+      period: 'hour',
+      types: ['change', 'sum', 'state'],
+    })
+
+    const rows = raw?.[statisticId] ?? []
+    const entries: HourlyStatEntry[] = []
+    let prevSum: number | null = null
+
+    for (const row of rows) {
+      const rawStart = row.start
+      const rawEnd = row.end
+      const startMs =
+        typeof rawStart === 'number'
+          ? rawStart > 1e12
+            ? rawStart
+            : rawStart * 1000
+          : typeof rawStart === 'string'
+            ? Date.parse(rawStart)
+            : NaN
+      const endMs =
+        typeof rawEnd === 'number'
+          ? rawEnd > 1e12
+            ? rawEnd
+            : rawEnd * 1000
+          : typeof rawEnd === 'string'
+            ? Date.parse(rawEnd)
+            : startMs + 3600 * 1000
+
+      if (!Number.isFinite(startMs)) continue
+
+      let kwh: number | null = null
+      if (typeof row.change === 'number' && Number.isFinite(row.change)) {
+        kwh = row.change
+      } else if (typeof row.sum === 'number' && Number.isFinite(row.sum)) {
+        if (prevSum !== null) {
+          kwh = row.sum - prevSum
+        }
+        prevSum = row.sum
+      }
+
+      if (typeof row.sum === 'number' && Number.isFinite(row.sum)) {
+        prevSum = row.sum
+      }
+
+      if (kwh !== null && kwh >= 0 && kwh < 30) {
+        entries.push({ startMs, endMs, kwh })
+      }
+    }
+
+    return entries
+  }
+
+  async callService(
+    domain: string,
+    service: string,
+    serviceData: Record<string, unknown>,
+    targetEntityId?: string
+  ): Promise<void> {
+    await this.sendCommand({
+      type: 'call_service',
+      domain,
+      service,
+      service_data: serviceData,
+      ...(targetEntityId ? { target: { entity_id: targetEntityId } } : {}),
+    })
+  }
+}

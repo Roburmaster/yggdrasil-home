@@ -1,0 +1,209 @@
+import { Flame, Minus, Plus, Power, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { EFFEKTVAKT_RULES } from '../config/haEntities'
+import { useLanguage } from '../i18n/LanguageContext'
+import type { HAEntityState } from '../types/ha'
+import { formatNumberNb, parseNumericState } from '../utils/format'
+
+interface EffektvaktCardProps {
+  effektkuttEntity?: HAEntityState
+  savedTempEntity?: HAEntityState
+  tvClimate?: HAEntityState
+  tvPowerEntity?: HAEntityState
+  tvCurrentEntity?: HAEntityState
+  tvVoltageEntity?: HAEntityState
+  hourlyForecastKwh: number | null
+  hourlyEnergyKwh: number | null
+  serviceBusy: string | null
+  onSetTemp: (temp: number) => void
+  onSetMode: (mode: 'heat' | 'off') => void
+  onToggleEffektkutt: () => void
+}
+
+export function EffektvaktCard({
+  effektkuttEntity,
+  savedTempEntity,
+  tvClimate,
+  tvPowerEntity,
+  tvCurrentEntity,
+  tvVoltageEntity,
+  hourlyForecastKwh,
+  hourlyEnergyKwh,
+  serviceBusy,
+  onSetTemp,
+  onSetMode,
+  onToggleEffektkutt,
+}: EffektvaktCardProps) {
+  const { t, locale } = useLanguage()
+  const isCutActive = effektkuttEntity?.state === 'on'
+  const savedTemp = parseNumericState(savedTempEntity)
+
+  const hvacMode = tvClimate?.state ?? 'unavailable'
+  const isHeatingMode = hvacMode === 'heat'
+  const hvacAction = String(tvClimate?.attributes.hvac_action ?? '')
+  const currentTemp =
+    typeof tvClimate?.attributes.current_temperature === 'number'
+      ? tvClimate.attributes.current_temperature
+      : null
+  const targetTemp =
+    typeof tvClimate?.attributes.temperature === 'number' ? tvClimate.attributes.temperature : null
+
+  const tvPower = parseNumericState(tvPowerEntity)
+  const tvCurrent = parseNumericState(tvCurrentEntity)
+  const tvVoltage = parseNumericState(tvVoltageEntity)
+
+  const nearCut =
+    !isCutActive &&
+    ((hourlyForecastKwh !== null && hourlyForecastKwh >= 4.2) ||
+      (hourlyEnergyKwh !== null && hourlyEnergyKwh >= 4.0))
+
+  return (
+    <section className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-4 flex-1">
+      {/* Topp: Effektvakt status */}
+      <div className="flex items-start justify-between gap-3 pr-8">
+        <div className="flex items-center gap-2.5">
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
+              isCutActive
+                ? 'bg-rose-500/20 border-rose-500/40 text-rose-400'
+                : nearCut
+                  ? 'bg-amber-500/15 border-amber-500/35 text-amber-400'
+                  : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+            }`}
+          >
+            {isCutActive ? <ShieldAlert className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5" />}
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-white">{t.effektvaktTitle}</h2>
+            <p className="text-xs text-slate-400">
+              {isCutActive
+                ? t.effektvaktCutActive(EFFEKTVAKT_RULES.cutTargetTempC)
+                : nearCut
+                  ? t.effektvaktNearCut
+                  : t.effektvaktReady}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          disabled={serviceBusy === 'effektkutt'}
+          onClick={onToggleEffektkutt}
+          className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer disabled:opacity-50 ${
+            isCutActive
+              ? 'bg-rose-500/20 border-rose-500/40 text-rose-200 hover:bg-rose-500/30'
+              : 'bg-slate-900/80 border-slate-700/80 text-slate-300 hover:text-white hover:border-slate-500'
+          }`}
+        >
+          {isCutActive ? t.cutOn : t.standby}
+        </button>
+      </div>
+
+      {/* TV-rom Panelovn kontrollkort */}
+      <div className="rounded-xl bg-slate-900/65 border border-slate-800/90 p-3.5">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <Flame
+              className={`w-4 h-4 shrink-0 ${
+                hvacAction === 'heating' || (tvPower !== null && tvPower > 50)
+                  ? 'text-amber-400'
+                  : 'text-slate-500'
+              }`}
+            />
+            <div className="truncate">
+              <div className="text-xs font-semibold text-slate-100 truncate">
+                {t.panelHeaterTvRoom} <span className="text-slate-500 font-normal">(Namron 5401395)</span>
+              </div>
+              <div className="text-[11px] text-slate-400">
+                {t.roomLabel}:{' '}
+                <span className="text-slate-200 font-medium tabular-nums">
+                  {formatNumberNb(currentTemp, 1, locale)} °C
+                </span>
+                {savedTemp !== null && (
+                  <span className="ml-2 text-slate-500">
+                    · {t.savedLabel}:{' '}
+                    <span className="text-slate-300 tabular-nums">
+                      {formatNumberNb(savedTemp, 1, locale)} °C
+                    </span>
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={serviceBusy === 'tv_mode' || !tvClimate}
+            onClick={() => onSetMode(isHeatingMode ? 'off' : 'heat')}
+            className={`w-10 h-10 rounded-xl flex items-center justify-center border transition cursor-pointer disabled:opacity-40 ${
+              isHeatingMode
+                ? 'bg-amber-500/20 border-amber-500/40 text-amber-300 hover:bg-amber-500/30'
+                : 'bg-slate-800/80 border-slate-700 text-slate-400 hover:text-white'
+            }`}
+          >
+            <Power className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 bg-slate-950/60 border border-slate-800/80 rounded-xl px-3 py-2">
+          <button
+            type="button"
+            disabled={targetTemp === null || serviceBusy === 'tv_temp'}
+            onClick={() => targetTemp !== null && onSetTemp(targetTemp - 0.5)}
+            aria-label="-0.5"
+            className="w-11 h-11 rounded-lg bg-slate-900 border border-slate-700/80 hover:border-slate-500 text-slate-200 flex items-center justify-center active:scale-95 transition cursor-pointer disabled:opacity-40"
+          >
+            <Minus className="w-4 h-4" />
+          </button>
+
+          <div className="text-center">
+            <div className="text-[10px] uppercase tracking-wider text-slate-400">{t.targetTemp}</div>
+            <div className="text-xl font-bold text-white tabular-nums">
+              {formatNumberNb(targetTemp, 1, locale)}{' '}
+              <span className="text-sm font-medium text-slate-400">°C</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={targetTemp === null || serviceBusy === 'tv_temp'}
+            onClick={() => targetTemp !== null && onSetTemp(targetTemp + 0.5)}
+            aria-label="+0.5"
+            className="w-11 h-11 rounded-lg bg-slate-900 border border-slate-700/80 hover:border-slate-500 text-slate-200 flex items-center justify-center active:scale-95 transition cursor-pointer disabled:opacity-40"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 mt-3 text-center">
+          <div className="rounded-lg bg-slate-950/45 py-1.5 px-2 border border-slate-800/60">
+            <div className="text-[10px] text-slate-500 uppercase">{t.powerLabel}</div>
+            <div className="text-xs font-semibold text-amber-300 tabular-nums mt-0.5">
+              {formatNumberNb(tvPower, 0, locale)} W
+            </div>
+          </div>
+          <div className="rounded-lg bg-slate-950/45 py-1.5 px-2 border border-slate-800/60">
+            <div className="text-[10px] text-slate-500 uppercase">{t.currentLabel}</div>
+            <div className="text-xs font-semibold text-slate-200 tabular-nums mt-0.5">
+              {formatNumberNb(tvCurrent, 2, locale)} A
+            </div>
+          </div>
+          <div className="rounded-lg bg-slate-950/45 py-1.5 px-2 border border-slate-800/60">
+            <div className="text-[10px] text-slate-500 uppercase">{t.voltageLabel}</div>
+            <div className="text-xs font-semibold text-slate-200 tabular-nums mt-0.5">
+              {formatNumberNb(tvVoltage, 1, locale)} V
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="text-[11px] text-slate-400 leading-relaxed bg-slate-900/40 rounded-xl px-3 py-2 border border-slate-800/60 flex flex-col gap-0.5">
+        <div>
+          <span className="text-rose-400 font-medium">{t.cutRuleLabel}</span> {t.cutRuleText}
+        </div>
+        <div>
+          <span className="text-emerald-400 font-medium">{t.resetRuleLabel}</span> {t.resetRuleText}
+        </div>
+      </div>
+    </section>
+  )
+}

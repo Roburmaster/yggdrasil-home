@@ -1,0 +1,283 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { fetchSharedState, pushSharedState } from '../services/serverSync'
+import type {
+  ActiveTabId,
+  BuiltinCardKind,
+  CardWidth,
+  CustomEntityStyle,
+  DashboardCardConfig,
+  DashboardViewConfig,
+} from '../types/layout'
+
+const LAYOUT_STORAGE_KEY = 'strom_dashboard_layout_v2'
+
+export function createDefaultOverviewCards(): DashboardCardConfig[] {
+  return [
+    { id: 'builtin-power-gauge', type: 'builtin', builtinKind: 'power_gauge', width: 'half' },
+    { id: 'builtin-forecast-gauge', type: 'builtin', builtinKind: 'forecast_gauge', width: 'half' },
+    { id: 'builtin-kpi-strip', type: 'builtin', builtinKind: 'kpi_strip', width: 'full' },
+    { id: 'builtin-power-chart', type: 'builtin', builtinKind: 'power_chart', width: 'half' },
+    { id: 'builtin-effektvakt', type: 'builtin', builtinKind: 'effektvakt', width: 'half' },
+    { id: 'builtin-elvia', type: 'builtin', builtinKind: 'elvia', width: 'half' },
+    { id: 'builtin-additional', type: 'builtin', builtinKind: 'additional_entities', width: 'half' },
+  ]
+}
+
+interface StoredLayout {
+  views: DashboardViewConfig[]
+  collapsedCards: Record<string, boolean>
+  activeTab: ActiveTabId
+}
+
+function createInitialLayout(): StoredLayout {
+  return {
+    views: [
+      {
+        id: 'overview',
+        name: 'Oversikt',
+        isDefaultOverview: true,
+        cards: createDefaultOverviewCards(),
+      },
+    ],
+    collapsedCards: {},
+    activeTab: 'overview',
+  }
+}
+
+function loadLayout(): StoredLayout {
+  try {
+    const raw = localStorage.getItem(LAYOUT_STORAGE_KEY)
+    if (!raw) return createInitialLayout()
+    const parsed = JSON.parse(raw) as Partial<StoredLayout>
+    if (!Array.isArray(parsed.views) || parsed.views.length === 0) {
+      return createInitialLayout()
+    }
+    return {
+      views: parsed.views,
+      collapsedCards: parsed.collapsedCards ?? {},
+      activeTab: parsed.activeTab ?? 'overview',
+    }
+  } catch {
+    return createInitialLayout()
+  }
+}
+
+export type NewViewTemplate = 'blank' | 'minimal' | 'energy'
+
+export function useDashboardLayout() {
+  const [layout, setLayout] = useState<StoredLayout>(loadLayout)
+  const hydratedRef = useRef(false)
+  const skipPushRef = useRef(false)
+
+  // Hent felles visninger og kortoppsett fra HAOS-server ved oppstart
+  useEffect(() => {
+    void fetchSharedState().then((shared) => {
+      hydratedRef.current = true
+      const remote = shared?.layout as Partial<StoredLayout> | undefined
+      if (remote && Array.isArray(remote.views) && remote.views.length > 0) {
+        skipPushRef.current = true
+        setLayout({
+          views: remote.views,
+          collapsedCards: remote.collapsedCards ?? {},
+          activeTab: remote.activeTab ?? 'overview',
+        })
+      }
+    })
+  }, [])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layout))
+    } catch {
+      // ignore storage errors
+    }
+
+    if (!hydratedRef.current) return
+    if (skipPushRef.current) {
+      skipPushRef.current = false
+      return
+    }
+    const timer = window.setTimeout(() => {
+      void pushSharedState({ layout })
+    }, 600)
+    return () => window.clearTimeout(timer)
+  }, [layout])
+
+  const setActiveTab = useCallback((tabId: ActiveTabId) => {
+    setLayout((prev) => ({ ...prev, activeTab: tabId }))
+  }, [])
+
+  const toggleCardCollapsed = useCallback((cardId: string) => {
+    setLayout((prev) => ({
+      ...prev,
+      collapsedCards: {
+        ...prev.collapsedCards,
+        [cardId]: !prev.collapsedCards[cardId],
+      },
+    }))
+  }, [])
+
+  const setAllCardsCollapsed = useCallback((viewId: string, collapsed: boolean) => {
+    setLayout((prev) => {
+      const view = prev.views.find((v) => v.id === viewId)
+      if (!view) return prev
+      const nextMap = { ...prev.collapsedCards }
+      for (const c of view.cards) {
+        nextMap[c.id] = collapsed
+      }
+      return { ...prev, collapsedCards: nextMap }
+    })
+  }, [])
+
+  const createView = useCallback((name: string, template: NewViewTemplate) => {
+    const id = `view-${Date.now().toString(36)}`
+    let cards: DashboardCardConfig[] = []
+    if (template === 'minimal') {
+      cards = [
+        { id: `${id}-power`, type: 'builtin', builtinKind: 'power_gauge', width: 'half' },
+        { id: `${id}-forecast`, type: 'builtin', builtinKind: 'forecast_gauge', width: 'half' },
+        { id: `${id}-effektvakt`, type: 'builtin', builtinKind: 'effektvakt', width: 'full' },
+      ]
+    } else if (template === 'energy') {
+      cards = [
+        { id: `${id}-forecast`, type: 'builtin', builtinKind: 'forecast_gauge', width: 'half' },
+        { id: `${id}-elvia`, type: 'builtin', builtinKind: 'elvia', width: 'half' },
+        { id: `${id}-chart`, type: 'builtin', builtinKind: 'power_chart', width: 'full' },
+      ]
+    }
+
+    const nextView: DashboardViewConfig = {
+      id,
+      name: name.trim() || 'Min visning',
+      cards,
+    }
+
+    setLayout((prev) => ({
+      ...prev,
+      views: [...prev.views, nextView],
+      activeTab: id,
+    }))
+    return id
+  }, [])
+
+  const deleteView = useCallback((viewId: string) => {
+    setLayout((prev) => {
+      const target = prev.views.find((v) => v.id === viewId)
+      if (!target || target.isDefaultOverview) return prev
+      const nextViews = prev.views.filter((v) => v.id !== viewId)
+      return {
+        ...prev,
+        views: nextViews,
+        activeTab: prev.activeTab === viewId ? 'overview' : prev.activeTab,
+      }
+    })
+  }, [])
+
+  const resetOverview = useCallback(() => {
+    setLayout((prev) => ({
+      ...prev,
+      views: prev.views.map((v) =>
+        v.isDefaultOverview ? { ...v, cards: createDefaultOverviewCards() } : v
+      ),
+      collapsedCards: {},
+    }))
+  }, [])
+
+  const addBuiltinCard = useCallback((viewId: string, kind: BuiltinCardKind, width: CardWidth) => {
+    const card: DashboardCardConfig = {
+      id: `card-${kind}-${Date.now().toString(36)}`,
+      type: 'builtin',
+      builtinKind: kind,
+      width,
+    }
+    setLayout((prev) => ({
+      ...prev,
+      views: prev.views.map((v) => (v.id === viewId ? { ...v, cards: [...v.cards, card] } : v)),
+    }))
+  }, [])
+
+  const addEntityCard = useCallback(
+    (
+      viewId: string,
+      entityId: string,
+      entityStyle: CustomEntityStyle,
+      width: CardWidth,
+      customTitle?: string,
+      gaugeMax?: number
+    ) => {
+      const card: DashboardCardConfig = {
+        id: `entity-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        type: 'entity',
+        entityId,
+        entityStyle,
+        customTitle: customTitle?.trim() || undefined,
+        gaugeMax: gaugeMax && Number.isFinite(gaugeMax) ? gaugeMax : undefined,
+        width,
+      }
+      setLayout((prev) => ({
+        ...prev,
+        views: prev.views.map((v) => (v.id === viewId ? { ...v, cards: [...v.cards, card] } : v)),
+      }))
+    },
+    []
+  )
+
+  const removeCard = useCallback((viewId: string, cardId: string) => {
+    setLayout((prev) => ({
+      ...prev,
+      views: prev.views.map((v) =>
+        v.id === viewId ? { ...v, cards: v.cards.filter((c) => c.id !== cardId) } : v
+      ),
+    }))
+  }, [])
+
+  const moveCard = useCallback((viewId: string, cardId: string, dir: -1 | 1) => {
+    setLayout((prev) => ({
+      ...prev,
+      views: prev.views.map((v) => {
+        if (v.id !== viewId) return v
+        const idx = v.cards.findIndex((c) => c.id === cardId)
+        if (idx === -1) return v
+        const target = idx + dir
+        if (target < 0 || target >= v.cards.length) return v
+        const copy = [...v.cards]
+        const [item] = copy.splice(idx, 1)
+        copy.splice(target, 0, item)
+        return { ...v, cards: copy }
+      }),
+    }))
+  }, [])
+
+  const toggleCardWidth = useCallback((viewId: string, cardId: string) => {
+    setLayout((prev) => ({
+      ...prev,
+      views: prev.views.map((v) =>
+        v.id === viewId
+          ? {
+              ...v,
+              cards: v.cards.map((c) =>
+                c.id === cardId ? { ...c, width: c.width === 'full' ? 'half' : 'full' } : c
+              ),
+            }
+          : v
+      ),
+    }))
+  }, [])
+
+  return {
+    views: layout.views,
+    activeTab: layout.activeTab,
+    collapsedCards: layout.collapsedCards,
+    setActiveTab,
+    toggleCardCollapsed,
+    setAllCardsCollapsed,
+    createView,
+    deleteView,
+    resetOverview,
+    addBuiltinCard,
+    addEntityCard,
+    removeCard,
+    moveCard,
+    toggleCardWidth,
+  }
+}
