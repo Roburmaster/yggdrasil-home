@@ -135,6 +135,7 @@ export const TRANSLATIONS = {
       tls_changed: "Nettbrettstatus endret",
       energy_reset: "Energitellere nullstilt",
       project_reset: "Prosjekt tilbakestilt",
+      tablets_revoked: "Alle nettbrett koblet fra",
       project_restored: "Prosjektkopi gjenopprettet",
     },
     activityLog: {
@@ -627,6 +628,11 @@ export const TRANSLATIONS = {
     tls: {
       whyHttps: 'Home Assistant kjører normalt over lokal HTTP, mens direktestien på port 8099 bruker et eget lokalt HTTPS-sertifikat (kreves av nettlesere for PWA-app, skjerm-våken-lås og trygg paring på nettbrett).',
       quickPairDesc: 'Åpne lenken over på nettbrettet/PC-en, trykk knappen under og skriv inn engangskoden (gyldig i 5 min):',
+      revokeDesc: 'Mistet et nettbrett, eller vil du starte på nytt? Dette logger ut alle sammenkoblede nettbrett og PC-er med en gang.',
+      revokeAll: 'Koble fra alle nettbrett', revokeConfirm: 'Ja, koble fra alle', revokeCancel: 'Avbryt',
+      revokeDone: 'Alle nettbrett er koblet fra. De må pares på nytt med en ny engangskode.',
+      revokeFailed: 'Kunne ikke koble fra nettbrettene. Prøv igjen.',
+      readOnly: 'Dette nettbrettet kan styre enheter på dashbordet (ikke låser og alarm), men kan ikke endre oppsett, koblinger eller Vanaheim. Gjør endringer i Yggdrasil inne i Home Assistant.',
       certWizardToggle: 'Førstegangsoppsett på nettbrett/PC: Sertifikat & QR-kode (fjerner «Ikke sikker»-advarsel)',
       qrToggle: 'Vis QR-kode for nettbrett',
       automatic: 'Lokalt HTTPS-sertifikat · Fornyes automatisk', external: 'Eksternt HTTPS-sertifikat · Fornyes hos utstederen',
@@ -1050,6 +1056,7 @@ export const TRANSLATIONS = {
       tls_changed: "Tablet status changed",
       energy_reset: "Energy counters reset",
       project_reset: "Project reset",
+      tablets_revoked: "All tablets disconnected",
       project_restored: "Project snapshot restored",
     },
     activityLog: {
@@ -1542,6 +1549,11 @@ export const TRANSLATIONS = {
     tls: {
       whyHttps: 'Home Assistant normally runs over local HTTP, whereas direct port 8099 uses its own local HTTPS certificate (required by browsers for tablet PWA install, Wake Lock, and encrypted pairing).',
       quickPairDesc: 'Open the link above on your tablet or PC, click below, and enter the 10-digit code (valid 5 min):',
+      revokeDesc: 'Lost a tablet, or want a clean start? This signs out every paired tablet and PC immediately.',
+      revokeAll: 'Disconnect all tablets', revokeConfirm: 'Yes, disconnect all', revokeCancel: 'Cancel',
+      revokeDone: 'All tablets are disconnected. Pair them again with a new one-time code.',
+      revokeFailed: 'Could not disconnect the tablets. Please try again.',
+      readOnly: 'This tablet can control devices on the dashboard (except locks and alarms) but cannot change the layout, bindings or Vanaheim. Make changes in Yggdrasil inside Home Assistant.',
       certWizardToggle: 'First-time tablet/PC setup: Certificate & QR code (removes browser "Not secure" warning)',
       qrToggle: 'Show QR code for tablet',
       automatic: 'Local HTTPS certificate · Automatic renewal', external: 'External HTTPS certificate · Renew with provider',

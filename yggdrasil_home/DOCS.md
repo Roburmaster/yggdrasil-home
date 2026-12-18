@@ -63,7 +63,16 @@ In live mode, **Check Vanaheim and HA traces** reads saved graphs and the latest
 
 ### Pair a standalone device
 
-From the Home Assistant sidebar, open Yggdrasil Home → **HA Setup** and generate a tablet pairing code. Enter it on the standalone device. Each code works once, expires after five minutes and allows five attempts. A paired tab can use the shared settings and control Home Assistant through the add-on. Pair only trusted devices. Pair again after closing the tab, restarting the add-on or reaching the 24-hour session limit.
+From the Home Assistant sidebar, open Yggdrasil Home → **HA Setup** and generate a tablet pairing code. Enter it on the standalone device. Each code works once, expires after five minutes and allows five attempts. A paired tab can view the shared project and control the devices placed in it. Pair only trusted devices. Pair again after closing the tab, restarting the add-on or reaching the 24-hour session limit.
+
+Paired tablets have limited access compared with Ingress:
+
+- **Read:** entity states, area/device/entity registries, history, statistics, logbook and automation traces.
+- **Control:** turn on/off/toggle for `light`, `switch`, `fan`, `input_boolean` and `humidifier`, temperature and HVAC mode for `climate`, and open/close/stop/position for `cover`, only for entities used in the project's bindings, layout or floorplan. Locks, alarm panels and other services are never available from tablets.
+- **Read-only project:** layout, floorplan, bindings and Vanaheim graphs can only be changed through Ingress. A tablet can still change its own language.
+- **Not available:** backups, deployment, archive and certificate download.
+
+To sign out every paired device at once, open **HA Setup** through Ingress and choose **Disconnect all tablets**. Live connections close immediately.
 
 Keep port 8099 on a trusted private network and never forward it to the internet. Use Ingress for remote access.
 

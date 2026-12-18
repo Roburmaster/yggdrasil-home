@@ -130,10 +130,10 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   const authority = () => loopback + ':' + tablet.status().port
   const origin = () => 'https://' + authority()
   let ca = root.toString()
-  function ask(path, body, session) {
+  function ask(path, body, session, method) {
     return new Promise((resolve, reject) => {
       const req = https.request(origin() + path, {
-        ca, agent: false, method: body ? 'POST' : 'GET',
+        ca, agent: false, method: method ?? (body ? 'POST' : 'GET'),
         headers: { origin: origin(), 'content-type': 'application/json', ...(session && { 'x-yggdrasil-session': session }) },
       }, res => {
         assert.ok(res.socket.authorized)
@@ -193,6 +193,19 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   assert.equal((await ask('/api/info', null, session)).data.canReset, false)
   assert.equal((await ask('/api/storage/reset', { confirm: true }, session)).status, 403)
   assert.equal((await ask('/api/storage', { lang: 'nb', revisions: { lang: null } }, session)).status, 200)
+  // The shared project is read-only for tablets; only Ingress may change it.
+  assert.equal((await ask('/api/info', null, session)).data.canEdit, false)
+  assert.equal((await ingress(server, '/api/info')).data.canEdit, true)
+  const project = { lamp: 'light.demo_lamp', heater: 'climate.demo_heater', door: 'lock.demo_door',
+    blind: 'cover.demo_blind', alarm: 'alarm_control_panel.demo_alarm' }
+  assert.equal((await ask('/api/storage', { bindings: project, revisions: { bindings: null } }, session, 'PUT')).status, 403)
+  assert.equal((await ask('/api/storage', { lang: 'en', bindings: project, revisions: { lang: null, bindings: null } }, session, 'PUT')).status, 403)
+  assert.equal((await ingress(server, '/api/storage', 'PUT', { bindings: project, revisions: { bindings: null } })).status, 200)
+  assert.equal((await ask('/api/vanaheim/graphs/demo', { id: 'demo' }, session, 'PUT')).status, 403)
+  assert.equal((await ask('/api/vanaheim/graphs/demo', { revision: null }, session, 'DELETE')).status, 403)
+  assert.equal((await ask('/api/vanaheim/graphs/demo/snapshots', { reason: 'manual' }, session)).status, 403)
+  assert.equal((await ask('/api/vanaheim/graphs', null, session)).status, 200)
+  assert.equal((await ask('/api/tablet-sessions/revoke', { confirm: true }, session)).status, 403)
   assert.equal((await ask('/api/storage', null, session)).data.lang, 'nb')
   assert.equal((await ask('/api/tablet-ca', null, session)).status, 403)
   assert.equal((await ingress(server, '/api/tablet-ca')).status, 403)
@@ -205,16 +218,93 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   const ws = new WebSocket(url, session, { ca, origin: origin() })
   const [auth] = await once(ws, 'message')
   assert.equal(JSON.parse(auth).type, 'auth_ok')
+  // The mock upstream echoes what it receives, so an echo means "forwarded".
+  const roundTrip = async message => {
+    ws.send(typeof message === 'string' ? message : JSON.stringify(message))
+    return JSON.parse((await once(ws, 'message'))[0].toString())
+  }
+  const denied403 = id => ({ id, type: 'result', success: false,
+    error: { code: 'unauthorized', message: 'Not allowed for paired tablets' } })
+  assert.deepEqual(await roundTrip({ id: 1, type: 'get_states' }), { id: 1, type: 'get_states' })
+  assert.deepEqual(await roundTrip({ id: 2, type: 'subscribe_events', event_type: 'state_changed' }),
+    { id: 2, type: 'subscribe_events', event_type: 'state_changed' })
+  const toggle = { id: 3, type: 'call_service', domain: 'light', service: 'toggle', service_data: {},
+    target: { entity_id: 'light.demo_lamp' } }
+  assert.deepEqual(await roundTrip(toggle), toggle)
+  const heat = { id: 4, type: 'call_service', domain: 'climate', service: 'set_temperature',
+    service_data: { temperature: 21.5 }, target: { entity_id: 'climate.demo_heater' } }
+  assert.deepEqual(await roundTrip(heat), heat)
+  const generic = { id: 5, type: 'call_service', domain: 'homeassistant', service: 'toggle',
+    service_data: {}, target: { entity_id: 'light.demo_lamp' } }
+  assert.deepEqual(await roundTrip(generic), generic)
+  const blind = { id: 6, type: 'call_service', domain: 'cover', service: 'set_cover_position',
+    service_data: { position: 40 }, target: { entity_id: 'cover.demo_blind' } }
+  assert.deepEqual(await roundTrip(blind), blind)
+  const traces = { id: 7, type: 'trace/list', domain: 'automation' }
+  assert.deepEqual(await roundTrip(traces), traces)
+  const blocked = [
+    { type: 'subscribe_events' },
+    { type: 'subscribe_events', event_type: 'call_service' },
+    { type: 'config/auth/create', name: 'x', group_ids: ['system-admin'] },
+    { type: 'config/auth_provider/homeassistant/create', user_id: 'x', username: 'x', password: 'x' },
+    { type: 'auth/long_lived_access_token', client_name: 'x', lifespan: 3650 },
+    { type: 'execute_script', sequence: [{ action: 'homeassistant.stop' }] },
+    { type: 'render_template', template: '{{ states }}' },
+    { type: 'backup/delete', backup_id: 'x' },
+    { type: 'fire_event', event_type: 'x' },
+    { type: 'supervisor/api', endpoint: '/addons', method: 'get' },
+    { type: 'call_service', domain: 'lock', service: 'unlock', target: { entity_id: 'lock.demo_door' } },
+    { type: 'call_service', domain: 'homeassistant', service: 'toggle', target: { entity_id: 'lock.demo_door' } },
+    { type: 'call_service', domain: 'lock', service: 'open', target: { entity_id: 'lock.demo_door' } },
+    { type: 'call_service', domain: 'alarm_control_panel', service: 'alarm_disarm', service_data: { code: '1234' },
+      target: { entity_id: 'alarm_control_panel.demo_alarm' } },
+    { type: 'call_service', domain: 'homeassistant', service: 'toggle', target: { entity_id: 'alarm_control_panel.demo_alarm' } },
+    { type: 'call_service', domain: 'cover', service: 'set_cover_position', service_data: { position: 40, entity_id: 'cover.x' },
+      target: { entity_id: 'cover.demo_blind' } },
+    { type: 'call_service', domain: 'homeassistant', service: 'stop' },
+    { type: 'call_service', domain: 'homeassistant', service: 'restart', target: { entity_id: 'light.demo_lamp' } },
+    { type: 'call_service', domain: 'light', service: 'turn_on', target: { entity_id: 'light.not_in_project' } },
+    { type: 'call_service', domain: 'light', service: 'turn_on', target: { area_id: 'kitchen' } },
+    { type: 'call_service', domain: 'light', service: 'turn_on', target: { entity_id: 'light.demo_lamp', area_id: 'kitchen' } },
+    { type: 'call_service', domain: 'light', service: 'turn_on', service_data: { entity_id: 'light.not_in_project' },
+      target: { entity_id: 'light.demo_lamp' } },
+    { type: 'call_service', domain: 'switch', service: 'turn_on', target: { entity_id: 'light.demo_lamp' } },
+    { type: 'call_service', domain: 'light', service: 'toggle', target: { entity_id: 'light.demo_lamp' }, return_response: true },
+    { type: 'call_service', domain: 'climate', service: 'set_temperature', service_data: { temperature: { x: 1 } },
+      target: { entity_id: 'climate.demo_heater' } },
+  ]
+  let id = 100
+  for (const message of blocked) {
+    id++
+    assert.deepEqual(await roundTrip({ id, ...message }), denied403(id), JSON.stringify(message))
+  }
+  // Raw text, batched arrays, auth frames and binary frames are dropped without forwarding.
   ws.send('test')
-  assert.equal((await once(ws, 'message'))[0].toString(), 'test')
+  ws.send(JSON.stringify([{ id: 200, type: 'call_service', domain: 'lock', service: 'unlock' }]))
+  ws.send(JSON.stringify({ type: 'auth', access_token: 'x' }))
+  ws.send(Buffer.from(JSON.stringify({ id: 201, type: 'get_states' })), { binary: true })
+  assert.deepEqual(await roundTrip({ id: 202, type: 'ping' }), { id: 202, type: 'ping' })
+  // Revoking tablet sessions from Ingress closes live bridges immediately.
+  const revokedWs = new WebSocket(url, session, { ca, origin: origin() })
+  await once(revokedWs, 'message')
+
+  assert.equal((await ingress(server, '/api/tablet-sessions/revoke', 'POST', { confirm: false })).status, 400)
+  const revokedClosed = Promise.all([once(revokedWs, 'close'), once(ws, 'close')])
+  assert.equal((await ingress(server, '/api/tablet-sessions/revoke', 'POST', { confirm: true })).status, 200)
+  await revokedClosed
+  assert.equal((await ask('/api/info', null, session)).status, 401)
+  const second = (await ingress(server, '/api/pair-code', 'POST')).data.code
+  const session2 = (await ask('/api/pair', { code: second })).data.session
+  const ws2 = new WebSocket(url, session2, { ca, origin: origin() })
+  await once(ws2, 'message')
 
   const oldExpiry = tablet.status().expiresAt
   generate(dir, 45)
   await tablet.refresh()
   assert.ok(tablet.status().expiresAt > oldExpiry)
   ca = await readFile(join(dir, 'fullchain.pem'))
-  assert.equal((await ask('/api/info', null, session)).status, 200)
-  const closed = once(ws, 'close')
+  assert.equal((await ask('/api/info', null, session2)).status, 200)
+  const closed = once(ws2, 'close')
   t.mock.timers.enable({ apis: ['Date'], now: tablet.status().expiresAt + 1 })
   await tablet.refresh()
   await closed
@@ -230,7 +320,7 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   generate(dir, 45)
   ca = await readFile(join(dir, 'fullchain.pem'))
   assert.equal(await configure({ ssl: true }), 'ready')
-  assert.equal((await ask('/api/info', null, session)).status, 401)
+  assert.equal((await ask('/api/info', null, session2)).status, 401)
   await rm(join(dir, 'fullchain.pem'))
   await rm(join(dir, 'privkey.pem'))
   assert.equal(await configure({}), 'missing')

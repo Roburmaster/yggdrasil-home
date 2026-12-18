@@ -5,6 +5,16 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## Unreleased
+
+### Security
+- **Paired tablets no longer get full Home Assistant admin access through the WebSocket bridge:** `/api/ha-ws` previously forwarded every command from paired tablets (port `8099`) to Home Assistant using the add-on's admin token. Tablets are now limited to a server-side allowlist: reading states, registries, history, statistics and logbook, `state_changed` subscriptions, automation traces, and simple control of `light`, `switch`, `fan`, `input_boolean`, `humidifier`, `climate` and `cover` entities that are part of the Yggdrasil project (bindings, layout or floorplan). Everything else, including user/config changes, scripts, templates, backups, locks and alarm panels, is rejected. Messages are re-serialized before forwarding; batched, binary and non-JSON frames from tablets are dropped. Ingress (Home Assistant admins) is unchanged.
+- **Tablets are read-only for the shared project:** paired tablets can no longer change layout, floorplan, bindings or Vanaheim graphs and snapshots (`403`); they can still change their own UI language. The tablet settings show a short notice explaining this.
+- **Disconnect all tablets:** a new Ingress-only **Disconnect all tablets** button signs out every paired tablet and closes their live connections immediately. Factory reset now also closes live tablet connections instead of leaving them open until the 24-hour session expiry.
+- **Hardening:** the unauthenticated pairing request body is limited to 4 KB, tablet WebSocket frames are limited to 256 KB, and upstream connection errors no longer echo internal error text to clients.
+
+---
+
 ## v0.1.2-alpha.1 (2026-12-19)
 
 ### Improved
