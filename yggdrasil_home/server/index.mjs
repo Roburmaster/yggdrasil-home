@@ -2,6 +2,7 @@ import { createTablet } from './tablet.mjs'
 import { createAccess } from './access.mjs'
 import { createStorage } from './storage.mjs'
 import { createVanaheimStorage, isValidGraphId } from './vanaheimStorage.mjs'
+import { createEnergyEngine, createHaEnergyCollector } from './energyEngine.mjs'
 import http from 'node:http'
 import fs from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -13,6 +14,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 const DATA_DIR = process.env.DATA_DIR ?? path.resolve(__dirname, '..', 'data')
 const STATE_FILE = path.join(DATA_DIR, 'yggdrasil-state.json')
+const ENERGY_FILE = path.join(DATA_DIR, 'yggdrasil-energy.json')
 const MAX_BODY_BYTES = 16 * 1024 * 1024 // 16 MB (støtter opplastede plantegningsbilder)
 
 // Statisk frontend-mappe: ./public inne i Docker, ellers ../frontend/dist ved lokal kjøring
@@ -69,6 +71,14 @@ const PORT = Number.parseInt(process.env.PORT ?? (supervised ? '8100' : '8099'),
 const access = createAccess(supervised)
 const storage = createStorage(STATE_FILE)
 const vanaheim = createVanaheimStorage(path.join(DATA_DIR, 'vanaheim'))
+const energy = createEnergyEngine(ENERGY_FILE, {
+  persistIntervalMs: Number.parseInt(process.env.ENERGY_PERSIST_MS ?? '30000', 10),
+})
+const energyCollector = createHaEnergyCollector({
+  getUpstreamConfig,
+  storage,
+  energyEngine: energy,
+})
 await fs.mkdir(DATA_DIR, { recursive: true })
 
 function sendJson(res, statusCode, payload) {
@@ -204,7 +214,7 @@ async function handleRequest(req, res) {
       tablet: supervised ? tablet.status() : undefined,
       haosManaged: Boolean(upstream),
       managedBy: upstream?.managedBy ?? 'browser_direct',
-      version: '0.1.0-alpha.7',
+      version: '0.1.0-alpha.8',
     })
     return
   }
@@ -229,8 +239,11 @@ async function handleRequest(req, res) {
     }
     try {
       await vanaheim.verify()
+      await energy.verify()
       await storage.reset()
       await vanaheim.reset()
+      await energy.reset()
+      energyCollector.syncBindings({})
       access.clearSessions()
       sendJson(res, 200, { ok: true })
     } catch (error) {
@@ -252,12 +265,89 @@ async function handleRequest(req, res) {
         const body = await readJsonBody(req).catch(() => null)
         const result = await storage.write(body)
         if (typeof result === 'number') sendJson(res, result, { ok: false })
-        else sendJson(res, 200, result)
+        else {
+          if (body?.bindings) energyCollector.syncBindings(body.bindings)
+          sendJson(res, 200, result)
+        }
       } else {
         res.writeHead(405).end()
       }
     } catch (error) {
       console.error('Storage unavailable:', error.code ?? error.name)
+      sendJson(res, 503, { ok: false })
+    }
+    return
+  }
+
+  if (urlPath === '/api/energy') {
+    if (req.method !== 'GET') {
+      res.writeHead(405).end()
+      return
+    }
+    try {
+      const state = await energy.read()
+      sendJson(res, 200, { ...state, collector: energyCollector.status() })
+    } catch (error) {
+      console.error('Energy storage unavailable:', error.code ?? error.name)
+      sendJson(res, 503, { ok: false })
+    }
+    return
+  }
+
+  if (urlPath === '/api/energy/sample') {
+    if (req.method !== 'POST') {
+      res.writeHead(405).end()
+      return
+    }
+    if (energyCollector.status().collectorMode === 'server_ha') {
+      sendJson(res, 409, { ok: false, reason: 'server_managed_collector' })
+      return
+    }
+    if (!req.headers['content-type']?.startsWith('application/json')) {
+      sendJson(res, 415, { ok: false })
+      return
+    }
+    const body = await readJsonBody(req).catch(() => null)
+    try {
+      const stored = await storage.read()
+      const configuredPower = typeof stored?.bindings?.totalPower === 'string' ? stored.bindings.totalPower.trim() : ''
+      if (configuredPower && body?.entityId !== configuredPower) {
+        sendJson(res, 409, { ok: false, reason: 'entity_mismatch' })
+        return
+      }
+      const result = await energy.recordSample(body, { forcePersist: true })
+      if (typeof result === 'number') sendJson(res, result, { ok: false })
+      else sendJson(res, 200, { ...result.state, collector: energyCollector.status() })
+    } catch (error) {
+      console.error('Energy sample failed:', error.code ?? error.name)
+      sendJson(res, 503, { ok: false })
+    }
+    return
+  }
+
+  if (urlPath === '/api/energy/reset') {
+    if (req.method !== 'POST') {
+      res.writeHead(405).end()
+      return
+    }
+    if (supervised && !access.trusted(req)) {
+      sendJson(res, 403, { ok: false })
+      return
+    }
+    if (!req.headers['content-type']?.startsWith('application/json')) {
+      sendJson(res, 415, { ok: false })
+      return
+    }
+    const body = await readJsonBody(req).catch(() => null)
+    if (!body || body.confirm !== true) {
+      sendJson(res, 400, { ok: false })
+      return
+    }
+    try {
+      await energy.reset()
+      sendJson(res, 200, { ok: true })
+    } catch (error) {
+      console.error('Energy reset unavailable:', error.code ?? error.name)
       sendJson(res, 503, { ok: false })
     }
     return
@@ -443,10 +533,16 @@ export const server = http.createServer(handleRequest)
 server.on('upgrade', handleUpgrade)
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const shutdown = () => {
+    void energyCollector.stop().finally(() => process.exit(0))
+  }
+  process.once('SIGTERM', shutdown)
+  process.once('SIGINT', shutdown)
   server.listen(PORT, host, () => {
     const upstream = getUpstreamConfig()
     console.log(`[Yggdrasil Home] Listening on port ${server.address().port}`)
     if (supervised) void refreshTablet()
+    if (upstream) void energyCollector.start()
     console.log(`[Yggdrasil Home] Statiske filer: ${PUBLIC_DIR}`)
     console.log(`[Yggdrasil Home] Synk-lagring:   ${STATE_FILE}`)
     console.log(`[Yggdrasil Home] HA-tilkobling:  ${upstream ? upstream.managedBy : 'direkte fra nettleser'}`)

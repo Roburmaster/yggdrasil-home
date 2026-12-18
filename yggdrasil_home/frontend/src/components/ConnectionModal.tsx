@@ -2,10 +2,10 @@ import { resetToFreshInstall, type TabletStatus } from '../services/serverSync'
 import { BindingPicker } from './BindingPicker'
 import { TabletSetup } from './TabletSetup'
 import { useEffect, useState } from 'react'
-import { AlertCircle, CheckCircle2, Info, KeyRound, Link2, Radio, RotateCcw, ShieldCheck, X } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Cpu, FileCode2, Info, KeyRound, Link2, Radio, RotateCcw, ShieldCheck, X } from 'lucide-react'
 import type { EntityBindings } from '../config/haEntities'
 import { useLanguage } from '../i18n/LanguageContext'
-import type { ConnectionMode, ConnectionStatus, HAConnectionConfig, HAEntityState } from '../types/ha'
+import type { ConnectionMode, ConnectionStatus, EnergyEngineSnapshot, HAConnectionConfig, HAEntityState } from '../types/ha'
 
 interface ConnectionModalProps {
   open: boolean
@@ -22,6 +22,10 @@ interface ConnectionModalProps {
   error: string | null
   haVersion: string
   states: Record<string, HAEntityState>
+  energySnapshot?: EnergyEngineSnapshot | null
+  usingFallbackEnergy?: boolean
+  onResetEnergy?: () => Promise<boolean>
+  onOpenYamlPackage?: () => void
 }
 
 export function ConnectionModal({
@@ -39,6 +43,10 @@ export function ConnectionModal({
   error,
   haVersion,
   states,
+  energySnapshot,
+  usingFallbackEnergy,
+  onResetEnergy,
+  onOpenYamlPackage,
 }: ConnectionModalProps) {
   const { t } = useLanguage()
   const [url, setUrl] = useState(config.url)
@@ -47,6 +55,7 @@ export function ConnectionModal({
   const [confirmReset, setConfirmReset] = useState(false)
   const [resetBusy, setResetBusy] = useState(false)
   const [resetError, setResetError] = useState<string | null>(null)
+  const [energyMsg, setEnergyMsg] = useState<string | null>(null)
 
   useEffect(() => {
     if (open) {
@@ -56,6 +65,7 @@ export function ConnectionModal({
       setConfirmReset(false)
       setResetBusy(false)
       setResetError(null)
+      setEnergyMsg(null)
     }
   }, [open, config.url, config.token, config.mode])
 
@@ -195,6 +205,61 @@ export function ConnectionModal({
           {status === 'connected' && mode === 'live' && config.mode === 'live' && (
             <BindingPicker states={states} bindings={bindings} onSave={onUpdateBindings} />
           )}
+
+          {/* Hybrid energimotor & HA Core YAML-pakke */}
+          <section className="rounded-xl bg-slate-900/70 border border-slate-800 p-3 text-xs space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-semibold text-cyan-200">
+                <Cpu className="w-3.5 h-3.5 text-cyan-400" />
+                <span>{t.energyEngine.title}</span>
+              </div>
+              {onOpenYamlPackage && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose()
+                    onOpenYamlPackage()
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-200 font-semibold transition cursor-pointer"
+                >
+                  <FileCode2 className="w-3.5 h-3.5" />
+                  <span>{t.haPackage.openBtn}</span>
+                </button>
+              )}
+            </div>
+            <p className="text-slate-400 leading-relaxed">
+              {usingFallbackEnergy
+                ? t.energyEngine.fallbackActive
+                : bindings.hourlyEnergyKwh
+                  ? t.energyEngine.haDirect
+                  : t.energyEngine.waiting}
+            </p>
+            {energySnapshot && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 tabular-nums pt-1 border-t border-slate-800/80">
+                <span>
+                  {energySnapshot.collector?.collectorMode === 'server_ha'
+                    ? t.energyEngine.modeServerHa
+                    : t.energyEngine.modeClientPush}
+                  {` · ${t.energyEngine.samples}: ${energySnapshot.sampleCount}`}
+                </span>
+                {canReset && onResetEnergy && energySnapshot.sampleCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEnergyMsg(null)
+                      void onResetEnergy()
+                        .then((ok) => setEnergyMsg(ok ? t.energyEngine.resetDone : t.energyEngine.resetError))
+                        .catch(() => setEnergyMsg(t.energyEngine.resetError))
+                    }}
+                    className="text-amber-300 hover:text-amber-200 underline cursor-pointer"
+                  >
+                    {t.energyEngine.resetBtn}
+                  </button>
+                )}
+              </div>
+            )}
+            {energyMsg && <div className="text-[11px] text-cyan-300">{energyMsg}</div>}
+          </section>
 
           <section className="rounded-xl bg-rose-950/20 border border-rose-500/30 p-3 text-xs space-y-2">
             <div className="flex items-center justify-between gap-2">

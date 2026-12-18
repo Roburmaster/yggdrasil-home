@@ -40,12 +40,12 @@ import { PowerConsumersView } from './components/PowerConsumersView'
 import { WelcomeSetupView } from './components/WelcomeSetupView'
 
 const VanaheimView = lazy(() => import('./vanaheim/VanaheimView'))
+const PeakGuardPackageModal = lazy(() => import('./components/PeakGuardPackageModal'))
 import { EFFEKTVAKT_RULES } from './config/haEntities'
 import { useDashboardLayout } from './hooks/useDashboardLayout'
 import { resetStoredFloorplanPreset, saveFloorplanDirectly } from './hooks/useFloorplan'
 import { useHomeAssistant } from './hooks/useHomeAssistant'
 import { useLanguage } from './i18n/LanguageContext'
-import { computeRemainingPowerBudgetW } from './services/elvia'
 import type { DashboardCardConfig } from './types/layout'
 import { buildPowerBreakdown } from './utils/consumers'
 import {
@@ -56,11 +56,13 @@ import {
   secondsSince,
 } from './utils/format'
 import { buildFloorplanFromHaStructure } from './utils/haFloorplanImport'
+import { computeRemainingHourBudgetKwh, resolveHybridEnergy } from './utils/hybridEnergy'
 
 export function App() {
   const { lang, setLang, t, locale } = useLanguage()
   const [historyHours, setHistoryHours] = useState(6)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [packageModalOpen, setPackageModalOpen] = useState(false)
   const [addCardOpen, setAddCardOpen] = useState(false)
   const [newViewOpen, setNewViewOpen] = useState(false)
   const [editMode, setEditMode] = useState(false)
@@ -81,6 +83,8 @@ export function App() {
     history,
     historyLoading,
     capacitySummary,
+    energySnapshot,
+    resetEnergyCounters,
     serviceBusy,
     setPrimaryClimateTemp,
     setPrimaryClimateMode,
@@ -167,16 +171,30 @@ export function App() {
     }
   }
 
-  // Hovedverdier fra valgte/auto-oppdagede sensorer
-  const totalPowerW = bindings.totalPower ? bindingValue(states[bindings.totalPower]) : null
+  // Hovedverdier fra valgte/auto-oppdagede sensorer (+ hybrid W→kWh reserve-integrator)
+  const hybridEnergy = useMemo(
+    () =>
+      resolveHybridEnergy({
+        mode: config.mode,
+        bindings,
+        states,
+        snapshot: energySnapshot,
+        now,
+      }),
+    [config.mode, bindings, states, energySnapshot, now]
+  )
+  const {
+    totalPowerW,
+    hourlyEnergyKwh,
+    dailyEnergyKwh,
+    totalEnergyKwh,
+    hourlyForecastKwh,
+    usingFallbackEngine,
+  } = hybridEnergy
+
   const voltageV = bindings.voltage ? bindingValue(states[bindings.voltage]) : null
   const currentA = bindings.current ? bindingValue(states[bindings.current]) : null
   const cabinetTempC = bindings.cabinetTemp ? bindingValue(states[bindings.cabinetTemp]) : null
-
-  const hourlyEnergyKwh = bindings.hourlyEnergyKwh ? bindingValue(states[bindings.hourlyEnergyKwh]) : null
-  const dailyEnergyKwh = bindings.dailyEnergyKwh ? bindingValue(states[bindings.dailyEnergyKwh]) : null
-  const totalEnergyKwh = bindings.totalEnergyKwh ? bindingValue(states[bindings.totalEnergyKwh]) : null
-  const hourlyForecastKwh = bindings.hourlyForecastKwh ? bindingValue(states[bindings.hourlyForecastKwh]) : null
 
   const tvRoomPowerW = bindings.primaryClimatePower
     ? bindingValue(states[bindings.primaryClimatePower])
@@ -194,8 +212,10 @@ export function App() {
   const remSecPart = remSec % 60
   const hourProgressPct = (elapsedSec / 3600) * 100
 
-  const budget5kW =
-    hourlyEnergyKwh !== null ? computeRemainingPowerBudgetW(hourlyEnergyKwh, now, 5.0) : null
+  const remainingBudget = computeRemainingHourBudgetKwh(
+    hourlyEnergyKwh,
+    EFFEKTVAKT_RULES.targetTierLimitKw
+  )
 
   const powerTone =
     totalPowerW === null
@@ -396,21 +416,23 @@ export function App() {
             }
             footer={
               <div className="flex flex-wrap items-center justify-between gap-2 tabular-nums">
-                <span className="text-slate-400">{t.maxAvgRestOfHour}</span>
+                <span className="text-slate-400">{t.remainingBudgetThisHour}</span>
                 <span
                   className={`font-semibold ${
-                    budget5kW !== null && budget5kW < 2500
+                    remainingBudget.tone === 'rose'
                       ? 'text-rose-400'
-                      : budget5kW !== null && budget5kW < 4000
+                      : remainingBudget.tone === 'amber'
                         ? 'text-amber-300'
-                        : 'text-emerald-400'
+                        : remainingBudget.tone === 'emerald'
+                          ? 'text-emerald-400'
+                          : 'text-slate-400'
                   }`}
                 >
-                  {budget5kW === null
+                  {remainingBudget.remainingKwh === null
                     ? '—'
-                    : budget5kW <= 0
+                    : remainingBudget.exceeded
                       ? t.passed5Kwh
-                      : `${formatNumberNb(budget5kW, 0, locale)} W`}
+                      : `${formatNumberNb(remainingBudget.remainingKwh, 2, locale)} kWh`}
                 </span>
               </div>
             }
@@ -420,8 +442,18 @@ export function App() {
       case 'kpi_strip':
         return (
           <div className="glass-card rounded-2xl p-3 sm:p-4">
-            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 pr-8">
-              {t.kpiRowTitle}
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pr-8">
+              <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                {t.kpiRowTitle}
+              </div>
+              {usingFallbackEngine && (
+                <span
+                  title={t.hybridEngineTooltip}
+                  className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-cyan-500/15 border border-cyan-500/35 text-cyan-200"
+                >
+                  {t.hybridEngineBadge}
+                </span>
+              )}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               {/* Denne timen */}
@@ -561,6 +593,7 @@ export function App() {
             onSetTemp={setPrimaryClimateTemp}
             onSetMode={setPrimaryClimateMode}
             onToggleEffektkutt={togglePeakGuard}
+            onOpenYamlPackage={() => setPackageModalOpen(true)}
           />
         )
 
@@ -1105,7 +1138,22 @@ export function App() {
         error={error}
         haVersion={haVersion}
         states={states}
+        energySnapshot={energySnapshot}
+        usingFallbackEnergy={usingFallbackEngine}
+        onResetEnergy={resetEnergyCounters}
+        onOpenYamlPackage={() => setPackageModalOpen(true)}
       />
+
+      {packageModalOpen && (
+        <Suspense fallback={null}>
+          <PeakGuardPackageModal
+            open={packageModalOpen}
+            onClose={() => setPackageModalOpen(false)}
+            bindings={bindings}
+            states={states}
+          />
+        </Suspense>
+      )}
 
       {activeView && (
         <AddCardModal

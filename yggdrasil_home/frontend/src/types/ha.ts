@@ -35,7 +35,31 @@ export interface ElviaMonthlySummary {
   distinctDaysWithData: number
   daysAbove5Kw: number
   marginTo5Kw: number | null
-  source: 'ha_statistics' | 'demo' | 'insufficient_data'
+  source: 'ha_statistics' | 'hybrid_engine' | 'demo' | 'insufficient_data'
+}
+
+export interface EnergyEngineCollectorStatus {
+  collectorMode: 'server_ha' | 'client_push'
+  connected: boolean
+  configuredEntityId: string
+}
+
+export interface EnergyEngineSnapshot {
+  schemaVersion: 1
+  revision: string | null
+  updatedAt: string | null
+  sourceEntityId: string
+  hourKey: string | null
+  dayKey: string | null
+  hourlyKwh: number
+  dailyKwh: number
+  totalKwh: number
+  lastPowerW: number | null
+  lastSampleMs: number | null
+  sampleCount: number
+  gapCount: number
+  hourlyHistory: HourlyStatEntry[]
+  collector?: EnergyEngineCollectorStatus
 }
 
 export type ConnectionMode = 'live' | 'demo'

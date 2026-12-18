@@ -94,6 +94,10 @@ const NODE_TYPES: NodeTypes = {
   blueprint: BlueprintNode,
 }
 
+const FIT_VIEW_OPTIONS = { padding: 0.25 }
+const DELETE_KEY_CODES = ['Backspace', 'Delete']
+const PRO_OPTIONS = { hideAttribution: true }
+
 const CATEGORIES: NodeCategory[] = ['trigger', 'flow', 'data', 'variable', 'action', 'macro', 'raw']
 const MAX_HISTORY = 40
 
@@ -129,6 +133,8 @@ function VanaheimWorkspace({
   const [activeMacroId, setActiveMacroId] = useState<string | null>(null)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
   const [hoveredYamlNodeId, setHoveredYamlNodeId] = useState<string | null>(null)
+  const [measuredById, setMeasuredById] = useState<Record<string, { width: number; height: number }>>({})
+  const measuredRef = useRef<Record<string, { width: number; height: number }>>({})
   const [showSidebar, setShowSidebar] = useState(true)
   const [bottomDrawer, setBottomDrawer] = useState<'none' | 'yaml' | 'sim' | 'trace'>('yaml')
   const [showLiveValues, setShowLiveValues] = useState(true)
@@ -410,6 +416,12 @@ function VanaheimWorkspace({
     })
   }, [activeMacro, graph])
 
+  // Clear measured dimensions cache when switching graphs or macro subgraphs
+  useEffect(() => {
+    measuredRef.current = {}
+    setMeasuredById({})
+  }, [graph?.id, activeMacroId])
+
   // Clear simulation playback when graph ID changes
   useEffect(() => {
     setSimulation(null)
@@ -527,12 +539,16 @@ function VanaheimWorkspace({
       }
 
       const traceState = !activeMacro ? traceOverlay.get(node.id) ?? null : null
+      const measured = measuredById[node.id] ?? measuredRef.current[node.id]
+      const safeX = Number.isFinite(node.position.x) ? node.position.x : 200
+      const safeY = Number.isFinite(node.position.y) ? node.position.y : 160
 
       return {
         id: node.id,
         type: 'blueprint',
-        position: node.position,
+        position: { x: safeX, y: safeY },
         selected: node.id === selectedNodeId,
+        ...(measured ? { measured } : {}),
         data: {
           vanaheimNode: node,
           lang,
@@ -554,6 +570,7 @@ function VanaheimWorkspace({
     graph,
     hoveredYamlNodeId,
     lang,
+    measuredById,
     pinCtx,
     selectedNodeId,
     showLiveValues,
@@ -600,8 +617,31 @@ function VanaheimWorkspace({
       const hasPosition = changes.some((c) => c.type === 'position')
       const hasPositionEnd = changes.some((c) => c.type === 'position' && c.dragging === false)
 
+      // Persist measured node dimensions from ResizeObserver so React Flow v13
+      // never resets `measured` to undefined (which sets visibility: hidden) on re-render
+      let dimChanged = false
+      const nextDims: Record<string, { width: number; height: number }> = {}
       for (const ch of changes) {
         if (ch.type === 'select' && ch.selected) setSelectedNodeId(ch.id)
+        if (
+          ch.type === 'dimensions' &&
+          ch.dimensions &&
+          Number.isFinite(ch.dimensions.width) &&
+          Number.isFinite(ch.dimensions.height) &&
+          ch.dimensions.width > 0 &&
+          ch.dimensions.height > 0
+        ) {
+          const prev = measuredRef.current[ch.id]
+          if (!prev || prev.width !== ch.dimensions.width || prev.height !== ch.dimensions.height) {
+            const dim = { width: ch.dimensions.width, height: ch.dimensions.height }
+            measuredRef.current[ch.id] = dim
+            nextDims[ch.id] = dim
+            dimChanged = true
+          }
+        }
+      }
+      if (dimChanged) {
+        setMeasuredById((prev) => ({ ...prev, ...nextDims }))
       }
 
       if (hasStructural || hasPosition) {
@@ -612,6 +652,18 @@ function VanaheimWorkspace({
         for (const n of surfaceNodes) {
           if (n.type === 'macro.input' || n.type === 'macro.output') remainingIds.add(n.id)
         }
+        if (hasStructural) {
+          let removedAnyDim = false
+          for (const id of Object.keys(measuredRef.current)) {
+            if (!remainingIds.has(id)) {
+              delete measuredRef.current[id]
+              removedAnyDim = true
+            }
+          }
+          if (removedAnyDim) {
+            setMeasuredById({ ...measuredRef.current })
+          }
+        }
 
         mutateActiveSurface(
           (nodes, edges) => ({
@@ -619,9 +671,10 @@ function VanaheimWorkspace({
               .filter((n) => remainingIds.has(n.id))
               .map((n) => {
                 const moved = nextById.get(n.id)
-                return moved
-                  ? { ...n, position: { x: Math.round(moved.position.x), y: Math.round(moved.position.y) } }
-                  : n
+                if (!moved) return n
+                const nextX = Number.isFinite(moved.position.x) ? Math.round(moved.position.x) : n.position.x
+                const nextY = Number.isFinite(moved.position.y) ? Math.round(moved.position.y) : n.position.y
+                return { ...n, position: { x: nextX, y: nextY } }
               }),
             edges: edges.filter((e) => remainingIds.has(e.source) && remainingIds.has(e.target)),
           }),
@@ -700,7 +753,7 @@ function VanaheimWorkspace({
   const spawnNode = useCallback(
     (type: string, position?: { x: number; y: number }, configPatch?: Record<string, unknown>) => {
       if (!graph) return
-      const pos =
+      const rawPos =
         position ??
         (() => {
           const rect = canvasWrapperRef.current?.getBoundingClientRect()
@@ -712,6 +765,10 @@ function VanaheimWorkspace({
           }
           return { x: 240, y: 180 }
         })()
+      const pos = {
+        x: Number.isFinite(rawPos.x) ? Math.round(rawPos.x) : 240,
+        y: Number.isFinite(rawPos.y) ? Math.round(rawPos.y) : 180,
+      }
       const created = createNodeInstance(type, pos)
       if (configPatch) created.config = { ...created.config, ...configPatch }
       mutateActiveSurface((nodes, edges) => ({ nodes: [...nodes, created], edges }), true)
@@ -1556,10 +1613,10 @@ function VanaheimWorkspace({
                   setContextMenu(null)
                 }}
                 fitView
-                fitViewOptions={{ padding: 0.25 }}
-                deleteKeyCode={['Backspace', 'Delete']}
+                fitViewOptions={FIT_VIEW_OPTIONS}
+                deleteKeyCode={DELETE_KEY_CODES}
                 className="dark"
-                proOptions={{ hideAttribution: true }}
+                proOptions={PRO_OPTIONS}
               >
                 <Background variant={BackgroundVariant.Lines} gap={24} size={1} color="#141e33" />
                 <MiniMap

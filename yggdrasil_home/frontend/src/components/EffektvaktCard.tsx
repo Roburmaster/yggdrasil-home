@@ -1,4 +1,4 @@
-import { Flame, Minus, Plus, Power, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { FileCode2, Flame, Minus, Plus, Power, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { EFFEKTVAKT_RULES } from '../config/haEntities'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { HAEntityState } from '../types/ha'
@@ -17,6 +17,7 @@ interface EffektvaktCardProps {
   onSetTemp: (temp: number) => void
   onSetMode: (mode: 'heat' | 'off') => void
   onToggleEffektkutt: () => void
+  onOpenYamlPackage?: () => void
 }
 
 export function EffektvaktCard({
@@ -32,6 +33,7 @@ export function EffektvaktCard({
   onSetTemp,
   onSetMode,
   onToggleEffektkutt,
+  onOpenYamlPackage,
 }: EffektvaktCardProps) {
   const { t, locale } = useLanguage()
   const isCutActive = effektkuttEntity?.state === 'on'
@@ -196,13 +198,25 @@ export function EffektvaktCard({
         </div>
       </div>
 
-      <div className="text-[11px] text-slate-400 leading-relaxed bg-slate-900/40 rounded-xl px-3 py-2 border border-slate-800/60 flex flex-col gap-0.5">
-        <div>
-          <span className="text-rose-400 font-medium">{t.cutRuleLabel}</span> {t.cutRuleText}
+      <div className="text-[11px] text-slate-400 leading-relaxed bg-slate-900/40 rounded-xl px-3 py-2 border border-slate-800/60 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-col gap-0.5">
+          <div>
+            <span className="text-rose-400 font-medium">{t.cutRuleLabel}</span> {t.cutRuleText}
+          </div>
+          <div>
+            <span className="text-emerald-400 font-medium">{t.resetRuleLabel}</span> {t.resetRuleText}
+          </div>
         </div>
-        <div>
-          <span className="text-emerald-400 font-medium">{t.resetRuleLabel}</span> {t.resetRuleText}
-        </div>
+        {onOpenYamlPackage && (
+          <button
+            type="button"
+            onClick={onOpenYamlPackage}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-emerald-300 font-semibold transition cursor-pointer shrink-0"
+          >
+            <FileCode2 className="w-3.5 h-3.5" />
+            <span>{t.haPackage.openBtn}</span>
+          </button>
+        )}
       </div>
     </section>
   )

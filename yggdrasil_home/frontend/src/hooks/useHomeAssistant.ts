@@ -7,6 +7,7 @@ import {
 } from '../config/haEntities'
 import { createDemoMonthlyStats, createDemoPowerHistory, createInitialDemoStates } from '../services/demoData'
 import { computeElviaMonthlySummary } from '../services/elvia'
+import { fetchEnergySnapshot, pushEnergySample, resetEnergyEngine } from '../services/energyApi'
 import { HAWebSocketClient } from '../services/haWebSocket'
 import {
   serverInfo as getServerInfo,
@@ -18,6 +19,7 @@ import {
 import type {
   ConnectionMode,
   ConnectionStatus,
+  EnergyEngineSnapshot,
   HAAutomationTraceDetail,
   HAAutomationTraceSummary,
   HAConnectionConfig,
@@ -26,6 +28,7 @@ import type {
   HourlyStatEntry,
 } from '../types/ha'
 import { bindingValue, parseNumericState } from '../utils/format'
+import { localHourKey } from '../utils/hybridEnergy'
 import type { HAStructureSnapshot } from '../utils/haFloorplanImport'
 
 const STORAGE_KEY = 'yggdrasil_ha_config_v1'
@@ -91,6 +94,7 @@ export function useHomeAssistant(historyHours: number) {
   const [monthlyStats, setMonthlyStats] = useState<HourlyStatEntry[]>(() =>
     config.mode === 'demo' ? createDemoMonthlyStats() : []
   )
+  const [energySnapshot, setEnergySnapshot] = useState<EnergyEngineSnapshot | null>(null)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [serviceBusy, setServiceBusy] = useState<string | null>(null)
 
@@ -266,6 +270,17 @@ export function useHomeAssistant(historyHours: number) {
 
           void refreshLiveHistory(historyHours, effectiveBindings)
           void refreshLiveMonthlyStats(effectiveBindings)
+          void fetchEnergySnapshot().then(snap => {
+            if (snap) setEnergySnapshot(snap)
+          })
+          if (!serverInfo.haosManaged && effectiveBindings.totalPower) {
+            const p = bindingValue(initialMap[effectiveBindings.totalPower])
+            if (p !== null) {
+              void pushEnergySample(effectiveBindings.totalPower, p, Date.now()).then(snap => {
+                if (snap) setEnergySnapshot(snap)
+              })
+            }
+          }
         },
         onStateChanged: (entityId, newState) => {
           setStates((prev) => ({ ...prev, [entityId]: newState }))
@@ -281,6 +296,11 @@ export function useHomeAssistant(historyHours: number) {
                 const trimmed = existing.filter((p) => p.ts >= cutoff)
                 return { ...prev, [entityId]: [...trimmed, { ts, value: val }] }
               })
+              if (entityId === b.totalPower && !serverInfo.haosManaged) {
+                void pushEnergySample(entityId, val, Date.now()).then(snap => {
+                  if (snap) setEnergySnapshot(snap)
+                })
+              }
             }
           }
         },
@@ -295,8 +315,15 @@ export function useHomeAssistant(historyHours: number) {
       void refreshLiveMonthlyStats()
     }, 15 * 60 * 1000)
 
+    const energyInterval = window.setInterval(() => {
+      void fetchEnergySnapshot().then(snap => {
+        if (snap) setEnergySnapshot(snap)
+      })
+    }, 10_000)
+
     return () => {
       window.clearInterval(statInterval)
+      window.clearInterval(energyInterval)
       client.disconnect()
       clientRef.current = null
     }
@@ -556,19 +583,49 @@ export function useHomeAssistant(historyHours: number) {
     [config.mode]
   )
 
-  const hourlyEnergyKwh = activeBindings.hourlyEnergyKwh
+  const resetEnergyCounters = useCallback(async () => {
+    const ok = await resetEnergyEngine()
+    if (ok) {
+      const snap = await fetchEnergySnapshot()
+      setEnergySnapshot(snap)
+    }
+    return ok
+  }, [])
+
+  const haHourlyEnergyKwh = activeBindings.hourlyEnergyKwh
     ? bindingValue(states[activeBindings.hourlyEnergyKwh])
     : null
+  const engineHourlyReady =
+    config.mode === 'live' &&
+    energySnapshot !== null &&
+    Boolean(activeBindings.totalPower) &&
+    energySnapshot.sourceEntityId === activeBindings.totalPower &&
+    energySnapshot.sampleCount > 0
+  const effectiveHourlyEnergyKwh =
+    haHourlyEnergyKwh !== null
+      ? haHourlyEnergyKwh
+      : engineHourlyReady
+        ? energySnapshot.hourKey === localHourKey(new Date())
+          ? energySnapshot.hourlyKwh
+          : 0
+        : null
 
-  const capacitySummary = useMemo(
-    () =>
-      computeElviaMonthlySummary(
-        monthlyStats,
-        hourlyEnergyKwh,
-        config.mode === 'demo' ? 'demo' : 'ha_statistics'
-      ),
-    [monthlyStats, hourlyEnergyKwh, config.mode]
-  )
+  const capacitySummary = useMemo(() => {
+    if (config.mode === 'demo') {
+      return computeElviaMonthlySummary(monthlyStats, effectiveHourlyEnergyKwh, 'demo')
+    }
+    if (monthlyStats.length > 0) {
+      return computeElviaMonthlySummary(monthlyStats, effectiveHourlyEnergyKwh, 'ha_statistics')
+    }
+    if (engineHourlyReady) {
+      return computeElviaMonthlySummary(
+        energySnapshot.hourlyHistory ?? [],
+        effectiveHourlyEnergyKwh,
+        'hybrid_engine'
+      )
+    }
+    return computeElviaMonthlySummary([], effectiveHourlyEnergyKwh, 'ha_statistics')
+  }, [monthlyStats, effectiveHourlyEnergyKwh, config.mode, engineHourlyReady, energySnapshot])
 
     return {
     serverInfo,
@@ -583,6 +640,8 @@ export function useHomeAssistant(historyHours: number) {
     history,
     historyLoading,
     capacitySummary,
+    energySnapshot,
+    resetEnergyCounters,
     serviceBusy,
     setPrimaryClimateTemp,
     setPrimaryClimateMode,

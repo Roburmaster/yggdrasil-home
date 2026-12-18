@@ -140,7 +140,9 @@ export function ElviaCard({ summary }: ElviaCardProps) {
             <span>
               {summary.source === 'demo'
                 ? t.elviaDemoFooter
-                : t.elviaHaFooter(summary.distinctDaysWithData)}
+                : summary.source === 'hybrid_engine'
+                  ? t.elviaHybridFooter(summary.distinctDaysWithData)
+                  : t.elviaHaFooter(summary.distinctDaysWithData)}
             </span>
             <span className="tabular-nums">{t.daysAbove5(summary.daysAbove5Kw)}</span>
           </div>

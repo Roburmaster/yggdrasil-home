@@ -38,7 +38,7 @@ export function getElviaTier(avgKw: number) {
 export function computeElviaMonthlySummary(
   hourlyEntries: HourlyStatEntry[],
   currentHourKwh: number | null,
-  source: 'ha_statistics' | 'demo'
+  source: 'ha_statistics' | 'hybrid_engine' | 'demo'
 ): ElviaMonthlySummary {
   const now = new Date()
   const monthStartMs = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime()

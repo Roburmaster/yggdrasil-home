@@ -174,7 +174,7 @@ export const BlueprintNode = memo(function BlueprintNode({ data, selected }: Nod
 
   return (
     <div
-      className={`min-w-[225px] max-w-[285px] rounded-xl bg-slate-950/95 border ${meta.border} shadow-xl backdrop-blur-md transition-shadow ${ringClass} ${
+      className={`min-w-[225px] max-w-[285px] rounded-xl bg-slate-950/[0.97] border ${meta.border} shadow-xl transition-shadow ${ringClass} ${
         vanaheimNode.disabled ? 'opacity-50 grayscale-[40%]' : ''
       }`}
     >
