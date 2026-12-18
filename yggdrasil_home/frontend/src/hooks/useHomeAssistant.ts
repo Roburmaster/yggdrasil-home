@@ -81,6 +81,7 @@ export function useHomeAssistant(historyHours: number) {
     return serverInfo.haosManaged && !saved.token ? { ...saved, mode: 'live' } : saved
   })
   const [liveBindings, setLiveBindings] = useState<EntityBindings>(loadSavedBindings)
+  const [snapshotReady, setSnapshotReady] = useState(false)
   const [status, setStatus] = useState<ConnectionStatus>(
     config.mode === 'live' ? 'connecting' : 'connected'
   )
@@ -254,10 +255,12 @@ export function useHomeAssistant(historyHours: number) {
       useBridge ? '' : config.token,
       {
         onStatusChange: (nextStatus, errMsg) => {
+          setSnapshotReady(false)
           setStatus(nextStatus)
           setError(errMsg ?? null)
         },
         onInitialStates: (initialMap, version) => {
+          setSnapshotReady(true)
           statesRef.current = initialMap
           setStates(initialMap)
           setHaVersion(version)
@@ -284,6 +287,14 @@ export function useHomeAssistant(historyHours: number) {
           }
         },
         onStateChanged: (entityId, newState) => {
+          if (newState === null) {
+            setStates(prev => {
+              const next = { ...prev }
+              delete next[entityId]
+              return next
+            })
+            return
+          }
           setStates((prev) => ({ ...prev, [entityId]: newState }))
 
           const b = liveBindingsRef.current
@@ -634,6 +645,7 @@ export function useHomeAssistant(historyHours: number) {
     saveConfig,
     bindings: activeBindings,
     updateBindings,
+    snapshotReady,
     status,
     error,
     haVersion,

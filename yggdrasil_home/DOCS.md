@@ -6,6 +6,16 @@
 >
 > **Status: Alpha 0.1 (`experimental`)** — Core architecture, 2D/3D multi-floor house engine, HA Floor/Area auto-import, custom view builder, central sync, and the real-time Energy & Peak Guard module are live. Additional whole-home modules are planned next.
 
+## Heimdall system health
+
+Open **Heimdall** to search findings by name, entity ID or source. Counts refer to entities. A single device can expose several entities. The 3D house marks affected nodes and linked controls with an amber exclamation mark. Missing references are checked against configured bindings, dashboard cards and the floorplan after Home Assistant supplies its state list.
+
+Battery warnings use 20% or less or a low-battery binary sensor. Link quality below 50 is a heuristic for exposed LQI sensors. A power, temperature or humidity sensor with no state or attribute changes in 24 hours may still be reporting normally. Check history before taking action.
+
+In live mode, **Check Vanaheim and HA traces** reads saved graphs and the latest available trace per automation on demand. It checks literal entity IDs in node configuration, skipping wired targets, disabled nodes, templates and YAML overrides. Trace availability depends on permissions and retention. Run the check again after edits. No automation is executed.
+
+**Download all findings** saves a local JSON snapshot including names and IDs, even when filters are active. Keep reports private.
+
 ## Features in Alpha 0.1
 - **Interactive 3D House & 2D Floorplan:** Stack multiple floors in 3D, click any floor to lift upper levels and inspect/control devices, choose customizable 3D roof types (Gable, Sloped, Flat, Hip), draw custom polygon room shapes with live `m²` & `W/m²`, or import your own floorplan image.
 - **Universal Custom Views & Cards:** Create unlimited custom views and add built-in modules or **any Home Assistant entity** (thermostats, switches, lights, sensors, gauges), with per-card and global minimize controls.

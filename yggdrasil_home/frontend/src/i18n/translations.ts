@@ -2,6 +2,41 @@ export type Language = 'nb' | 'en'
 
 export const TRANSLATIONS = {
   nb: {
+    heimdall: {
+      "help": {
+        "missing": "Sjekk om entiteten har fått ny ID eller er deaktivert. Oppdater koblingen ved behov.",
+        "battery": "Sjekk batteriet og bekreft nivået etter bytte.",
+        "offline": "Sjekk strøm og forbindelsen til integrasjonen.",
+        "signal": "Sjekk avstand og ruter i Zigbee-nettet.",
+        "range": "Kontroller måleenhet og råverdi i HA.",
+        "unknown": "Se om integrasjonen venter på første måling.",
+        "unchanged": "Se etter forventede endringer i historikken for effekt, temperatur eller fuktighet.",
+        "automation": "Åpne siste spor i HA for å finne trinnet som feilet."
+      },
+      "title": "Systemhelse",
+      "export": "Last ned alle funn",
+      "entities": "Entiteter i HA",
+      "affected": "Entiteter med funn",
+      "missing": "Mangler i HA",
+      "battery": "Lavt batteri",
+      "offline": "Utilgjengelig",
+      "signal": "Lav LQI",
+      "range": "Ugyldig måling",
+      "unknown": "Ukjent tilstand",
+      "unchanged": "Uendret i minst 24 timer",
+      "automation": "Feil ved siste kjøring",
+      "scan": "Sjekk Vanaheim og HA-spor",
+      "busy": "Sjekker …",
+      "failed": "Kunne ikke sjekke",
+      "unchecked": "Automatiseringer er ikke sjekket",
+      "note": "Batteri ≤ 20 % eller lavt batterivarsel. LQI under 50 er veiledende. Uendret verdi betyr ikke nødvendigvis frakobling. Ekstra sjekk leser faste entitetsreferanser i lagrede grafer og siste tilgjengelige HA-spor per automatisering. Rapporten inneholder lokale navn og ID-er.",
+      "setup": "HA-oppsett",
+      "search": "Søk etter navn, ID eller kilde",
+      "all": "Alle funn",
+      "clear": "Ingen funn i utførte sjekker.",
+      "noMatch": "Ingen treff.",
+      "waiting": "Venter på oppdaterte tilstander fra Home Assistant."
+    },
     archive: {
       title: "Logger og sikkerhetskopier",
       usage: "Strømhistorikk",
@@ -709,6 +744,41 @@ export const TRANSLATIONS = {
     },
   },
   en: {
+    heimdall: {
+      "help": {
+        "missing": "Check for a renamed or disabled entity and update the reference if needed.",
+        "battery": "Check the battery and confirm the level after replacement.",
+        "offline": "Check power and the integration connection.",
+        "signal": "Check distance and Zigbee routing.",
+        "range": "Verify the unit and raw value in HA.",
+        "unknown": "Check if the integration is waiting for a first reading.",
+        "unchanged": "Check history for expected changes in power, temperature or humidity.",
+        "automation": "Open the latest trace in HA to locate the failed step."
+      },
+      "title": "System health",
+      "export": "Download all findings",
+      "entities": "HA entities",
+      "affected": "Affected entities",
+      "missing": "Missing in HA",
+      "battery": "Low battery",
+      "offline": "Unavailable",
+      "signal": "Low LQI",
+      "range": "Invalid reading",
+      "unknown": "Unknown state",
+      "unchanged": "Unchanged for at least 24 hours",
+      "automation": "Latest run failed",
+      "scan": "Check Vanaheim and HA traces",
+      "busy": "Checking …",
+      "failed": "Could not check",
+      "unchecked": "Automations have not been checked",
+      "note": "Battery ≤ 20% or a low battery alert. LQI below 50 is a guideline. Unchanged readings can be normal. The optional check reads static entity references in saved graphs and the latest available HA trace per automation. Reports include local names and IDs.",
+      "setup": "HA setup",
+      "search": "Search name, ID or source",
+      "all": "All findings",
+      "clear": "No issues in completed checks.",
+      "noMatch": "No matching findings.",
+      "waiting": "Waiting for current states from Home Assistant."
+    },
     archive: {
       title: "Logs and backups",
       usage: "Energy history",

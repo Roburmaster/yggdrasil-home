@@ -26,7 +26,11 @@ import { computePolygonAreaM2, computePolygonCentroid, isPointInPolygon, polygon
 import { FootprintControlCard } from './FootprintControlCard'
 import { Roof3D } from './Roof3D'
 
+import { diagnose, reference, type References } from '../utils/heimdall'
+
 interface House3DViewProps {
+  healthReady: boolean
+  minute: number
   floors: FloorplanFloor[]
   activeFloorId: string
   roof: RoofConfig
@@ -86,6 +90,8 @@ export function House3DView({
   floors,
   activeFloorId,
   roof,
+  healthReady,
+  minute,
   states,
   mainPowerEntityId,
   globalNodeScale,
@@ -105,6 +111,14 @@ export function House3DView({
   onCallService,
 }: House3DViewProps) {
   const { t, locale } = useLanguage()
+  const alerts = useMemo(() => {
+    const refs: References = new Map()
+    for (const floor of floors) for (const node of floor.nodes) {
+      reference(refs, node.entityId, floor.name)
+      reference(refs, node.linkedControlEntityId, floor.name)
+    }
+    return new Map(healthReady ? diagnose(states, refs, minute * 60000).map(row => [row.id, row.kind]) : [])
+  }, [healthReady, floors, states, minute])
 
   const [focusedFloorId, setFocusedFloorId] = useState<string | null>(null)
   const [hoveredFloorId, setHoveredFloorId] = useState<string | null>(null)
@@ -546,6 +560,7 @@ export function House3DView({
 
                   {/* 3D Energisøyler på etasjen */}
                   {nodes.map((n) => {
+                    const alert = alerts.get(n.node.entityId) ?? alerts.get(n.node.linkedControlEntityId ?? '')
                     const Icon = getNodeIcon(n.node.icon)
                     const effScale = Math.max(0.55, Math.min(1.4, globalNodeScale * (n.node.scale ?? 1)))
                     const showNodeLabels = showLabels && (isFocused || focusedIndex === -1)
@@ -604,7 +619,7 @@ export function House3DView({
                             }}
                           >
                             <div
-                              className="w-8 h-8 rounded-full flex items-center justify-center border-2 shadow-lg"
+                              className="relative w-8 h-8 rounded-full flex items-center justify-center border-2 shadow-lg"
                               style={{
                                 backgroundColor: '#0b1220',
                                 borderColor: n.accent,
@@ -613,6 +628,7 @@ export function House3DView({
                               }}
                             >
                               <Icon className="w-3.5 h-3.5" />
+                              {alert && <span title={'Heimdall · ' + t.heimdall[alert]} className="absolute -top-2 -right-2 rounded-full bg-amber-300 text-slate-950 w-4 h-4 text-xs font-bold text-center">!</span>}
                             </div>
                             {showNodeLabels && (
                               <div className="px-1.5 py-0.5 rounded bg-slate-950/90 border border-slate-700/80 whitespace-nowrap text-center">
