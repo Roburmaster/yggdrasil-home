@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Verifiserer bygg, øker versjonsnummer i config.yaml (så HAOS ser oppdateringen),
+  Verifiserer bygg, øker versjonsnummer i config.yaml (støtter både 0.1.0-alpha.1 og 1.0.0),
   committer og pusher til GitHub.
 .EXAMPLE
   .\release.ps1 "La til lyskontroll i 3D-hus"
@@ -22,16 +22,23 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host "2/4 Øker versjon i yggdrasil_home/config.yaml..." -ForegroundColor Cyan
 $yaml = Get-Content -Path $configFile -Raw
-if ($yaml -match 'version:\s*"(\d+)\.(\d+)\.(\d+)"') {
+if ($yaml -match 'version:\s*"(\d+\.\d+\.\d+-alpha\.)(\d+)"') {
+  $prefix = $Matches[1]
+  $num = [int]$Matches[2] + 1
+  $nextVersion = "$prefix$num"
+  $yaml = $yaml -replace 'version:\s*"[^"]+"', "version: `"$nextVersion`""
+  Set-Content -Path $configFile -Value $yaml -NoNewline
+  Write-Host "    Ny versjon: v$nextVersion" -ForegroundColor Green
+} elseif ($yaml -match 'version:\s*"(\d+)\.(\d+)\.(\d+)"') {
   $major = [int]$Matches[1]
   $minor = [int]$Matches[2]
   $patch = [int]$Matches[3] + 1
   $nextVersion = "$major.$minor.$patch"
-  $yaml = $yaml -replace 'version:\s*"\d+\.\d+\.\d+"', "version: `"$nextVersion`""
+  $yaml = $yaml -replace 'version:\s*"[^"]+"', "version: `"$nextVersion`""
   Set-Content -Path $configFile -Value $yaml -NoNewline
   Write-Host "    Ny versjon: v$nextVersion" -ForegroundColor Green
 } else {
-  throw "Fant ikke version-felt i config.yaml"
+  throw "Fant ikke gyldig version-felt i config.yaml"
 }
 
 Write-Host "3/4 Committer endringer lokalt..." -ForegroundColor Cyan
@@ -49,4 +56,4 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host ""
 Write-Host "Ferdig! Yggdrasil Home v$nextVersion er publisert på GitHub." -ForegroundColor Green
-Write-Host "I HAOS: Innstillinger -> Tillegg -> Tilleggsbutikk -> Sjekk etter oppdateringer -> Oppdater." -ForegroundColor Yellow
+Write-Host "I HAOS: Innstillinger -> Apper -> Appbutikk -> Sjekk etter oppdateringer -> Oppdater." -ForegroundColor Yellow

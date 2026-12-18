@@ -575,6 +575,9 @@ export function App() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base sm:text-lg font-bold tracking-tight text-white">{t.appTitle}</h1>
+                <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-violet-500/15 border border-violet-500/35 text-violet-200">
+                  Alpha 0.1
+                </span>
                 {serverInfo.serverMode && (
                   <span
                     title={

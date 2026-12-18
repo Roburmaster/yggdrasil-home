@@ -1,7 +1,8 @@
 name: "Yggdrasil Home"
-version: "1.0.0"
+version: "0.1.0-alpha.1"
 slug: "yggdrasil_home"
-description: "Totalsystem for smarthus i 2D/3D med sanntids strøm, varme, enhetsstyring og sentral synk mellom PC og nettbrett"
+stage: experimental
+description: "Alpha test 0.1 — Totalsystem for smarthus i 2D/3D med sanntids strøm, varme, enhetsstyring og sentral synk"
 arch:
   - amd64
   - aarch64

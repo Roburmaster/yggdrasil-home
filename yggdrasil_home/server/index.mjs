@@ -168,7 +168,7 @@ const server = http.createServer(async (req, res) => {
       serverMode: true,
       haosManaged: Boolean(upstream),
       managedBy: upstream?.managedBy ?? 'browser_direct',
-      version: '1.0.0',
+      version: '0.1.0-alpha.1',
     })
     return
   }
