@@ -1325,9 +1325,43 @@ export function NodeInspector({
                       list={entityDatalistId}
                       value={String(selectedNode.config.entity_id ?? '')}
                       placeholder="light.example"
-                      onChange={(e) => setConfig({ entity_id: e.target.value })}
+                      onChange={(e) => {
+                        const nextId = e.target.value
+                        const prevId = String(selectedNode.config.entity_id ?? '').trim()
+                        const prevName = prevId ? String(states[prevId]?.attributes?.friendly_name ?? '').trim() : ''
+                        const nextName = nextId.trim() ? String(states[nextId.trim()]?.attributes?.friendly_name ?? '').trim() : ''
+                        onUpdateNode(selectedNode.id, (n) => {
+                          let nextLabel = n.label
+                          if (nextName && prevName && nextLabel && nextLabel.startsWith(prevName)) {
+                            nextLabel = `${nextName}${nextLabel.slice(prevName.length)}`
+                          }
+                          return {
+                            ...n,
+                            label: nextLabel,
+                            config: { ...n.config, entity_id: nextId },
+                          }
+                        })
+                      }}
                       className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
                     />
+                    {(() => {
+                      const curId = String(selectedNode.config.entity_id ?? '').trim()
+                      if (!curId) return null
+                      const ent = states[curId]
+                      if (!ent) {
+                        return (
+                          <div className="mt-1 text-[10px] text-amber-300">
+                            {t.vanaheim.targetEntityUnknown}
+                          </div>
+                        )
+                      }
+                      const friendly = String(ent.attributes?.friendly_name ?? curId).trim()
+                      return (
+                        <div className="mt-1 text-[10px] text-cyan-300 truncate">
+                          → {friendly} ({ent.state})
+                        </div>
+                      )
+                    })()}
                   </div>
 
                   {/* Quick visual editor for Climate temperature */}

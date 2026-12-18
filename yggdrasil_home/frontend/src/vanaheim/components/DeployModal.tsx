@@ -34,7 +34,7 @@ interface DiffLine {
 
 const HA_TOP_KEY_ORDER = ['id', 'alias', 'description', 'triggers', 'conditions', 'actions', 'mode', 'max', 'variables'] as const
 
-function normalizeAutomationForDiff(raw: Record<string, unknown>): Record<string, unknown> {
+export function normalizeAutomationForDiff(raw: Record<string, unknown>): Record<string, unknown> {
   const cleaned: Record<string, unknown> = {}
   const keys = [
     ...HA_TOP_KEY_ORDER.filter((k) => k in raw),
@@ -101,6 +101,7 @@ export interface DeployModalProps {
   onSaveBeforeDeploy: () => Promise<boolean>
   onRestoreGraph: (restored: VanaheimGraph) => void
   onToggleHaEntity?: (entityId: string, enable: boolean) => Promise<void>
+  onDeployedConfigChange?: (config: Record<string, unknown> | null) => void
   onClose: () => void
 }
 
@@ -113,6 +114,7 @@ export function DeployModal({
   onSaveBeforeDeploy,
   onRestoreGraph,
   onToggleHaEntity,
+  onDeployedConfigChange,
   onClose,
 }: DeployModalProps) {
   const { t, lang, locale } = useLanguage()
@@ -137,6 +139,9 @@ export function DeployModal({
       ])
       setDeployInfo(dep)
       setSnapshots(snaps)
+      if (onDeployedConfigChange && dep) {
+        onDeployedConfigChange(dep.deployed ? dep.config ?? null : null)
+      }
     } finally {
       setLoading(false)
     }

@@ -824,6 +824,10 @@ export const TRANSLATIONS = {
     vanaheim: {
       deployBtn: 'Aktiver i HA',
       deployUpdateShort: 'Oppdater i HA',
+      deployOutOfSyncShort: 'Oppdater HA ●',
+      deployOutOfSyncBanner: 'Endringene i grafen er ikke sendt til Home Assistant ennå — HA kjører fortsatt forrige versjon.',
+      deployOutOfSyncAction: 'Oppdater i HA nå',
+      targetEntityUnknown: 'Entiteten finnes ikke i HA akkurat nå — sjekk entity_id.',
       deployModalTitle: 'Aktiver / Deploy til Home Assistant Core',
       deployChecking: 'Sjekker status i Home Assistant…',
       deployStatusActive: 'Aktiv i Home Assistant (kjører automatisk)',
@@ -1730,6 +1734,10 @@ export const TRANSLATIONS = {
     vanaheim: {
       deployBtn: 'Deploy to HA',
       deployUpdateShort: 'Update in HA',
+      deployOutOfSyncShort: 'Update HA ●',
+      deployOutOfSyncBanner: 'Graph changes have not been deployed to Home Assistant yet — HA is still running the previous version.',
+      deployOutOfSyncAction: 'Update in HA now',
+      targetEntityUnknown: 'Entity not found in HA right now — check entity_id.',
       deployModalTitle: 'Deploy & Activate in Home Assistant Core',
       deployChecking: 'Checking Home Assistant status…',
       deployStatusActive: 'Active in Home Assistant (runs automatically)',

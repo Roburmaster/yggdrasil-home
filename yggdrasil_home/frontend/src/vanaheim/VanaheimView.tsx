@@ -53,10 +53,11 @@ import type {
   HAAutomationTraceSummary,
   HAEntityState,
 } from '../types/ha'
+import { stringify } from 'yaml'
 import { compileVanaheimGraph } from './compiler/compileToHaYaml'
 import { BlueprintNode, type BlueprintFlowNode } from './components/BlueprintNode'
 import { DebugTracePanel } from './components/DebugTracePanel'
-import { DeployModal } from './components/DeployModal'
+import { DeployModal, normalizeAutomationForDiff } from './components/DeployModal'
 import { FullYamlPanel } from './components/FullYamlPanel'
 import { ImportYamlModal } from './components/ImportYamlModal'
 import { NodeInspector } from './components/NodeInspector'
@@ -86,6 +87,7 @@ import { VANAHEIM_TEMPLATES, type VanaheimTemplateMeta } from './nodes/templates
 import {
   VanaheimApiError,
   deleteVanaheimGraph,
+  getDeployedAutomation,
   listVanaheimGraphs,
   loadVanaheimGraph,
   saveVanaheimGraph,
@@ -208,6 +210,7 @@ function VanaheimWorkspace({
   const [newGraphTemplate, setNewGraphTemplate] = useState<VanaheimTemplateMeta['id']>('motion_light')
   const [creatingGraph, setCreatingGraph] = useState(false)
   const [deployModalOpen, setDeployModalOpen] = useState(false)
+  const [deployedHaConfig, setDeployedHaConfig] = useState<Record<string, unknown> | null>(null)
   const [importModalOpen, setImportModalOpen] = useState(false)
   const [haActionBusy, setHaActionBusy] = useState(false)
 
@@ -362,6 +365,24 @@ function VanaheimWorkspace({
       ) ?? null
     )
   }, [graph, states])
+
+  useEffect(() => {
+    if (!graph?.id || !canDeploy) {
+      setDeployedHaConfig(null)
+      return
+    }
+    let cancelled = false
+    void getDeployedAutomation(graph.id)
+      .then((info) => {
+        if (!cancelled) setDeployedHaConfig(info.deployed ? info.config ?? null : null)
+      })
+      .catch(() => {
+        if (!cancelled) setDeployedHaConfig(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [graph?.id, canDeploy])
 
   const handleToggleDeployedHa = useCallback(
     async (entityId: string, enable: boolean) => {
@@ -519,6 +540,20 @@ function VanaheimWorkspace({
 
   // Live compilation of main graph (including inlined macros)
   const compiled = useMemo(() => (graph ? compileVanaheimGraph(graph) : null), [graph])
+
+  const haOutOfSync = useMemo(() => {
+    if (!graph || !compiled || !deployedHaConfig) return false
+    try {
+      const currentYaml = stringify(normalizeAutomationForDiff(deployedHaConfig), { indent: 2, lineWidth: 100 }).trim()
+      const targetYaml = stringify(
+        normalizeAutomationForDiff({ id: `vanaheim_${graph.id}`, ...compiled.automationObject }),
+        { indent: 2, lineWidth: 100 }
+      ).trim()
+      return currentYaml !== targetYaml
+    } catch {
+      return false
+    }
+  }, [graph, compiled, deployedHaConfig])
 
   // Live per-node YAML preview when editing inside a macro subgraph
   const macroCompiled = useMemo(() => {
@@ -1435,15 +1470,42 @@ function VanaheimWorkspace({
               <button
                 type="button"
                 onClick={() => setDeployModalOpen(true)}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border transition cursor-pointer bg-emerald-500/20 border-emerald-400/55 text-emerald-100 hover:bg-emerald-500/30"
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border transition cursor-pointer ${
+                  haOutOfSync
+                    ? 'bg-amber-500/25 border-amber-400 text-amber-100 hover:bg-amber-500/35'
+                    : 'bg-emerald-500/20 border-emerald-400/55 text-emerald-100 hover:bg-emerald-500/30'
+                }`}
               >
-                <Rocket className="w-3.5 h-3.5 text-emerald-300" />
-                <span>{deployedHaEntity ? t.vanaheim.deployUpdateShort : t.vanaheim.deployBtn}</span>
+                <Rocket className={`w-3.5 h-3.5 ${haOutOfSync ? 'text-amber-300' : 'text-emerald-300'}`} />
+                <span>
+                  {haOutOfSync
+                    ? t.vanaheim.deployOutOfSyncShort
+                    : deployedHaEntity
+                      ? t.vanaheim.deployUpdateShort
+                      : t.vanaheim.deployBtn}
+                </span>
               </button>
             </>
           )}
         </div>
       </div>
+
+      {haOutOfSync && (
+        <div className="px-4 py-2 bg-amber-950/60 border-b border-amber-500/40 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span>{t.vanaheim.deployOutOfSyncBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDeployModalOpen(true)}
+            className="px-2.5 py-1 rounded-lg bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/60 text-amber-100 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Rocket className="w-3.5 h-3.5" />
+            <span>{t.vanaheim.deployOutOfSyncAction}</span>
+          </button>
+        </div>
+      )}
 
       {/* Inline New Graph Creator with Template Library */}
       {creatingGraph && (
@@ -2396,6 +2458,7 @@ function VanaheimWorkspace({
             setSelectedNodeId(null)
           }}
           onToggleHaEntity={onCallService ? handleToggleDeployedHa : undefined}
+          onDeployedConfigChange={setDeployedHaConfig}
           onClose={() => setDeployModalOpen(false)}
         />
       )}
