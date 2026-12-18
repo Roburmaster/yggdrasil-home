@@ -27,12 +27,14 @@ ports_description:
   8099/tcp: "HTTPS tablet access (pair through Ingress, trusted LAN only)"
 options:
   ssl: true
+  auto_certificate: true
   certfile: "fullchain.pem"
   keyfile: "privkey.pem"
   tablet_host: ""
   ha_url: "http://homeassistant.local"
 schema:
   ssl: bool?
+  auto_certificate: bool?
   certfile: str?
   keyfile: str?
   tablet_host: str?

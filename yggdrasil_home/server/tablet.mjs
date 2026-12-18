@@ -1,14 +1,10 @@
+import { tabletCredentials } from './certificates.mjs'
 import https from 'node:https'
 import { X509Certificate } from 'node:crypto'
 import { isIP } from 'node:net'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { once } from 'node:events'
-
-function pemPath(directory, filename) {
-  if (!/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(filename)) throw new Error('Invalid filename')
-  return join(directory, filename)
-}
 
 function certificateHost(cert, configured) {
   const names = (cert.subjectAltName ?? '').split(', ')
@@ -28,11 +24,13 @@ function certificateHost(cert, configured) {
 export function createTablet({ directory, dataDir, host, port, request, upgrade }) {
   let server
   let status = { state: 'disabled' }
+  let publicRoot
   let previous
   const sockets = new Set()
 
   function stop(state, expiresAt) {
     status = { state, expiresAt }
+    publicRoot = undefined
     previous = undefined
     server?.close()
     server = undefined
@@ -43,10 +41,7 @@ export function createTablet({ directory, dataDir, host, port, request, upgrade 
     try {
       const options = JSON.parse(await readFile(join(dataDir, 'options.json'), 'utf8'))
       if (options.ssl === false) return stop('disabled')
-      const [cert, key] = await Promise.all([
-        readFile(pemPath(directory, options.certfile?.trim() || 'fullchain.pem')),
-        readFile(pemPath(directory, options.keyfile?.trim() || 'privkey.pem')),
-      ])
+      const { cert, key, root, retry } = await tabletCredentials(directory, dataDir, options)
       const leaf = new X509Certificate(cert)
       const expiresAt = Date.parse(leaf.validTo)
       if (Date.now() >= expiresAt) return stop('expired', expiresAt)
@@ -67,11 +62,21 @@ export function createTablet({ directory, dataDir, host, port, request, upgrade 
         server.setSecureContext(credentials)
       }
       previous = credentials
-      status = { state: 'ready', hostname, expiresAt, port: server.address().port }
+      const local = root && {
+        fingerprint: root.fingerprint256,
+        expiresAt: Date.parse(root.validTo),
+        retry: Boolean(retry),
+      }
+      if (root && local.fingerprint !== status.local?.fingerprint) {
+        console.log('[Yggdrasil Home] Local CA SHA-256:', local.fingerprint)
+      }
+      publicRoot = root?.raw
+      status = { state: 'ready', hostname, expiresAt, port: server.address().port, local }
     } catch (error) {
-      stop(error.code === 'ENOENT' ? 'missing' : error.code === 'EADDRINUSE' ? 'busy' : 'invalid')
+      const states = { ENOENT: 'missing', EADDRINUSE: 'busy', HOSTNAME: 'hostname', ROOT_DATE: 'rootDate' }
+      stop(states[error.code] ?? 'invalid')
     }
   }
 
-  return { refresh, status: () => status, close: () => stop('disabled') }
+  return { refresh, publicRoot: () => publicRoot, status: () => status, close: () => stop('disabled') }
 }

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { execFileSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, X509Certificate } from 'node:crypto'
 import https from 'node:https'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -35,7 +35,7 @@ function ingress(server, url, method = 'GET', body) {
     }
     server.emit('request', req, {
       writeHead(status) { this.status = status; return this },
-      end(data) { resolve({ status: this.status, data: data && JSON.parse(data) }) },
+      end(data) { resolve({ status: this.status, data: Buffer.isBuffer(data) ? data : data && JSON.parse(data) }) },
     })
   })
 }
@@ -61,7 +61,7 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   Object.assign(process.env, {
     NODE_ENV: 'production', SUPERVISOR_TOKEN: '', DATA_DIR: dir, SSL_DIR: dir,
     HA_URL: 'http://' + loopback + ':' + mock.address().port, HA_TOKEN: secret,
-    TABLET_PORT: '8099',
+    TABLET_PORT: process.env.YGG_TEST_PORT ?? '8099',
   })
   const { server, tablet } = await import('./index.mjs')
   t.after(() => tablet.close())
@@ -70,22 +70,65 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
     await tablet.refresh()
     return tablet.status().state
   }
-  assert.equal(await configure({}), 'missing')
+  assert.equal(await configure({ auto_certificate: false }), 'missing')
   assert.equal((await ingress(server, '/api/info')).status, 200)
   assert.equal((await ingress(server, '/api/pair-code', 'POST')).status, 404)
-  generate(dir, 2)
-  assert.equal(await configure({ tablet_host: 'wrong.example' }), 'hostname')
-  assert.equal(await configure({ certfile: '../bad.pem' }), 'invalid')
+  // Automatic credentials are installed only on a fresh, unconfigured system.
   assert.equal(await configure({}), 'ready')
-  assert.equal(tablet.status().hostname, 'localhost')
-  const authority = loopback + ':8099'
-  const origin = 'https://' + authority
-  let ca = await readFile(join(dir, 'fullchain.pem'))
+  assert.equal(tablet.status().hostname, 'homeassistant.local')
+  const root = new X509Certificate((await ingress(server, '/api/tablet-ca')).data)
+  assert.ok(root.ca)
+  assert.equal(root.fingerprint256, tablet.status().local.fingerprint)
+  assert.ok(root.raw.equals(tablet.publicRoot()))
+  const file = join(dir, 'tablet-tls', 'leaf.pem')
+  const first = new X509Certificate(await readFile(file))
+  assert.ok(first.verify(root.publicKey))
+  assert.ok(first.checkHost('homeassistant.local'))
+  tablet.close()
+  assert.equal(await configure({}), 'ready')
+  assert.equal(new X509Certificate(await readFile(file)).serialNumber, first.serialNumber)
+  assert.equal(tablet.status().local.fingerprint, root.fingerprint256)
+  const hostOptions = { tablet_host: loopback }
+  assert.equal(await configure(hostOptions), 'ready')
+  const changed = new X509Certificate(await readFile(file))
+  assert.ok(changed.checkIP(loopback))
+  assert.notEqual(changed.serialNumber, first.serialNumber)
+  const checkTls = () => new Promise((resolve, reject) => {
+    https.get('https://' + loopback + ':' + tablet.status().port + '/', { ca: root.toString(), agent: false }, res => {
+      assert.ok(res.socket.authorized)
+      res.resume()
+      resolve(res.socket.getPeerCertificate().serialNumber)
+    }).on('error', reject)
+  })
+  assert.equal(await checkTls(), changed.serialNumber)
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(changed.validTo) - 29 * 86400000 })
+  const openssl = process.env.OPENSSL
+  try {
+    process.env.OPENSSL = join(dir, 'unavailable-openssl')
+    await tablet.refresh()
+    assert.equal(tablet.status().local.retry, true)
+    assert.equal(await checkTls(), changed.serialNumber)
+  } finally {
+    if (openssl) process.env.OPENSSL = openssl
+    else delete process.env.OPENSSL
+  }
+  await tablet.refresh()
+  assert.equal(tablet.status().local.retry, false)
+  t.mock.timers.reset()
+  const renewed = new X509Certificate(await readFile(file))
+  assert.notEqual(renewed.serialNumber, changed.serialNumber)
+  assert.ok(renewed.verify(root.publicKey))
+  assert.equal(await checkTls(), renewed.serialNumber)
+  assert.equal(tablet.status().local.fingerprint, root.fingerprint256)
+  const localCode = (await ingress(server, '/api/pair-code', 'POST')).data.code
+  const authority = () => loopback + ':' + tablet.status().port
+  const origin = () => 'https://' + authority()
+  let ca = root.toString()
   function ask(path, body, session) {
     return new Promise((resolve, reject) => {
-      const req = https.request(origin + path, {
+      const req = https.request(origin() + path, {
         ca, agent: false, method: body ? 'POST' : 'GET',
-        headers: { origin, 'content-type': 'application/json', ...(session && { 'x-yggdrasil-session': session }) },
+        headers: { origin: origin(), 'content-type': 'application/json', ...(session && { 'x-yggdrasil-session': session }) },
       }, res => {
         assert.ok(res.socket.authorized)
         assert.ok(['TLSv1.2', 'TLSv1.3'].includes(res.socket.getProtocol()))
@@ -98,8 +141,35 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
     })
   }
 
+  const localSession = (await ask('/api/pair', { code: localCode })).data.session
+  assert.ok(localSession)
+  assert.equal((await ask('/api/tablet-ca', null, localSession)).status, 403)
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(root.validTo) + 1 })
+  await tablet.refresh()
+  assert.equal(tablet.status().state, 'rootDate')
+  t.mock.timers.reset()
+  const keyFile = join(dir, 'tablet-tls', 'authority', 'key.pem')
+  const keyBackup = await readFile(keyFile)
+  await rm(keyFile)
+  await tablet.refresh()
+  assert.equal(tablet.status().state, 'invalid')
+  assert.equal(tablet.publicRoot(), undefined)
+  await writeFile(keyFile, keyBackup, { mode: 0o600 })
+  await tablet.refresh()
+  assert.equal(tablet.status().local.fingerprint, root.fingerprint256)
+  assert.equal(await configure({ tablet_host: 'bad,IP:example' }), 'hostname')
+  assert.equal(await configure({ ssl: false }), 'disabled')
+  assert.equal(tablet.publicRoot(), undefined)
+  await writeFile(join(dir, 'fullchain.pem'), 'partial')
+  assert.equal(await configure({}), 'missing')
+  generate(dir, 2)
+  assert.equal(await configure({ tablet_host: 'wrong.example' }), 'hostname')
+  assert.equal(await configure({ certfile: '../bad.pem' }), 'invalid')
+  assert.equal(await configure({}), 'ready')
+  assert.equal(tablet.status().hostname, 'localhost')
+  ca = await readFile(join(dir, 'fullchain.pem'))
   assert.equal((await ask('/')).status, 200)
-  await assert.rejects(fetch('http://' + authority + '/api/info'))
+  await assert.rejects(fetch('http://' + authority() + '/api/info'))
   assert.equal((await ask('/api/storage')).status, 401)
   assert.equal((await ask('/api/pair-code', {})).status, 401)
   const { code } = (await ingress(server, '/api/pair-code', 'POST')).data
@@ -111,13 +181,15 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   assert.equal((await ask('/api/storage/reset', { confirm: true }, session)).status, 403)
   assert.equal((await ask('/api/storage', { lang: 'nb', revisions: { lang: null } }, session)).status, 200)
   assert.equal((await ask('/api/storage', null, session)).data.lang, 'nb')
+  assert.equal((await ask('/api/tablet-ca', null, session)).status, 403)
+  assert.equal((await ingress(server, '/api/tablet-ca')).status, 403)
 
-  const url = 'wss://' + authority + '/api/ha-ws'
-  const denied = new WebSocket(url, { ca, origin })
+  const url = 'wss://' + authority() + '/api/ha-ws'
+  const denied = new WebSocket(url, { ca, origin: origin() })
   const [, response] = await once(denied, 'unexpected-response')
   assert.equal(response.statusCode, 401)
   response.destroy()
-  const ws = new WebSocket(url, session, { ca, origin })
+  const ws = new WebSocket(url, session, { ca, origin: origin() })
   const [auth] = await once(ws, 'message')
   assert.equal(JSON.parse(auth).type, 'auth_ok')
   ws.send('test')
@@ -146,5 +218,8 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   ca = await readFile(join(dir, 'fullchain.pem'))
   assert.equal(await configure({ ssl: true }), 'ready')
   assert.equal((await ask('/api/info', null, session)).status, 401)
+  await rm(join(dir, 'fullchain.pem'))
+  await rm(join(dir, 'privkey.pem'))
+  assert.equal(await configure({}), 'missing')
   assert.equal(await configure({ ssl: false }), 'disabled')
 })
