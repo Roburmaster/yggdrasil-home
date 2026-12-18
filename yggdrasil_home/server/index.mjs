@@ -1,3 +1,5 @@
+import { openHistory } from './history.mjs'
+import { createRecovery } from './recovery.mjs'
 import { createTablet } from './tablet.mjs'
 import { createAccess } from './access.mjs'
 import { createStorage } from './storage.mjs'
@@ -74,10 +76,14 @@ const vanaheim = createVanaheimStorage(path.join(DATA_DIR, 'vanaheim'))
 const energy = createEnergyEngine(ENERGY_FILE, {
   persistIntervalMs: Number.parseInt(process.env.ENERGY_PERSIST_MS ?? '30000', 10),
 })
+const history = await openHistory(DATA_DIR)
+export const closeHistory = history.close
+const recovery = createRecovery(DATA_DIR, storage, vanaheim, history)
 const energyCollector = createHaEnergyCollector({
   getUpstreamConfig,
   storage,
   energyEngine: energy,
+  history,
 })
 await fs.mkdir(DATA_DIR, { recursive: true })
 
@@ -219,6 +225,40 @@ async function handleRequest(req, res) {
     return
   }
 
+  if (urlPath.startsWith('/api/archive/')) {
+    if (!access.trusted(req)) return sendJson(res, 403, { ok: false })
+    const params = new URLSearchParams(req.url.split('?')[1])
+    try {
+      if (req.method === 'GET' && urlPath === '/api/archive/status') {
+        const snapshots = await recovery.list().catch(() => null)
+        return sendJson(res, 200, { ...history.status(), snapshots: snapshots ?? [],
+          snapshotError: snapshots === null || recovery.failed(), collector: energyCollector.status().collectorMode })
+      }
+      if (req.method === 'GET' && urlPath === '/api/archive/history') {
+        const from = Number(params.get('from'))
+        const until = Number(params.get('until'))
+        const span = Number(params.get('span'))
+        const maxDays = span === 10000 ? 1 : span === 60000 ? 7 : span === 0 ? 31 : 366
+        if (!params.has('span') || ![0,10000,60000,3600000].includes(span) ||
+            !Number.isSafeInteger(from) || !Number.isSafeInteger(until) || from <= 0 ||
+            until <= from || until - from > maxDays * 86400000) return sendJson(res, 400, { ok: false })
+        const bindings = span === 0 ? null : (await storage.read()).bindings
+        return sendJson(res, 200, { rows: history.query(from, until, span, bindings) })
+      }
+      if (req.method === 'GET' && urlPath === '/api/archive/project') {
+        return sendJson(res, 200, await recovery.read(params.get('name')))
+      }
+      if (req.method === 'POST' && urlPath === '/api/archive/project') {
+        if (!req.headers['content-type']?.startsWith('application/json')) return sendJson(res, 415, { ok: false })
+        const body = await readJsonBody(req).catch(() => null)
+        if (body?.confirm !== true) return sendJson(res, 400, { ok: false })
+        const name = await recovery.run(() => recovery.save('manual'))
+        return sendJson(res, 200, { name })
+      }
+      return sendJson(res, 405, { ok: false })
+    } catch { return sendJson(res, 503, { ok: false }) }
+  }
+
   if (urlPath === '/api/storage/reset') {
     if (req.method !== 'POST') {
       res.writeHead(405).end()
@@ -238,15 +278,20 @@ async function handleRequest(req, res) {
       return
     }
     try {
-      await vanaheim.verify()
-      await energy.verify()
-      await storage.reset()
-      await vanaheim.reset()
-      await energy.reset()
-      energyCollector.syncBindings({})
-      access.clearSessions()
+      await recovery.run(async () => {
+        await vanaheim.verify()
+        await energy.verify()
+        await recovery.save('reset')
+        await storage.reset()
+        await vanaheim.reset()
+        await energy.reset()
+        energyCollector.syncBindings({})
+        access.clearSessions()
+        history.event('project_reset')
+      })
       sendJson(res, 200, { ok: true })
     } catch (error) {
+      history.event('storage_error')
       console.error('Storage reset unavailable:', error.code ?? error.name)
       sendJson(res, 503, { ok: false })
     }
@@ -263,16 +308,18 @@ async function handleRequest(req, res) {
           return
         }
         const body = await readJsonBody(req).catch(() => null)
-        const result = await storage.write(body)
+        const result = await recovery.run(() => storage.write(body))
+        if (result === 409) history.event('conflict')
         if (typeof result === 'number') sendJson(res, result, { ok: false })
         else {
-          if (body?.bindings) energyCollector.syncBindings(body.bindings)
+          if (body?.bindings) { energyCollector.syncBindings(body.bindings); history.event('bindings') }
           sendJson(res, 200, result)
         }
       } else {
         res.writeHead(405).end()
       }
     } catch (error) {
+      history.event('storage_error')
       console.error('Storage unavailable:', error.code ?? error.name)
       sendJson(res, 503, { ok: false })
     }
@@ -288,6 +335,7 @@ async function handleRequest(req, res) {
       const state = await energy.read()
       sendJson(res, 200, { ...state, collector: energyCollector.status() })
     } catch (error) {
+      history.event('storage_error')
       console.error('Energy storage unavailable:', error.code ?? error.name)
       sendJson(res, 503, { ok: false })
     }
@@ -319,6 +367,7 @@ async function handleRequest(req, res) {
       if (typeof result === 'number') sendJson(res, result, { ok: false })
       else sendJson(res, 200, { ...result.state, collector: energyCollector.status() })
     } catch (error) {
+      history.event('storage_error')
       console.error('Energy sample failed:', error.code ?? error.name)
       sendJson(res, 503, { ok: false })
     }
@@ -345,8 +394,10 @@ async function handleRequest(req, res) {
     }
     try {
       await energy.reset()
+      history.event('energy_reset')
       sendJson(res, 200, { ok: true })
     } catch (error) {
+      history.event('storage_error')
       console.error('Energy reset unavailable:', error.code ?? error.name)
       sendJson(res, 503, { ok: false })
     }
@@ -361,6 +412,7 @@ async function handleRequest(req, res) {
     try {
       sendJson(res, 200, { graphs: await vanaheim.list() })
     } catch (error) {
+      history.event('storage_error')
       console.error('Vanaheim storage unavailable:', error.code ?? error.name)
       sendJson(res, 503, { ok: false })
     }
@@ -392,7 +444,9 @@ async function handleRequest(req, res) {
           return
         }
         const body = await readJsonBody(req).catch(() => null)
-        const result = await vanaheim.write(graphId, body)
+        const result = await recovery.run(() => vanaheim.write(graphId, body))
+        if (result === 409) history.event('conflict')
+        if (result.ok) history.event('graph_saved')
         if (typeof result === 'number') sendJson(res, result, { ok: false })
         else sendJson(res, 200, result)
       } else if (req.method === 'DELETE') {
@@ -401,13 +455,16 @@ async function handleRequest(req, res) {
           return
         }
         const body = await readJsonBody(req).catch(() => null)
-        const result = await vanaheim.remove(graphId, body)
+        const result = await recovery.run(() => vanaheim.remove(graphId, body))
+        if (result === 409) history.event('conflict')
+        if (result.ok) history.event('graph_deleted')
         if (typeof result === 'number') sendJson(res, result, { ok: false })
         else sendJson(res, 200, result)
       } else {
         res.writeHead(405).end()
       }
     } catch (error) {
+      history.event('storage_error')
       console.error('Vanaheim storage unavailable:', error.code ?? error.name)
       sendJson(res, 503, { ok: false })
     }
@@ -525,6 +582,7 @@ async function refreshTablet() {
   const before = tablet.status().state
   await tablet.refresh()
   const after = tablet.status().state
+  if (before !== after) history.event('tls_changed')
   if (before !== after) console.log('[Yggdrasil Home] Tablet TLS:', after)
   setTimeout(refreshTablet, 60000).unref()
 }
@@ -534,10 +592,16 @@ server.on('upgrade', handleUpgrade)
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const shutdown = () => {
+    history.close()
     void energyCollector.stop().finally(() => process.exit(0))
   }
   process.once('SIGTERM', shutdown)
   process.once('SIGINT', shutdown)
+  history.event('startup')
+  const daily = () => recovery.run(() => recovery.save('daily')).catch(() => {})
+  void daily()
+  setInterval(daily, 15 * 60000).unref()
+  setInterval(history.maintain, 6 * 3600000).unref()
   server.listen(PORT, host, () => {
     const upstream = getUpstreamConfig()
     console.log(`[Yggdrasil Home] Listening on port ${server.address().port}`)

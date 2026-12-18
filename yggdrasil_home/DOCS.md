@@ -61,3 +61,36 @@ Open **Elhub · Usage audit** on the dashboard capacity card. Choose a consumpti
 CSV supports semicolon, comma and tab separators, decimal commas in quoted or semicolon-separated values, and Wh or kWh (assumed when unspecified). Example headers are Fra, Til and Forbruk (kWh). Use timestamps such as 2025-01-01 00:00 or 01.01.2025 00:00. Supply explicit offsets for repeated autumn hours. Ambiguous or nonexistent local times are skipped with a warning. Duplicate intervals and mixed metering point IDs in a recognized ID column are rejected.
 
 The report applies [Elvia residential tiers 1–5](https://www.elvia.no/nettleie/alt-om-nettleiepriser/nettleie-pris/) to every selected month as a comparison. A three-day average of exactly 5.00 kW starts tier 3. The separate dashboard budget is 4.9 kWh per clock hour. Existing HA automations and cut thresholds remain unchanged. Check historical tariffs independently. The report does not calculate invoice charges or synchronize imported data to a server.
+
+## Logs and backups
+
+In **HA Setup → Logs and backups**, open the panel through Ingress. The development server also exposes this panel on loopback. Paired tablets cannot use the archive endpoints.
+
+### Automatic backups
+
+1. Add the [Google Drive integration](https://www.home-assistant.io/integrations/google_drive/) in Home Assistant and authorize your account there, or use another supported location. The dashboard never asks for cloud credentials.
+2. In **Settings → System → Backups**, configure [automatic backups](https://www.home-assistant.io/common-tasks/general/backups/). Select Home Assistant, Recorder history, Yggdrasil Home and any other apps you need. Select your destinations. Consider a daily encrypted copy with seven local and thirty external copies where supported. Keep the emergency kit separately.
+3. Run a backup and check the archive contents and external location. The Yggdrasil button requests the existing HA schedule settings via [backup.create_automatic](https://www.home-assistant.io/integrations/backup/). This may briefly stop the app and interrupt the response. Check HA before retrying. A blank next run or unknown timestamp can mean missing or renamed backup sensors. The app warns after 36 hours on a daily schedule. An overall success cannot certify delivery to a specific provider.
+4. Test a restore on an isolated HA installation before relying on the backups. The app uses cold backups to protect SQLite consistency. Include the whole app data directory including logs, graphs and tablet key material. Protect archives as secrets. A short sampling gap may occur during backups. On restart the app requests recent hourly Recorder statistics again.
+
+Home Assistant owns full backup scheduling and retention. Installing Yggdrasil alone cannot enable Google Drive, select destinations or change a user's backup schedule.
+
+### Local snapshots and recovery
+
+The server checks at startup and every 15 minutes. After the first nonempty project it takes a snapshot when the newest daily copy is at least 24 hours old. It retains seven daily snapshots, the latest manual copy and the latest copy before a dashboard reset in /data/recovery. Reset keeps logs, certificates and snapshots. A failed pre-reset copy blocks the reset. Project copies include layout, language, bindings, floor plan and Vanaheim graphs. They exclude energy history, certificates, HA credentials and app options. Graph content may itself contain secrets. Downloaded JSON is unencrypted. Local copies cannot protect against disk loss.
+
+For offline project recovery, run the following in a trusted source checkout with a trusted snapshot and an existing private output directory.
+
+~~~sh
+node yggdrasil_home/server/recover-project.mjs snapshot.json private-output
+~~~
+
+The tool checks the SHA-256 digest and rebuilds the project through the normal validators with new revisions in a new subdirectory. The checksum detects damage but does not authenticate a file. Inspect the output in an isolated instance. It never changes the active installation. Use HA restore for an entire installation.
+
+### History and privacy
+
+Background logging requires the managed server connection and saved live power or cumulative energy bindings. Streaming power estimates use the preceding sample, split at UTC interval boundaries. Unknown states, source changes, disconnects and gaps longer than two minutes interrupt coverage. Partial rows retain only the observed amount. Power data is buffered for about one minute. An abrupt shutdown can lose buffered intervals. Recorder data uses the bound cumulative sensor and can include later corrections. The first request covers roughly 32 days, then the latest 48 hours are checked every 15 minutes.
+
+The private SQLite file /data/history/usage.sqlite requires Node 22.13 or later with node:sqlite. The server retains 10-second estimates for 30 days, minutes for 1,827 days and hours for 7,305 days. Cleanup runs every six hours. The event log keeps at most 10,000 grouped records for up to 30 days. The panel shows the database size and the latest 100 events. Logs can reveal occupancy patterns. Protect private downloads and avoid sharing them publicly.
+
+Choose a UTC start date and interval to download CSV or JSON. The 10-second export spans one day, minutes span seven days and hours and events span 31 days. Each interval is identified by start, end, method and a pseudonymous source. Compare only one series at a time. The Elhub audit prefers live statistics and falls back to archived observations or complete estimates for current bindings. Missing data is never counted as zero by the archive.

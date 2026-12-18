@@ -13,6 +13,7 @@ arch:
 init: false
 startup: application
 boot: auto
+backup: cold
 ingress: true
 ingress_port: 8100
 panel_icon: "mdi:home-automation"

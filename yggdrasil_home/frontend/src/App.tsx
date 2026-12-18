@@ -90,6 +90,7 @@ export function App() {
     setPrimaryClimateMode,
     togglePeakGuard,
     callEntityService,
+    startHaBackup,
     loadAuditHours,
     fetchHaStructure,
     fetchAutomationTraces,
@@ -1132,6 +1133,7 @@ export function App() {
         onSave={saveConfig}
         canPair={serverInfo.canPair}
         canReset={serverInfo.canReset}
+        startHaBackup={serverInfo.canPair && !config.token.trim() ? startHaBackup : undefined}
         tablet={serverInfo.tablet}
         onUpdateBindings={updateBindings}
         onReopenSetup={reopenSetup}

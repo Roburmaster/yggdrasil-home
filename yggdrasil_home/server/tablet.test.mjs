@@ -42,7 +42,11 @@ function ingress(server, url, method = 'GET', body) {
 
 test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation', { timeout: 30000 }, async t => {
   const dir = await mkdtemp(join(tmpdir(), 'yggdrasil-tls-'))
-  t.after(() => rm(dir, { recursive: true, force: true }))
+  let closeHistory
+  t.after(async () => {
+    closeHistory?.()
+    await rm(dir, { recursive: true, force: true })
+  })
   const mock = new WebSocketServer({ host: loopback, port: 0 })
   await once(mock, 'listening')
   t.after(() => {
@@ -63,7 +67,9 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
     HA_URL: 'http://' + loopback + ':' + mock.address().port, HA_TOKEN: secret,
     TABLET_PORT: process.env.YGG_TEST_PORT ?? '8099',
   })
-  const { server, tablet } = await import('./index.mjs')
+  const app = await import('./index.mjs')
+  closeHistory = app.closeHistory
+  const { server, tablet } = app
   t.after(() => tablet.close())
   const configure = async options => {
     await writeFile(join(dir, 'options.json'), JSON.stringify(options))
@@ -143,6 +149,11 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
 
   const localSession = (await ask('/api/pair', { code: localCode })).data.session
   assert.ok(localSession)
+  assert.equal((await ingress(server, '/api/archive/status')).status, 200)
+  for (const endpoint of ['status','history','project']) {
+    assert.equal((await ask('/api/archive/' + endpoint, null, localSession)).status, 403)
+  }
+  assert.equal((await ask('/api/archive/project', { confirm: true }, localSession)).status, 403)
   assert.equal((await ask('/api/tablet-ca', null, localSession)).status, 403)
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse(root.validTo) + 1 })
   await tablet.refresh()

@@ -304,7 +304,7 @@ test('background server_ha collector integrates upstream HA state_changed and re
   // Pre-seed storage bindings with a generic power sensor
   await writeFile(
     join(dir, 'yggdrasil-state.json'),
-    JSON.stringify({ bindings: { totalPower: 'sensor.demo_main_power' } })
+    JSON.stringify({ bindings: { totalPower: 'sensor.demo_main_power', totalEnergyKwh: 'sensor.demo_energy' } })
   )
 
   // Start mock HA WebSocket server
@@ -334,12 +334,17 @@ test('background server_ha collector integrates upstream HA state_changed and re
         const msg = JSON.parse(raw.toString())
         if (msg.type === 'auth') {
           ws.send(JSON.stringify({ type: 'auth_ok', ha_version: '2026.12.2' }))
+        } else if (msg.type === 'recorder/statistics_during_period') {
+          const hour = Math.floor(Date.now()/3600000)*3600000 - 3600000
+          ws.send(JSON.stringify({ id: msg.id, type: 'result', success: true,
+            result: { 'sensor.demo_energy': [{ start: hour, change: 2400 }] } }))
         } else if (msg.type === 'get_states') {
           ws.send(JSON.stringify({
             id: msg.id,
             type: 'result',
             success: true,
             result: [
+              { entity_id: "sensor.demo_energy", attributes: { unit_of_measurement: "Wh" } },
               {
                 entity_id: 'sensor.demo_main_power',
                 state: '3.6',
@@ -409,6 +414,9 @@ test('background server_ha collector integrates upstream HA state_changed and re
     assert.ok(snapshot.sampleCount >= 2)
     assert.ok(snapshot.totalKwh > 0.008 && snapshot.totalKwh < 0.015)
 
+    const url = base + '/api/archive/history?span=3600000&from=' + (Date.now() - 7200000) + '&until=' + Date.now()
+    const { rows } = await (await fetch(url)).json()
+    assert.equal(rows.find(row => row.method === 'recorder')?.kwh, 2.4)
     // Client HTTP sample spoofing MUST be rejected with 409 when server_ha collector is active
     const spoof = await fetch(`${base}/api/energy/sample`, {
       method: 'POST',
