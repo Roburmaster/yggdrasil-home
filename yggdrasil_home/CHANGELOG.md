@@ -5,7 +5,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.2-alpha.2 (2026-12-19)
 
 ### Added
 - **Ratatosk · Devices and Zigbee mesh:** a new module, available in Ingress and with your own token but not on paired tablets. It has three parts:
