@@ -1511,7 +1511,7 @@ function VanaheimWorkspace({
               </aside>
             )}
 
-            {/* Center: Unreal Blueprint Canvas */}
+            {/* Center: Blueprint Canvas */}
             <div
               ref={canvasWrapperRef}
               className="flex-1 min-w-0 relative bg-[#090d16]"

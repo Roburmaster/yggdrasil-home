@@ -389,7 +389,7 @@ export const TRANSLATIONS = {
     vanaheimCreateBlank: 'Start tom graf',
     vanaheimEmptyTitle: 'Velkommen til Vanaheim',
     vanaheimEmptyDesc:
-      'Bygg avanserte Home Assistant-automasjoner visuelt med Unreal Blueprint-noder, typede datapinner og egen YAML-fane på hver eneste node.',
+      'Bygg avanserte Home Assistant-automasjoner visuelt med Blueprint-noder, typede datapinner og egen YAML-fane på hver eneste node.',
     vanaheimGraphsTitle: 'Lagrede grafer',
     vanaheimSearchNodes: 'Søk noder…',
     vanaheimAddNodePlaceholder: 'Søk node å legge til…',
@@ -877,7 +877,7 @@ export const TRANSLATIONS = {
     vanaheimCreateBlank: 'Start Blank Graph',
     vanaheimEmptyTitle: 'Welcome to Vanaheim',
     vanaheimEmptyDesc:
-      'Build advanced Home Assistant automations visually with Unreal Blueprint-style nodes, typed data pins, and a dedicated YAML tab on every node.',
+      'Build advanced Home Assistant automations visually with Blueprint nodes, typed data pins, and a dedicated YAML tab on every node.',
     vanaheimGraphsTitle: 'Saved Graphs',
     vanaheimSearchNodes: 'Search nodes…',
     vanaheimAddNodePlaceholder: 'Search node to add…',
