@@ -23,7 +23,7 @@ type PendingRequest = {
 export interface HAWebSocketCallbacks {
   onStatusChange: (status: 'connecting' | 'authenticating' | 'connected' | 'disconnected' | 'error', error?: string) => void
   onInitialStates: (states: Record<string, HAEntityState>, haVersion: string) => void
-  onStateChanged: (entityId: string, newState: HAEntityState) => void
+  onStateChanged: (entityId: string, newState: HAEntityState | null) => void
 }
 
 export function buildWebSocketUrl(baseUrl: string): string {
@@ -208,7 +208,7 @@ export class HAWebSocketClient {
       const eventObj = msg.event as { data?: { entity_id?: string; new_state?: HAEntityState | null } } | undefined
       const entityId = eventObj?.data?.entity_id
       const newState = eventObj?.data?.new_state
-      if (entityId && newState) {
+      if (entityId && newState !== undefined) {
         this.callbacks.onStateChanged(entityId, newState)
       }
       return

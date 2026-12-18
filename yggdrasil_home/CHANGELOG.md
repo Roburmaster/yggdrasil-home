@@ -5,6 +5,14 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## Unreleased
+
+### Added
+- **Heimdall** shows live entity health, broken references, battery and link warnings, 3D house markers and a downloadable JSON report. Run an optional check for saved Vanaheim references and recent Home Assistant automation failures.
+
+### Fixed
+- Removed Home Assistant entities no longer retain their previous state until reconnect.
+
 ## v0.1.1-alpha.1 (2026-12-18)
 
 ### Added

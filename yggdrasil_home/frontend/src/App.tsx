@@ -22,6 +22,7 @@ import {
   Trash2,
   Wifi,
   WifiOff,
+  ShieldCheck,
   Workflow,
   Zap,
 } from 'lucide-react'
@@ -39,6 +40,7 @@ import { PowerChart } from './components/PowerChart'
 import { PowerConsumersView } from './components/PowerConsumersView'
 import { WelcomeSetupView } from './components/WelcomeSetupView'
 
+const Heimdall = lazy(() => import('./components/Heimdall'))
 const VanaheimView = lazy(() => import('./vanaheim/VanaheimView'))
 const PeakGuardPackageModal = lazy(() => import('./components/PeakGuardPackageModal'))
 import { EFFEKTVAKT_RULES } from './config/haEntities'
@@ -76,6 +78,7 @@ export function App() {
     saveConfig,
     bindings,
     updateBindings,
+    snapshotReady,
     status,
     error,
     haVersion,
@@ -249,6 +252,7 @@ export function App() {
 
   const activeView = views.find((v) => v.id === activeTab) ?? null
   const isConsumersTab = activeTab === 'consumers'
+  const healthReady = config.mode === 'demo' || (snapshotReady && status === 'connected')
   const isFloorplanTab = activeTab === 'floorplan'
   const isVanaheimTab = activeTab === 'vanaheim'
 
@@ -914,6 +918,15 @@ export function App() {
               <span>{t.navVanaheim}</span>
             </button>
 
+            <button
+              type="button"
+              aria-pressed={activeTab === 'heimdall'}
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border border-teal-500/40 text-teal-200 hover:border-teal-300 aria-pressed:bg-teal-500/25 cursor-pointer"
+              onClick={() => { setEditMode(false); setActiveTab('heimdall') }}
+            >
+              <ShieldCheck size={15}/> Heimdall
+            </button>
+
             {/* + Ny visning */}
             <button
               type="button"
@@ -1042,9 +1055,26 @@ export function App() {
           />
         )}
 
+        {activeTab === 'heimdall' && (
+          <Suspense fallback={<p>{t.heimdall.busy}</p>}>
+            {healthReady ? <Heimdall
+              key={config.mode}
+              states={states}
+              bindings={bindings}
+              views={views}
+              demo={config.mode === 'demo'}
+              minute={Math.floor(now.getTime() / 60000)}
+              traces={fetchAutomationTraces}
+              openHouse={() => setActiveTab('floorplan')}
+            /> : <p>{t.heimdall.waiting}</p>}
+          </Suspense>
+        )}
+
         {/* Visning 2: 2D / 3D Energikart */}
         {isFloorplanTab && (
           <EnergyFloorplanView
+            healthReady={healthReady}
+            minute={Math.floor(now.getTime() / 60000)}
             states={states}
             mainPowerEntityId={bindings.totalPower}
             canImportFromHa={config.mode === 'live' && status === 'connected'}

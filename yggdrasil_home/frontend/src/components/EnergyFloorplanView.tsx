@@ -52,6 +52,8 @@ import { FootprintControlCard } from './FootprintControlCard'
 import { House3DView } from './House3DView'
 
 interface EnergyFloorplanViewProps {
+  healthReady: boolean
+  minute: number
   states: Record<string, HAEntityState>
   mainPowerEntityId: string
   canImportFromHa: boolean
@@ -135,6 +137,8 @@ function getFloorMeasuredWatts(floor: FloorplanFloor, states: Record<string, HAE
 }
 
 export function EnergyFloorplanView({
+  healthReady,
+  minute,
   states,
   mainPowerEntityId,
   canImportFromHa,
@@ -940,6 +944,8 @@ export function EnergyFloorplanView({
       {/* Hovedområde: 3D Hus (alle etasjer) ELLER Enkeltetasje 2D/3D */}
       {viewMode === 'house3d' ? (
         <House3DView
+          healthReady={healthReady}
+          minute={minute}
           floors={floors}
           activeFloorId={activeFloor.id}
           roof={roof}

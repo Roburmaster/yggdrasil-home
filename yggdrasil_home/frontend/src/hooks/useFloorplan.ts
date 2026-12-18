@@ -300,7 +300,7 @@ function parseAnyFloorplanJson(raw: unknown): FloorplanState | null {
   return null
 }
 
-function loadFloorplan(): FloorplanState {
+export function loadFloorplan(): FloorplanState {
   if (shared.floorplan) return parseAnyFloorplanJson(shared.floorplan) ?? createBlankFloorplan()
   try {
     const raw = localStorage.getItem(FLOORPLAN_STORAGE_KEY)
