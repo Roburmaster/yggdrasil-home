@@ -889,12 +889,14 @@ function compileExecChain(
   ctx: CompileContext,
   startNodeId: string | null,
   basePath: PathSegment[],
-  activePath: Set<string>
+  activePath: Set<string>,
+  stopAtNodeIds?: Set<string>
 ): Record<string, unknown>[] {
   const result: Record<string, unknown>[] = []
   let currentId = startNodeId
 
   while (currentId) {
+    if (stopAtNodeIds?.has(currentId)) break
     if (activePath.has(currentId)) {
       ctx.diagnostics.push({
         severity: 'error',
@@ -1245,6 +1247,13 @@ function compileExecChain(
         step.timeout = timeout
         step.continue_on_timeout = cfg.continueOnTimeout !== false
       }
+      ctx.diagnostics.push({
+        severity: 'warning',
+        code: 'VOLATILE_WAIT_UNTIL_TIME',
+        nodeId: node.id,
+        messageNb: `"${node.label || node.id}" (${at}) kompileres som wait_for_trigger i minnet og avbrytes ved HA-omstart eller ny deploy. Koble direkte etter Klokkeslett-trigger (uten timeout/gren) eller bruk Tidsplan for full omstartssikkerhet.`,
+        messageEn: `"${node.label || node.id}" (${at}) compiles as an in-memory wait_for_trigger and is cancelled by HA restarts or reloads. Chain directly after a Time trigger (without timeout/branch) or use Schedule for full restart resilience.`,
+      })
       const generatedYaml = formatYaml(step)
       const override = recordNodeYaml(ctx, node, 'action', generatedYaml, 'mapping')
       const finalStep = (override.overriddenValue as Record<string, unknown>) ?? step
@@ -1522,6 +1531,62 @@ export function compileVanaheimGraph(graph: VanaheimGraph): CompiledGraphResult 
     }
 
     const entries: TriggerEntry[] = []
+    const promotedWaitIds = new Set<string>()
+    const NON_LINEAR_SPINE_TYPES = new Set([
+      'flow.branch',
+      'flow.switch',
+      'flow.repeat',
+      'flow.parallel',
+      'flow.sequence',
+      'flow.wait_for_trigger',
+      'macro.call',
+      'action.stop',
+      'var.set',
+    ])
+
+    const collectPromotedTimeWaits = (startTargetId: string | null) => {
+      const visited = new Set<string>()
+      let curId = startTargetId
+      while (curId && !visited.has(curId)) {
+        visited.add(curId)
+        const cur = ctx.scope.nodeMap.get(curId)
+        if (!cur || cur.disabled) break
+        if (NON_LINEAR_SPINE_TYPES.has(cur.type)) break
+        if (cur.type === 'action.call_service' && String(cur.config.responseVariable ?? '').trim()) break
+
+        if (cur.type === 'flow.wait_until_time') {
+          const timeout = String(cur.config.timeout ?? '').trim()
+          const nextAfterWait = getNextExecNodeId(ctx, cur.id, 'exec_out')
+          if (timeout || cur.yamlOverride?.enabled || !nextAfterWait) break
+          if (!promotedWaitIds.has(cur.id)) {
+            promotedWaitIds.add(cur.id)
+            const waitSafeId = cur.id.replace(/[^a-z0-9_]/gi, '_')
+            const waitTrgId = `trg_wait_${waitSafeId}`
+            const at = normalizeTimeString(cur.config.at, '21:00:00')
+            const waitTrgObj = { trigger: 'time', at, id: waitTrgId }
+            recordNodeYaml(ctx, cur, 'trigger', formatYaml(waitTrgObj), 'mapping')
+            ctx.diagnostics.push({
+              severity: 'info',
+              code: 'PROMOTED_WAIT_UNTIL_TIME',
+              nodeId: cur.id,
+              messageNb: `"${cur.label || cur.id}" (${at}) ble automatisk kompilert til en egen HA-tidstrigger slik at den tåler HA-omstart og ny deploy.`,
+              messageEn: `"${cur.label || cur.id}" (${at}) was automatically compiled to an independent HA time trigger so it survives HA restarts and reloads.`,
+            })
+            entries.push({
+              node: cur,
+              trgId: waitTrgId,
+              handleId: 'exec_out',
+              buildObj: () => waitTrgObj,
+            })
+          }
+          curId = nextAfterWait
+          continue
+        }
+
+        curId = getNextExecNodeId(ctx, cur.id, 'exec_out')
+      }
+    }
+
     for (const t of activeTriggers) {
       const safeId = t.id.replace(/[^a-z0-9_]/gi, '_')
       if (t.type === 'trigger.schedule') {
@@ -1556,6 +1621,10 @@ export function compileVanaheimGraph(graph: VanaheimGraph): CompiledGraphResult 
           extraConditions: weekdayCond,
           buildObj: () => ({ ...(effectivePair[1] ?? generatedPair[1]), id: endId }),
         })
+        if (!weekdayCond && !t.yamlOverride?.enabled) {
+          collectPromotedTimeWaits(getNextExecNodeId(ctx, t.id, 'start_out'))
+          collectPromotedTimeWaits(getNextExecNodeId(ctx, t.id, 'end_out'))
+        }
       } else {
         const trgId = `trg_${safeId}`
         entries.push({
@@ -1564,12 +1633,17 @@ export function compileVanaheimGraph(graph: VanaheimGraph): CompiledGraphResult 
           handleId: 'exec_out',
           buildObj: (withId) => buildTriggerObject(ctx, t, withId ? trgId : undefined),
         })
+        if (t.type === 'trigger.time' && !t.yamlOverride?.enabled) {
+          collectPromotedTimeWaits(getNextExecNodeId(ctx, t.id, 'exec_out'))
+        }
       }
     }
 
     const targets = entries.map((e) => getNextExecNodeId(ctx, e.node.id, e.handleId))
     const uniqueConnectedTargets = new Set(targets.filter((t): t is string => Boolean(t)))
-    const hasScheduleOrFilter = entries.some((e) => e.node.type === 'trigger.schedule' || Boolean(e.extraConditions))
+    const hasScheduleOrFilter =
+      entries.some((e) => e.node.type === 'trigger.schedule' || Boolean(e.extraConditions)) ||
+      promotedWaitIds.size > 0
     const needsChoose = (entries.length > 1 && uniqueConnectedTargets.size > 1) || hasScheduleOrFilter
 
     if (needsChoose) {
@@ -1581,7 +1655,13 @@ export function compileVanaheimGraph(graph: VanaheimGraph): CompiledGraphResult 
 
         const targetId = getNextExecNodeId(ctx, entry.node.id, entry.handleId)
         const branchIdx = chooseBranches.length
-        const seq = compileExecChain(ctx, targetId, ['actions', 0, 'choose', branchIdx, 'sequence'], new Set())
+        const seq = compileExecChain(
+          ctx,
+          targetId,
+          ['actions', 0, 'choose', branchIdx, 'sequence'],
+          new Set(),
+          promotedWaitIds
+        )
         if (seq.length > 0) {
           chooseBranches.push({
             conditions: [{ condition: 'trigger', id: entry.trgId }, ...(entry.extraConditions ?? [])],
@@ -1599,7 +1679,7 @@ export function compileVanaheimGraph(graph: VanaheimGraph): CompiledGraphResult 
         recordPath(ctx, entry.node.id, ['triggers', idx])
       })
       const sharedTarget = targets.find((t): t is string => Boolean(t)) ?? null
-      actions = compileExecChain(ctx, sharedTarget, ['actions'], new Set())
+      actions = compileExecChain(ctx, sharedTarget, ['actions'], new Set(), promotedWaitIds)
     }
   }
 

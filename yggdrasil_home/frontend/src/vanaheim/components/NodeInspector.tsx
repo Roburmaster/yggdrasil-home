@@ -389,7 +389,9 @@ export function NodeInspector({
                 className={`p-2 rounded-lg border text-[11px] flex items-start gap-1.5 ${
                   d.severity === 'error'
                     ? 'bg-rose-950/50 border-rose-500/40 text-rose-200'
-                    : 'bg-amber-950/40 border-amber-500/40 text-amber-200'
+                    : d.severity === 'info'
+                      ? 'bg-emerald-950/40 border-emerald-500/35 text-emerald-200'
+                      : 'bg-amber-950/40 border-amber-500/40 text-amber-200'
                 }`}
               >
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />

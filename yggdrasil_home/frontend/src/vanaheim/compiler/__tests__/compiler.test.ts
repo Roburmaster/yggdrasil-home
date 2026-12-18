@@ -359,4 +359,61 @@ describe('Vanaheim HA-YAML compiler & validator', () => {
     expect(bRes.yaml).toContain('after: 19:30:00')
     expect(bRes.yaml).toContain('before: 07:00:00')
   })
+
+  it('automatically promotes chained Time -> Action -> Wait Until Time -> Action into restart-proof HA time triggers', () => {
+    const linearChain: VanaheimGraph = {
+      schemaVersion: 1,
+      id: 'resilient_time_chain',
+      name: 'Resilient Time Chain',
+      enabled: true,
+      automation: { alias: 'Resilient Time Chain', mode: 'single' },
+      variables: [],
+      macros: [],
+      nodes: [
+        { id: 't1', type: 'trigger.time', position: { x: 0, y: 0 }, config: { at: '22:47' } },
+        { id: 'off1', type: 'action.call_service', position: { x: 250, y: 0 }, config: { action: 'climate.set_hvac_mode', entity_id: 'climate.demo_a', dataJson: '{"hvac_mode":"off"}' } },
+        { id: 'w1', type: 'flow.wait_until_time', position: { x: 500, y: 0 }, config: { at: '22:49', timeout: '', continueOnTimeout: true } },
+        { id: 'on1', type: 'action.call_service', position: { x: 750, y: 0 }, config: { action: 'climate.set_hvac_mode', entity_id: 'climate.demo_b', dataJson: '{"hvac_mode":"heat"}' } },
+        { id: 'w2', type: 'flow.wait_until_time', position: { x: 1000, y: 0 }, config: { at: '23:15', timeout: '', continueOnTimeout: true } },
+        { id: 'off2', type: 'action.call_service', position: { x: 1250, y: 0 }, config: { action: 'climate.set_hvac_mode', entity_id: 'climate.demo_b', dataJson: '{"hvac_mode":"off"}' } },
+      ],
+      edges: [
+        { id: 'e1', source: 't1', sourceHandle: 'exec_out', target: 'off1', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e2', source: 'off1', sourceHandle: 'exec_out', target: 'w1', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e3', source: 'w1', sourceHandle: 'exec_out', target: 'on1', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e4', source: 'on1', sourceHandle: 'exec_out', target: 'w2', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e5', source: 'w2', sourceHandle: 'exec_out', target: 'off2', targetHandle: 'exec_in', pinType: 'exec' },
+      ],
+    }
+
+    const res = compileVanaheimGraph(linearChain)
+    expect(res.hasErrors).toBe(false)
+    expect(res.yaml).not.toContain('wait_for_trigger:')
+    expect(res.yaml).toContain('at: 22:47:00')
+    expect(res.yaml).toContain('at: 22:49:00')
+    expect(res.yaml).toContain('at: 23:15:00')
+    expect(res.yaml).toContain('id: trg_wait_w1')
+    expect(res.yaml).toContain('id: trg_wait_w2')
+    expect(res.yaml).toContain('choose:')
+    expect(res.nodeYamlById['w1'].section).toBe('trigger')
+    expect(res.diagnostics.filter((d) => d.code === 'PROMOTED_WAIT_UNTIL_TIME')).toHaveLength(2)
+
+    // Event-triggered wait_until_time MUST stay conditional (wait_for_trigger) with a restart warning
+    const eventChain: VanaheimGraph = {
+      ...linearChain,
+      id: 'event_wait_chain',
+      nodes: [
+        { id: 't1', type: 'trigger.state', position: { x: 0, y: 0 }, config: { entity_id: 'binary_sensor.demo_motion', to: 'on' } },
+        linearChain.nodes[1],
+        linearChain.nodes[2],
+        linearChain.nodes[3],
+      ],
+      edges: linearChain.edges.slice(0, 3),
+    }
+    const evRes = compileVanaheimGraph(eventChain)
+    expect(evRes.hasErrors).toBe(false)
+    expect(evRes.yaml).toContain('wait_for_trigger:')
+    expect(evRes.yaml).toContain('at: 22:49:00')
+    expect(evRes.diagnostics.some((d) => d.code === 'VOLATILE_WAIT_UNTIL_TIME')).toBe(true)
+  })
 })

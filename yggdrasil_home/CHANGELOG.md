@@ -5,6 +5,13 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## Unreleased
+
+### Improved
+- **Restart-Proof Chained Time Automations in Vanaheim:** Linear chains using `Time of Day → Actions → Wait Until Time → Actions` (including multiple chained time waits) are now automatically compiled into independent native Home Assistant `time` triggers with `choose:` routing instead of volatile in-memory `wait_for_trigger` pauses — surviving HA Core restarts, automation reloads, and re-deploys seamlessly. Conditional/event-triggered `Wait Until Time` nodes continue to use `wait_for_trigger` and now emit an explicit restart warning diagnostic.
+
+---
+
 ## v0.1.1-alpha.6 (2026-12-18)
 
 ### Fixed

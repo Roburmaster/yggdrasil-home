@@ -94,7 +94,7 @@ export interface VanaheimGraphSummary {
 }
 
 export interface DiagnosticItem {
-  severity: 'error' | 'warning'
+  severity: 'error' | 'warning' | 'info'
   code: string
   nodeId?: string
   edgeId?: string

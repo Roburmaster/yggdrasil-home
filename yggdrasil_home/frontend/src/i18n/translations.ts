@@ -782,7 +782,7 @@ export const TRANSLATIONS = {
     vanaheimScheduleRestartNote: 'Kompilerer til to ekte HA-tidstriggere — overlever omstart av Home Assistant.',
     vanaheimWaitUntilAt: 'Vent til kl.',
     vanaheimOptional: 'valgfri',
-    vanaheimWaitUntilRestartHint: 'Tips: Kompilerer til HA wait_for_trigger. For lange pauser over natten er «Tidsplan (Fra → Til)» tryggere fordi den overlever HA-omstart.',
+    vanaheimWaitUntilRestartHint: 'Omstartssikker når koblet i en rett kjede etter Klokkeslett-trigger (kompileres automatisk til egen HA-tidstrigger). Etter hendelsestriggere (f.eks. bevegelse) brukes wait_for_trigger.',
     vanaheim: {
       deployBtn: 'Aktiver i HA',
       deployUpdateShort: 'Oppdater i HA',
@@ -1650,7 +1650,7 @@ export const TRANSLATIONS = {
     vanaheimScheduleRestartNote: 'Compiles to two native HA time triggers — survives Home Assistant restarts.',
     vanaheimWaitUntilAt: 'Wait until',
     vanaheimOptional: 'optional',
-    vanaheimWaitUntilRestartHint: 'Tip: Compiles to HA wait_for_trigger. For long overnight schedules, "Schedule (Start → End)" is safer because it survives HA restarts.',
+    vanaheimWaitUntilRestartHint: 'Restart-proof when chained linearly after a Time trigger (automatically compiles to an independent HA time trigger). After event triggers (e.g. motion), uses wait_for_trigger.',
     vanaheim: {
       deployBtn: 'Deploy to HA',
       deployUpdateShort: 'Update in HA',
