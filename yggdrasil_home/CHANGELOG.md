@@ -5,13 +5,16 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.1-alpha.2 (2026-12-18)
 
 ### Added
-- **Heimdall** shows live entity health, broken references, battery and link warnings, 3D house markers and a downloadable JSON report. Run an optional check for saved Vanaheim references and recent Home Assistant automation failures.
+- **Heimdall System Health & Diagnostics:** Dedicated bilingual (`NO` / `EN`) diagnostics tab showing unavailable/unknown entities, low battery (`≤ 20%` or low-battery binary sensors), low Zigbee link quality (`LQI < 50`), out-of-range/invalid readings, 24h unchanged sensor advisories, broken references across HA Setup, dashboard cards, and the floorplan, 3D house alert markers with hover details, and a downloadable JSON diagnostic report.
+- **On-Demand Vanaheim & HA Automation Trace Checks:** Live-mode scan inspects saved Vanaheim graphs (skipping wired `entity_in` targets, disabled nodes, templates, and YAML overrides) and checks the latest available Home Assistant trace per automation with friendly automation names (omitting raw trace error payloads).
 
 ### Fixed
-- Removed Home Assistant entities no longer retain their previous state until reconnect.
+- Removed Home Assistant entities (`new_state: null`) now clear immediately from live state instead of lingering until reconnect.
+
+---
 
 ## v0.1.1-alpha.1 (2026-12-18)
 

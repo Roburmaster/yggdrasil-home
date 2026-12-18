@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Download, ScanLine, ShieldCheck, TriangleAlert } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
 import { loadFloorplan } from '../hooks/useFloorplan'
@@ -25,11 +25,13 @@ function download(rows: Finding[], checked: string, demo: boolean) {
   const link = document.createElement('a')
   link.href = url
   link.download = 'heimdall.json'
+  document.body.appendChild(link)
   link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 5000)
 }
 
-const button = 'rounded-xl border border-slate-700 px-3 py-2 text-xs font-semibold hover:border-cyan-400 cursor-pointer disabled:opacity-50 inline-flex items-center gap-2'
+const button = 'rounded-xl border border-slate-700 px-3 py-2 text-xs font-semibold hover:border-cyan-400 cursor-pointer disabled:opacity-50 inline-flex items-center gap-2 transition'
 export default function Heimdall({ states, views, bindings, minute, demo, traces, openHouse }: Props) {
   const { t, locale } = useLanguage()
   const h = t.heimdall
@@ -38,6 +40,11 @@ export default function Heimdall({ states, views, bindings, minute, demo, traces
   const [busy, setBusy] = useState(false)
   const [scan, setScan] = useState<{ refs: References; errors: Finding[]; time: Date; failed: string[] }>()
   const [plan] = useState(loadFloorplan)
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
   const refs = useMemo(() => {
     const map: References = new Map()
     for (const id of Object.values(bindings)) reference(map, id, h.setup)
@@ -50,19 +57,23 @@ export default function Heimdall({ states, views, bindings, minute, demo, traces
   }, [plan, views, bindings, h, scan])
 
   async function check() {
+    if (busy) return
     setBusy(true)
-    const refs: References = new Map()
-    const failed: string[] = []
-    let errors: Finding[] = []
-    try { errors = traceFailures(await traces()) } catch { failed.push('HA') }
     try {
-      for (const item of await listVanaheimGraphs()) {
-        try { graphReferences(refs, (await loadVanaheimGraph(item.id)).graph) }
-        catch { failed.push(item.name) }
-      }
-    } catch { failed.push('Vanaheim') }
-    setScan({ refs, errors, failed, time: new Date() })
-    setBusy(false)
+      const nextRefs: References = new Map()
+      const failed: string[] = []
+      let errors: Finding[] = []
+      try { errors = traceFailures(await traces(), states) } catch { failed.push('HA') }
+      try {
+        for (const item of await listVanaheimGraphs()) {
+          try { graphReferences(nextRefs, (await loadVanaheimGraph(item.id)).graph) }
+          catch { failed.push(item.name) }
+        }
+      } catch { failed.push('Vanaheim') }
+      if (mountedRef.current) setScan({ refs: nextRefs, errors, failed, time: new Date() })
+    } finally {
+      if (mountedRef.current) setBusy(false)
+    }
   }
 
   const rows = useMemo(() => [...diagnose(states, refs, minute * 60000), ...(scan?.errors ?? [])]
@@ -75,7 +86,7 @@ export default function Heimdall({ states, views, bindings, minute, demo, traces
     <section className="glass-card rounded-2xl p-4 md:p-6 space-y-5 min-w-0">
       <div className="flex flex-wrap justify-between gap-3 items-center">
         <h2 className="flex items-center gap-3 text-xl font-bold"><ShieldCheck className="text-teal-300" />Heimdall · {h.title}</h2>
-        <button className={button} onClick={() => download(rows, checked, demo)}><Download size={15}/>{h.export}</button>
+        <button type="button" className={button} onClick={() => download(rows, checked, demo)}><Download size={15}/>{h.export}</button>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {[[h.entities, Object.keys(states).length], [h.affected, new Set(rows.filter(r => r.kind !== 'automation').map(r => r.id)).size],
@@ -86,8 +97,8 @@ export default function Heimdall({ states, views, bindings, minute, demo, traces
           </div>)}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {!demo && <button className={button} disabled={busy} onClick={check}><ScanLine size={15}/>{busy ? h.busy : h.scan}</button>}
-        <button className={button} onClick={openHouse}>{t.navFloorplan} →</button>
+        {!demo && <button type="button" className={button} disabled={busy} onClick={check}><ScanLine size={15}/>{busy ? h.busy : h.scan}</button>}
+        <button type="button" className={button} onClick={openHouse}>{t.navFloorplan} →</button>
         {!demo && <span className="text-xs text-slate-400 break-all">{checked}</span>}
       </div>
       <p className="text-xs text-slate-400 leading-relaxed">{h.note}</p>

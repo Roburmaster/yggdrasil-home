@@ -26,7 +26,7 @@ import { computePolygonAreaM2, computePolygonCentroid, isPointInPolygon, polygon
 import { FootprintControlCard } from './FootprintControlCard'
 import { Roof3D } from './Roof3D'
 
-import { diagnose, reference, type References } from '../utils/heimdall'
+import { diagnose, higherSeverity, reference, type Category, type References } from '../utils/heimdall'
 
 interface House3DViewProps {
   healthReady: boolean
@@ -112,12 +112,18 @@ export function House3DView({
 }: House3DViewProps) {
   const { t, locale } = useLanguage()
   const alerts = useMemo(() => {
+    const map = new Map<string, Category>()
+    if (!healthReady) return map
     const refs: References = new Map()
     for (const floor of floors) for (const node of floor.nodes) {
       reference(refs, node.entityId, floor.name)
       reference(refs, node.linkedControlEntityId, floor.name)
     }
-    return new Map(healthReady ? diagnose(states, refs, minute * 60000).map(row => [row.id, row.kind]) : [])
+    for (const row of diagnose(states, refs, minute * 60000, true)) {
+      const next = higherSeverity(map.get(row.id), row.kind)
+      if (next) map.set(row.id, next)
+    }
+    return map
   }, [healthReady, floors, states, minute])
 
   const [focusedFloorId, setFocusedFloorId] = useState<string | null>(null)
@@ -128,6 +134,7 @@ export function House3DView({
     metric: string
     floorName: string
     accent: string
+    alert?: Category
     x: number
     y: number
   } | null>(null)
@@ -560,7 +567,10 @@ export function House3DView({
 
                   {/* 3D Energisøyler på etasjen */}
                   {nodes.map((n) => {
-                    const alert = alerts.get(n.node.entityId) ?? alerts.get(n.node.linkedControlEntityId ?? '')
+                    const alert = higherSeverity(
+                      alerts.get(n.node.entityId),
+                      n.node.linkedControlEntityId ? alerts.get(n.node.linkedControlEntityId) : undefined
+                    )
                     const Icon = getNodeIcon(n.node.icon)
                     const effScale = Math.max(0.55, Math.min(1.4, globalNodeScale * (n.node.scale ?? 1)))
                     const showNodeLabels = showLabels && (isFocused || focusedIndex === -1)
@@ -603,6 +613,7 @@ export function House3DView({
                                 metric: n.metric,
                                 floorName: floor.name,
                                 accent: n.accent,
+                                alert,
                                 x: e.clientX - box.left,
                                 y: e.clientY - box.top,
                               })
@@ -628,7 +639,14 @@ export function House3DView({
                               }}
                             >
                               <Icon className="w-3.5 h-3.5" />
-                              {alert && <span title={'Heimdall · ' + t.heimdall[alert]} className="absolute -top-2 -right-2 rounded-full bg-amber-300 text-slate-950 w-4 h-4 text-xs font-bold text-center">!</span>}
+                              {alert && (
+                                <span
+                                  title={'Heimdall · ' + t.heimdall[alert]}
+                                  className="absolute -top-2 -right-2 rounded-full bg-amber-300 text-slate-950 w-4 h-4 flex items-center justify-center text-[10px] leading-none font-bold shadow"
+                                >
+                                  !
+                                </span>
+                              )}
                             </div>
                             {showNodeLabels && (
                               <div className="px-1.5 py-0.5 rounded bg-slate-950/90 border border-slate-700/80 whitespace-nowrap text-center">
@@ -718,6 +736,11 @@ export function House3DView({
               </span>
               <span className="text-slate-400">{hoveredNodeTooltip.floorName}</span>
             </div>
+            {hoveredNodeTooltip.alert && (
+              <div className="mt-1.5 text-[11px] font-semibold text-amber-300">
+                Heimdall · {t.heimdall[hoveredNodeTooltip.alert]}
+              </div>
+            )}
           </div>
         )}
       </div>

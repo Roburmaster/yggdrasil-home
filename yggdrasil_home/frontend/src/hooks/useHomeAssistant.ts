@@ -243,6 +243,7 @@ export function useHomeAssistant(historyHours: number) {
     }
 
     // Live WebSocket-tilkobling til Home Assistant (HAOS Supervisor-bro eller direkte)
+    setSnapshotReady(false)
     setError(null)
     setHaVersion('')
     setStates({})

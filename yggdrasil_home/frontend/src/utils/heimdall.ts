@@ -13,32 +13,56 @@ export interface Finding {
 export type References = Map<string, Set<string>>
 
 export function reference(refs: References, id: unknown, source: string) {
-  if (typeof id !== 'string' || !/^[a-z0-9_]+\.[a-z0-9_]+$/.test(id)) return
-  if (!refs.has(id)) refs.set(id, new Set())
-  refs.get(id)!.add(source)
+  if (typeof id !== 'string') return
+  const clean = id.trim()
+  if (!/^[a-z0-9_]+\.[a-z0-9_]+$/.test(clean)) return
+  if (!refs.has(clean)) refs.set(clean, new Set())
+  refs.get(clean)!.add(source)
+}
+
+export function higherSeverity(a: Category | undefined, b: Category | undefined): Category | undefined {
+  if (!a) return b
+  if (!b) return a
+  return categories.indexOf(a) <= categories.indexOf(b) ? a : b
 }
 
 export function graphReferences(refs: References, graph: VanaheimGraph) {
+  const source = 'Vanaheim · ' + graph.name
   for (const group of [graph, ...(graph.macros ?? [])]) {
     for (const node of group.nodes) {
       if (node.disabled || node.yamlOverride?.enabled) continue
-      if (!group.edges.some(edge => edge.target === node.id && edge.targetHandle === 'entity_id')) {
-        reference(refs, node.config.entity_id, 'Vanaheim · ' + graph.name)
+      if (node.type === 'data.constant') {
+        if (node.config.valueType === 'entity') reference(refs, node.config.value, source)
+        continue
+      }
+      if (node.type === 'trigger.virtual_button' && node.config.mode !== 'input_button') continue
+      if (node.type === 'flow.wait_for_trigger' && node.config.waitKind === 'template') continue
+      const wiredEntity = group.edges.some(
+        edge => edge.target === node.id && (edge.targetHandle === 'entity_in' || edge.targetHandle === 'entity_id')
+      )
+      if (!wiredEntity) {
+        reference(refs, node.config.entity_id, source)
       }
     }
   }
 }
 
-export function diagnose(states: Record<string, HAEntityState>, refs: References, now: number) {
+export function diagnose(
+  states: Record<string, HAEntityState>,
+  refs: References,
+  now: number,
+  onlyReferenced = false
+) {
   const rows: Finding[] = []
-  for (const id of new Set([...refs.keys(), ...Object.keys(states)])) {
+  const ids = onlyReferenced ? refs.keys() : new Set([...refs.keys(), ...Object.keys(states)])
+  for (const id of ids) {
     const entity = states[id]
-    const a = entity?.attributes
-    const name = String(a?.friendly_name ?? id)
+    const a = entity?.attributes ?? {}
+    const name = String(a.friendly_name ?? id)
     const add = (kind: Category, detail = '') =>
       rows.push({ id, name, kind, detail, sources: [...(refs.get(id) ?? [])] })
     if (!entity) { add('missing'); continue }
-    const value = entity.state
+    const value = String(entity.state ?? '')
     if (value === 'unavailable') { add('offline'); continue }
     if (value === 'unknown') { add('unknown'); continue }
     const cls = a.device_class
@@ -51,7 +75,7 @@ export function diagnose(states: Record<string, HAEntityState>, refs: References
     const lqi = /_(linkquality|link_quality|lqi)$/.test(id) || unit.toLowerCase() === 'lqi'
     const temp = cls === 'temperature' && ['°C', '°F', 'K'].includes(unit)
     if (!percent && !lqi && !temp && cls !== 'power') continue
-    const reading = Number.isFinite(n) ? n + ' ' + unit : ''
+    const reading = Number.isFinite(n) ? (unit ? n + ' ' + unit : String(n)) : ''
     if (!value.trim() || !Number.isFinite(n) || (percent && (n < 0 || n > 100)) ||
         (lqi && (n < 0 || n > 255)) ||
         (temp && n < (unit === 'K' ? 0 : unit === '°F' ? -459.67 : -273.15))) {
@@ -67,12 +91,42 @@ export function diagnose(states: Record<string, HAEntityState>, refs: References
   return rows
 }
 
-export function traceFailures(traces: HAAutomationTraceSummary[]): Finding[] {
+export function traceFailures(
+  traces: HAAutomationTraceSummary[],
+  states?: Record<string, HAEntityState>
+): Finding[] {
+  const automationNames = new Map<string, { name: string; entityId: string }>()
+  if (states) {
+    for (const [entityId, entity] of Object.entries(states)) {
+      if (!entityId.startsWith('automation.')) continue
+      const autoId = entity.attributes?.id
+      if (typeof autoId === 'string' && autoId) {
+        automationNames.set(autoId, {
+          name: String(entity.attributes?.friendly_name ?? entityId),
+          entityId,
+        })
+      }
+    }
+  }
   const latest = new Map<string, HAAutomationTraceSummary>()
   for (const trace of traces) {
     const previous = latest.get(trace.item_id)
-    if (!previous || Date.parse(trace.timestamp.start) > Date.parse(previous.timestamp.start)) latest.set(trace.item_id, trace)
+    const currStart = Date.parse(trace.timestamp?.start ?? '')
+    const prevStart = Date.parse(previous?.timestamp?.start ?? '')
+    if (!previous || (Number.isFinite(currStart) && (!Number.isFinite(prevStart) || currStart > prevStart))) {
+      latest.set(trace.item_id, trace)
+    }
   }
-  return [...latest.values()].filter(t => t.error || t.script_execution === 'error' || t.state === 'error')
-    .map(t => ({ id: t.item_id, name: t.item_id, kind: 'automation', detail: t.timestamp.start, sources: [] }))
+  return [...latest.values()]
+    .filter(t => t.error || t.script_execution === 'error' || t.state === 'error')
+    .map(t => {
+      const matched = automationNames.get(t.item_id)
+      return {
+        id: matched?.entityId ?? t.item_id,
+        name: matched?.name ?? t.item_id,
+        kind: 'automation',
+        detail: t.timestamp?.start ?? '',
+        sources: [],
+      }
+    })
 }

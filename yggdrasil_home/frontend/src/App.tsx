@@ -255,6 +255,7 @@ export function App() {
   const healthReady = config.mode === 'demo' || (snapshotReady && status === 'connected')
   const isFloorplanTab = activeTab === 'floorplan'
   const isVanaheimTab = activeTab === 'vanaheim'
+  const isHeimdallTab = activeTab === 'heimdall'
 
   const allCollapsedInActiveView = useMemo(() => {
     if (!activeView || activeView.cards.length === 0) return false
@@ -920,11 +921,16 @@ export function App() {
 
             <button
               type="button"
-              aria-pressed={activeTab === 'heimdall'}
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border border-teal-500/40 text-teal-200 hover:border-teal-300 aria-pressed:bg-teal-500/25 cursor-pointer"
+              aria-pressed={isHeimdallTab}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                isHeimdallTab
+                  ? 'bg-gradient-to-r from-teal-500/30 via-emerald-500/20 to-cyan-500/25 border-teal-400/60 text-white shadow-[0_0_20px_-6px_rgba(45,212,191,0.6)]'
+                  : 'bg-gradient-to-r from-teal-500/10 to-cyan-500/10 border-teal-500/35 text-teal-200 hover:border-teal-400/60 hover:text-white'
+              }`}
               onClick={() => { setEditMode(false); setActiveTab('heimdall') }}
             >
-              <ShieldCheck size={15}/> Heimdall
+              <ShieldCheck className="w-3.5 h-3.5 text-teal-300" />
+              <span>Heimdall</span>
             </button>
 
             {/* + Ny visning */}
@@ -1055,18 +1061,30 @@ export function App() {
           />
         )}
 
-        {activeTab === 'heimdall' && (
-          <Suspense fallback={<p>{t.heimdall.busy}</p>}>
-            {healthReady ? <Heimdall
-              key={config.mode}
-              states={states}
-              bindings={bindings}
-              views={views}
-              demo={config.mode === 'demo'}
-              minute={Math.floor(now.getTime() / 60000)}
-              traces={fetchAutomationTraces}
-              openHouse={() => setActiveTab('floorplan')}
-            /> : <p>{t.heimdall.waiting}</p>}
+        {isHeimdallTab && (
+          <Suspense
+            fallback={
+              <div className="glass-card rounded-2xl p-12 text-center text-sm text-slate-400">
+                {t.heimdall.busy}
+              </div>
+            }
+          >
+            {healthReady ? (
+              <Heimdall
+                key={config.mode}
+                states={states}
+                bindings={bindings}
+                views={views}
+                demo={config.mode === 'demo'}
+                minute={Math.floor(now.getTime() / 60000)}
+                traces={fetchAutomationTraces}
+                openHouse={() => setActiveTab('floorplan')}
+              />
+            ) : (
+              <div className="glass-card rounded-2xl p-12 text-center text-sm text-slate-400">
+                {t.heimdall.waiting}
+              </div>
+            )}
           </Suspense>
         )}
 
