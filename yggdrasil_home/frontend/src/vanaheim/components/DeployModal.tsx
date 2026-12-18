@@ -32,6 +32,24 @@ interface DiffLine {
   text: string
 }
 
+const HA_TOP_KEY_ORDER = ['id', 'alias', 'description', 'triggers', 'conditions', 'actions', 'mode', 'max', 'variables'] as const
+
+function normalizeAutomationForDiff(raw: Record<string, unknown>): Record<string, unknown> {
+  const cleaned: Record<string, unknown> = {}
+  const keys = [
+    ...HA_TOP_KEY_ORDER.filter((k) => k in raw),
+    ...Object.keys(raw).filter((k) => !(HA_TOP_KEY_ORDER as readonly string[]).includes(k)).sort(),
+  ]
+  for (const key of keys) {
+    const val = raw[key]
+    if (val === undefined) continue
+    if (key === 'description' && typeof val === 'string' && val.trim() === '') continue
+    if (key === 'conditions' && Array.isArray(val) && val.length === 0) continue
+    cleaned[key] = val
+  }
+  return cleaned
+}
+
 function computeLineDiff(beforeText: string, afterText: string): DiffLine[] {
   const before = beforeText ? beforeText.replace(/\r\n/g, '\n').split('\n') : []
   const after = afterText ? afterText.replace(/\r\n/g, '\n').split('\n') : []
@@ -132,7 +150,7 @@ export function DeployModal({
   const currentHaYaml = useMemo(() => {
     if (!deployInfo?.deployed || !deployInfo.config) return ''
     try {
-      return stringify(deployInfo.config, { indent: 2, lineWidth: 100 }).trim()
+      return stringify(normalizeAutomationForDiff(deployInfo.config), { indent: 2, lineWidth: 100 }).trim()
     } catch {
       return ''
     }
@@ -140,7 +158,10 @@ export function DeployModal({
 
   const targetPayloadYaml = useMemo(() => {
     try {
-      return stringify({ id: automationId, ...compiled.automationObject }, { indent: 2, lineWidth: 100 }).trim()
+      return stringify(
+        normalizeAutomationForDiff({ id: automationId, ...compiled.automationObject }),
+        { indent: 2, lineWidth: 100 }
+      ).trim()
     } catch {
       return compiled.yaml.trim()
     }
@@ -228,6 +249,9 @@ export function DeployModal({
       setBusy(false)
     }
   }
+
+  const isDeployed = Boolean(deployInfo?.deployed || deployedEntity)
+  const isSynced = isDeployed && !hasChanges && !dirty
 
   const isHaOn = deployedEntity?.state === 'on'
 
@@ -467,16 +491,22 @@ export function DeployModal({
             </button>
             <button
               type="button"
-              disabled={!canDeploy || busy || errors.length > 0}
+              disabled={!canDeploy || busy || errors.length > 0 || isSynced}
               onClick={() => void handleDeploy()}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              className={`flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold cursor-pointer disabled:cursor-not-allowed transition ${
+                isSynced
+                  ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
+                  : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 disabled:opacity-40'
+              }`}
             >
-              <Rocket className="w-3.5 h-3.5" />
+              {isSynced ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Rocket className="w-3.5 h-3.5" />}
               {busy
                 ? vt.deploying
-                : deployInfo?.deployed || deployedEntity
-                  ? vt.deployUpdateBtn
-                  : vt.deployActivateBtn}
+                : isSynced
+                  ? vt.deploySyncedBtn
+                  : isDeployed
+                    ? vt.deployUpdateBtn
+                    : vt.deployActivateBtn}
             </button>
           </div>
         </div>
