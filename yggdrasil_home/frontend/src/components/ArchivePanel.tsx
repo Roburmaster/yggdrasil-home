@@ -19,7 +19,7 @@ function download(name: string, body: unknown) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function ArchivePanel({ states, start }: {
+export default function ArchivePanel({ states, start }: {
   states: Record<string, HAEntityState>
   start?: () => Promise<void>
 }) {
@@ -31,18 +31,16 @@ export function ArchivePanel({ states, start }: {
   const [busy, setBusy] = useState(false)
   const [date, setDate] = useState(() => new Date(Date.now() - day).toISOString().slice(0,10))
   const [span, setSpan] = useState(3600000)
-  const [open, setOpen] = useState(false)
   const refresh = async () => {
     setStatus(await archive<ArchiveStatus>('status'))
     setUnavailable(false)
   }
   useEffect(() => {
-    if (!open) return
     const update = () => refresh().catch(() => setUnavailable(true))
     void update()
     const timer = setInterval(update, 60000)
     return () => clearInterval(timer)
-  }, [open])
+  }, [])
 
   async function run(fn: () => Promise<void>, error: string = a.error) {
     setBusy(true)
@@ -64,11 +62,10 @@ export function ArchivePanel({ states, start }: {
   const last = Date.parse(states['sensor.backup_last_successful_automatic_backup']?.state ?? '')
   const next = Date.parse(states['sensor.backup_next_scheduled_automatic_backup']?.state ?? '')
   const event = states['event.backup_automatic_backup']?.attributes.event_type
-  return <details className="rounded-xl border border-slate-700 bg-slate-900/80 p-3 text-xs"
-    onToggle={e => setOpen(e.currentTarget.open)}>
-    <summary className="cursor-pointer font-semibold text-cyan-200">{a.title}</summary>
-    <fieldset disabled={busy} className="space-y-4 mt-3 min-w-0">
-      <section className="space-y-2">
+  return <section className="space-y-4 text-sm leading-relaxed">
+    <h2 className="text-xl font-semibold text-slate-100">{a.title}</h2>
+    <fieldset disabled={busy} className="grid min-w-0 gap-4 lg:grid-cols-2">
+      <section className="glass-card rounded-2xl p-5 space-y-3">
         <h3 className="text-sm font-semibold">{a.full}</h3>
         <p className="text-slate-300">{a.how}</p>
         <p className="text-slate-300">{a.google}</p>
@@ -80,7 +77,7 @@ export function ArchivePanel({ states, start }: {
           if (window.confirm(a.confirm)) void run(async () => { await start(); setMessage(a.requested) }, a.check)
         }}>{a.start}</button>}
       </section>
-      <section className="space-y-2 border-t border-slate-700 pt-3">
+      <section className="glass-card rounded-2xl p-5 space-y-3">
         <h3 className="text-sm font-semibold">{a.project}</h3>
         <p className="text-slate-300">{a.explain}</p>
         <div className="flex flex-wrap gap-2">
@@ -98,7 +95,7 @@ export function ArchivePanel({ states, start }: {
             {a[item.kind]} · {fmt(item.at)} ↓ JSON
           </button>)}
       </section>
-      <section className="space-y-2 border-t border-slate-700 pt-3">
+      <section className="glass-card rounded-2xl p-5 space-y-3 lg:col-span-2">
         <h3 className="font-semibold text-sm">{a.usage}{status?.bytes != null && status.bytes > 0 ? ' · ' + (status.bytes / 1048576).toFixed(1) + ' MB' : ''}</h3>
         <p className="text-slate-300">{a.retention}</p>
         {status?.collector === 'client_push' && <p className="text-amber-300">{a.inactive}</p>}
@@ -117,8 +114,8 @@ export function ArchivePanel({ states, start }: {
             onClick={() => void run(() => saveRows(csv))}>↓ {csv ? 'CSV' : 'JSON'}</button>)}
         </div>
       </section>
-      <p className="text-amber-300" role="status">{message || (unavailable || status?.healthy === false ? a.error : '')}</p>
-      <details>
+      <p className="text-amber-300 lg:col-span-2 empty:hidden" role="status">{message || (unavailable || status?.healthy === false ? a.error : '')}</p>
+      <details className="glass-card rounded-2xl p-5 lg:col-span-2">
         <summary className="cursor-pointer">{a.eventsTitle}</summary>
         <p className="my-2 text-slate-400">{a.logtext}</p>
         <ul className="max-h-44 overflow-auto space-y-1">
@@ -126,5 +123,5 @@ export function ArchivePanel({ states, start }: {
         </ul>
       </details>
     </fieldset>
-  </details>
+  </section>
 }

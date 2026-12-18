@@ -1,4 +1,3 @@
-import { ArchivePanel } from './ArchivePanel'
 import { resetToFreshInstall, type TabletStatus } from '../services/serverSync'
 import { BindingPicker } from './BindingPicker'
 import { TabletSetup } from './TabletSetup'
@@ -16,7 +15,7 @@ interface ConnectionModalProps {
   onSave: (config: HAConnectionConfig) => void
   canPair?: boolean
   canReset?: boolean
-  startHaBackup?: () => Promise<void>
+  onOpenMimir: () => void
   tablet?: TabletStatus
   onUpdateBindings: (next: EntityBindings) => void
   onReopenSetup?: () => void
@@ -38,7 +37,7 @@ export function ConnectionModal({
   onSave,
   canPair,
   canReset,
-  startHaBackup,
+  onOpenMimir,
   tablet,
   onUpdateBindings,
   onReopenSetup,
@@ -204,8 +203,11 @@ export function ConnectionModal({
             {error && <div className="text-rose-400 mt-1 break-words">{error}</div>}
           </div>
 
-          {canReset && <ArchivePanel states={config.mode === 'live' && status === 'connected' ? states : {}}
-            start={config.mode === 'live' && status === 'connected' ? startHaBackup : undefined} />}
+          {canReset && (
+            <button type="button" className="text-xs font-semibold text-amber-200 hover:underline" onClick={onOpenMimir}>
+              {t.archive.tab} · {t.archive.title} →
+            </button>
+          )}
           {tablet && <TabletSetup tablet={tablet} canPair={canPair} />}
           {status === 'connected' && mode === 'live' && config.mode === 'live' && (
             <BindingPicker states={states} bindings={bindings} onSave={onUpdateBindings} />

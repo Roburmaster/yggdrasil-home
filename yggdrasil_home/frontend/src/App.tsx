@@ -22,6 +22,7 @@ import {
   Trash2,
   Wifi,
   WifiOff,
+  Archive,
   ShieldCheck,
   Workflow,
   Zap,
@@ -40,6 +41,7 @@ import { PowerChart } from './components/PowerChart'
 import { PowerConsumersView } from './components/PowerConsumersView'
 import { WelcomeSetupView } from './components/WelcomeSetupView'
 
+const ArchivePanel = lazy(() => import('./components/ArchivePanel'))
 const Heimdall = lazy(() => import('./components/Heimdall'))
 const VanaheimView = lazy(() => import('./vanaheim/VanaheimView'))
 const LoadWizard = lazy(() => import('./components/LoadWizard'))
@@ -257,6 +259,8 @@ export function App() {
   const healthReady = config.mode === 'demo' || (snapshotReady && status === 'connected')
   const isFloorplanTab = activeTab === 'floorplan'
   const isVanaheimTab = activeTab === 'vanaheim'
+  const isMimirTab = activeTab === 'mimir'
+  const backupConnected = config.mode === 'live' && status === 'connected' && snapshotReady
   const isHeimdallTab = activeTab === 'heimdall'
 
   const allCollapsedInActiveView = useMemo(() => {
@@ -945,6 +949,23 @@ export function App() {
               <span>Heimdall</span>
             </button>
 
+            {serverInfo.canReset && (
+              <button
+                type="button"
+                aria-pressed={isMimirTab}
+                title={t.archive.title}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                  isMimirTab
+                    ? 'bg-amber-500/25 border-amber-400/60 text-white'
+                    : 'bg-amber-500/10 border-amber-500/35 text-amber-200 hover:border-amber-400/60 hover:text-white'
+                }`}
+                onClick={() => { setEditMode(false); setActiveTab('mimir') }}
+              >
+                <Archive className="w-3.5 h-3.5 text-amber-300" />
+                <span>{t.archive.tab}</span>
+              </button>
+            )}
+
             {/* + Ny visning */}
             <button
               type="button"
@@ -1073,6 +1094,15 @@ export function App() {
           />
         )}
 
+        {serverInfo.canReset && isMimirTab && (
+          <Suspense fallback={<div role="status">{t.archive.title}…</div>}>
+            <ArchivePanel
+              states={backupConnected ? states : {}}
+              start={backupConnected && serverInfo.canPair && !config.token.trim() ? startHaBackup : undefined}
+            />
+          </Suspense>
+        )}
+
         {isHeimdallTab && (
           <Suspense
             fallback={
@@ -1195,7 +1225,7 @@ export function App() {
         onSave={saveConfig}
         canPair={serverInfo.canPair}
         canReset={serverInfo.canReset}
-        startHaBackup={serverInfo.canPair && !config.token.trim() ? startHaBackup : undefined}
+        onOpenMimir={() => { setSettingsOpen(false); setEditMode(false); setActiveTab('mimir') }}
         tablet={serverInfo.tablet}
         onUpdateBindings={updateBindings}
         onReopenSetup={reopenSetup}
