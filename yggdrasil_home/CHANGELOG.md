@@ -5,6 +5,11 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## Unreleased
+
+### Added
+- **Smart load control** guides you through an hourly target, device priorities and a preview. Test a sample hour or seven days of home usage, then export an opt-in Home Assistant package with staged pauses, temperature limits and automatic recovery. The existing single-heater Peak Guard remains available.
+
 ## v0.1.1-alpha.2 (2026-12-18)
 
 ### Added
