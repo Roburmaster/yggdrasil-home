@@ -5,7 +5,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.0-alpha.10 (2026-12-18)
 
 ### Added
 - **Vanaheim Schedule Node (`trigger.schedule` — Start → End):** Single Blueprint node with `Start at` and `End at` times plus optional weekday toggles and two exec outputs (`On Start` / `On End`); compiles to two native HA `time` triggers with `choose:` so schedules survive Home Assistant restarts.
