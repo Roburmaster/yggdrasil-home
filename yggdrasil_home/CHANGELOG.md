@@ -5,7 +5,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.1-alpha.5 (2026-12-18)
 
 ### Added
 - **Full In-App Mímir · Backup Setup:** Configure Home Assistant's automatic backup schedule (daily/weekdays/off), time, retention (copies/days), database & add-on inclusion, and storage locations (local, Google Drive, OneDrive, NAS, HA Cloud) with encryption toggles directly inside **Mímir · Backup** via HA Core's `backup/config/info`, `backup/config/update`, `backup/agents/info`, `backup/info`, and `backup/delete` WebSocket APIs (preserving existing encryption keys).

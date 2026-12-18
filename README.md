@@ -4,7 +4,7 @@
 
 > **Personal Project Notice:** Yggdrasil Home is primarily built as a personal smart-home system tailored to my own needs and Home Assistant setup. It is shared publicly as open source for anyone who wants to try it, fork it, or adapt it to their own home — with zero personal entity IDs hardcoded (everything starts clean or auto-detects from your own Home Assistant).
 >
-> **Current Release:** `0.1.1-alpha.4` (`experimental`) · [Changelog](yggdrasil_home/CHANGELOG.md)  
+> **Current Release:** `0.1.1-alpha.5` (`experimental`) · [Changelog](yggdrasil_home/CHANGELOG.md)  
 > Energy monitoring, animated 2D/3D multi-floor modeling (with optional auto-import of your real Home Assistant Floors & Areas), and custom HA entity dashboards are live today — serving as the foundation for a complete whole-home operating interface.
 
 ## Highlights
