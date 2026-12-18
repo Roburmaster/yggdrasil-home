@@ -2,7 +2,9 @@
 
 **Yggdrasil Home** is a modern, spatial 2D/3D smart-home control center built to run directly alongside Home Assistant OS (HAOS). It is designed as a unified interface for operating your entire home — across desktop, Home Assistant sidebar, and dedicated wall-mounted tablets.
 
-> **Status: Alpha 0.1 (`experimental`)** — Core architecture, 2D/3D multi-floor house engine, custom view builder, central sync, and the real-time Energy & Peak Guard module are live. Additional whole-home modules (lighting scenes, climate zones, security/sensors, and automation views) are planned next.
+> **Note:** Yggdrasil Home is primarily built as a personal smart-home project for my own home and shared openly as open source. It starts completely clean (zero personal entities hardcoded) and lets you start from scratch, auto-detect sensors & import your real Floors/Areas from Home Assistant, or explore Demo mode.
+>
+> **Status: Alpha 0.1 (`experimental`)** — Core architecture, 2D/3D multi-floor house engine, HA Floor/Area auto-import, custom view builder, central sync, and the real-time Energy & Peak Guard module are live. Additional whole-home modules are planned next.
 
 ## Features in Alpha 0.1
 - **Interactive 3D House & 2D Floorplan:** Stack multiple floors in 3D, click any floor to lift upper levels and inspect/control devices, choose customizable 3D roof types (Gable, Sloped, Flat, Hip), draw custom polygon room shapes with live `m²` & `W/m²`, or import your own floorplan image.

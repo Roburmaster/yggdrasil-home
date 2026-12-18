@@ -8,6 +8,7 @@ export interface ServerInfo {
 export interface SharedServerState {
   floorplan?: unknown
   layout?: unknown
+  bindings?: unknown
   lang?: 'nb' | 'en'
   updatedAt?: string | null
 }

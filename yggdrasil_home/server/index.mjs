@@ -168,7 +168,7 @@ const server = http.createServer(async (req, res) => {
       serverMode: true,
       haosManaged: Boolean(upstream),
       managedBy: upstream?.managedBy ?? 'browser_direct',
-      version: '0.1.0-alpha.3',
+      version: '0.1.0-alpha.5',
     })
     return
   }
@@ -186,6 +186,7 @@ const server = http.createServer(async (req, res) => {
       const allowed = {}
       if ('floorplan' in body) allowed.floorplan = body.floorplan
       if ('layout' in body) allowed.layout = body.layout
+      if ('bindings' in body) allowed.bindings = body.bindings
       if ('lang' in body) allowed.lang = body.lang
       const saved = await writeSharedState(allowed)
       sendJson(res, 200, { ok: true, updatedAt: saved.updatedAt })

@@ -111,7 +111,7 @@ export function EffektvaktCard({
             />
             <div className="truncate">
               <div className="text-xs font-semibold text-slate-100 truncate">
-                {t.panelHeaterTvRoom} <span className="text-slate-500 font-normal">(Namron 5401395)</span>
+                {String(tvClimate?.attributes.friendly_name ?? t.panelHeaterTvRoom)}
               </div>
               <div className="text-[11px] text-slate-400">
                 {t.roomLabel}:{' '}

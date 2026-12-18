@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { HA_ENTITIES } from '../config/haEntities'
+import type { EntityBindings } from '../config/haEntities'
 import { fetchSharedState, pushSharedState } from '../services/serverSync'
 import type { HAEntityState } from '../types/ha'
 import type {
@@ -48,26 +48,29 @@ function createInitialLayout(): StoredLayout {
   }
 }
 
-function buildAutoDetectedCards(states: Record<string, HAEntityState>): DashboardCardConfig[] {
+function buildAutoDetectedCards(
+  states: Record<string, HAEntityState>,
+  bindings: EntityBindings
+): DashboardCardConfig[] {
   const cards: DashboardCardConfig[] = []
-  const has = (id: string) => Boolean(states[id])
+  const has = (id: string) => Boolean(id && states[id])
 
-  if (has(HA_ENTITIES.totalPower)) {
+  if (has(bindings.totalPower)) {
     cards.push({ id: 'builtin-power-gauge', type: 'builtin', builtinKind: 'power_gauge', width: 'half' })
   }
-  if (has(HA_ENTITIES.hourlyForecastKwh)) {
+  if (has(bindings.hourlyForecastKwh)) {
     cards.push({ id: 'builtin-forecast-gauge', type: 'builtin', builtinKind: 'forecast_gauge', width: 'half' })
   }
-  if (has(HA_ENTITIES.hourlyEnergyKwh) || has(HA_ENTITIES.voltage) || has(HA_ENTITIES.current)) {
+  if (has(bindings.hourlyEnergyKwh) || has(bindings.voltage) || has(bindings.current)) {
     cards.push({ id: 'builtin-kpi-strip', type: 'builtin', builtinKind: 'kpi_strip', width: 'full' })
   }
-  if (has(HA_ENTITIES.totalPower)) {
+  if (has(bindings.totalPower)) {
     cards.push({ id: 'builtin-power-chart', type: 'builtin', builtinKind: 'power_chart', width: 'half' })
   }
-  if (has(HA_ENTITIES.effektkuttPrio1) || has(HA_ENTITIES.tvRoomClimate)) {
+  if (has(bindings.peakGuardToggle) || has(bindings.primaryClimate)) {
     cards.push({ id: 'builtin-effektvakt', type: 'builtin', builtinKind: 'effektvakt', width: 'half' })
   }
-  if (has(HA_ENTITIES.totalEnergyKwh)) {
+  if (has(bindings.totalEnergyKwh)) {
     cards.push({ id: 'builtin-elvia', type: 'builtin', builtinKind: 'elvia', width: 'half' })
   }
 
@@ -270,15 +273,18 @@ export function useDashboardLayout() {
     })
   }, [])
 
-  const applyAutoSetupFromHa = useCallback((states: Record<string, HAEntityState>) => {
-    const detected = buildAutoDetectedCards(states)
-    setLayout({
-      setupDone: true,
-      views: [{ id: 'overview', name: 'Oversikt', isDefaultOverview: true, cards: detected }],
-      collapsedCards: {},
-      activeTab: 'overview',
-    })
-  }, [])
+  const applyAutoSetupFromHa = useCallback(
+    (states: Record<string, HAEntityState>, bindings: EntityBindings) => {
+      const detected = buildAutoDetectedCards(states, bindings)
+      setLayout({
+        setupDone: true,
+        views: [{ id: 'overview', name: 'Oversikt', isDefaultOverview: true, cards: detected }],
+        collapsedCards: {},
+        activeTab: 'overview',
+      })
+    },
+    []
+  )
 
   const applyDemoSetup = useCallback(() => {
     setLayout({

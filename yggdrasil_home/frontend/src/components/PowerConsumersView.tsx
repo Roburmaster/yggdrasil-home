@@ -9,6 +9,7 @@ import {
   Sparkles,
   Zap,
 } from 'lucide-react'
+import type { EntityBindings } from '../config/haEntities'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { HAEntityState } from '../types/ha'
 import { buildPowerBreakdown } from '../utils/consumers'
@@ -16,6 +17,7 @@ import { formatNumberNb } from '../utils/format'
 
 interface PowerConsumersViewProps {
   states: Record<string, HAEntityState>
+  bindings: EntityBindings
   hourlyEnergyKwh: number | null
   hourlyForecastKwh: number | null
   now: Date
@@ -39,6 +41,7 @@ interface DonutSlice {
 
 export function PowerConsumersView({
   states,
+  bindings,
   hourlyEnergyKwh,
   hourlyForecastKwh,
   now,
@@ -49,7 +52,7 @@ export function PowerConsumersView({
   const [selectedSliceId, setSelectedSliceId] = useState<string | null>(null)
   const [simulatedOffIds, setSimulatedOffIds] = useState<Set<string>>(() => new Set())
 
-  const breakdown = useMemo(() => buildPowerBreakdown(states), [states])
+  const breakdown = useMemo(() => buildPowerBreakdown(states, bindings), [states, bindings])
 
   const slices = useMemo<DonutSlice[]>(() => {
     const list: DonutSlice[] = breakdown.consumers

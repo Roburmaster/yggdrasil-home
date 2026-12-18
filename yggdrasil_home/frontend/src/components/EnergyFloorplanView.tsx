@@ -28,10 +28,10 @@ import {
   Thermometer,
   Trash2,
   Upload,
+  Wand2,
   X,
   Zap,
 } from 'lucide-react'
-import { HA_ENTITIES } from '../config/haEntities'
 import { useFloorplan } from '../hooks/useFloorplan'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { FloorplanFloor, FloorplanNode, FloorplanNodeIcon } from '../types/floorplan'
@@ -46,12 +46,16 @@ import {
   polygonToSvgPath,
   type RoomShapePreset,
 } from '../utils/geometry'
+import { buildFloorplanFromHaStructure, type HAStructureSnapshot } from '../utils/haFloorplanImport'
 import { AddFloorplanNodeModal } from './AddFloorplanNodeModal'
 import { FootprintControlCard } from './FootprintControlCard'
 import { House3DView } from './House3DView'
 
 interface EnergyFloorplanViewProps {
   states: Record<string, HAEntityState>
+  mainPowerEntityId: string
+  canImportFromHa: boolean
+  onFetchHaStructure?: () => Promise<HAStructureSnapshot | null>
   serviceBusy: string | null
   onCallService: (
     domain: string,
@@ -96,12 +100,6 @@ function abbreviateLabel(label: string, explicitShort?: string): string {
   if (explicitShort && explicitShort.trim()) return explicitShort.trim()
   const cleaned = label.trim()
   if (cleaned.length <= 10) return cleaned
-  const lower = cleaned.toLowerCase()
-  if (lower.includes('eva') && lower.includes('måler')) return 'Eva HAN'
-  if (lower.includes('smartplugg') || lower.includes('4512766')) return 'Plugg'
-  if (lower.includes('tv-rom') && (lower.includes('ovn') || lower.includes('heater'))) return 'TV-ovn'
-  if (lower.includes('panel heater pro')) return 'Sov-ovn'
-  if (lower.includes('sikringsskap') && lower.includes('temp')) return 'Skap °C'
   return `${cleaned.slice(0, 9).trim()}…`
 }
 
@@ -136,7 +134,14 @@ function getFloorMeasuredWatts(floor: FloorplanFloor, states: Record<string, HAE
   return Math.round(sum)
 }
 
-export function EnergyFloorplanView({ states, serviceBusy, onCallService }: EnergyFloorplanViewProps) {
+export function EnergyFloorplanView({
+  states,
+  mainPowerEntityId,
+  canImportFromHa,
+  onFetchHaStructure,
+  serviceBusy,
+  onCallService,
+}: EnergyFloorplanViewProps) {
   const { t, locale } = useLanguage()
   const {
     floors,
@@ -168,9 +173,12 @@ export function EnergyFloorplanView({ states, serviceBusy, onCallService }: Ener
     updateBackground,
     toggleShowRooms,
     resetFloorplan,
+    replaceFloorplan,
     exportJson,
     importJson,
   } = useFloorplan()
+
+  const [importingHa, setImportingHa] = useState(false)
 
   const [viewMode, setViewMode] = useState<'house3d' | '3d' | '2d'>('house3d')
   const [editMode, setEditMode] = useState(false)
@@ -187,7 +195,7 @@ export function EnergyFloorplanView({ states, serviceBusy, onCallService }: Ener
   const aspectRatio = Math.max(0.6, Math.min(2.3, activeFloor.widthM / Math.max(1, activeFloor.heightM)))
   const canvasH = Math.round(CANVAS_W / aspectRatio)
 
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>('node-tv-ovn')
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null)
   const [addNodeOpen, setAddNodeOpen] = useState(false)
   const [newFloorOpen, setNewFloorOpen] = useState(false)
@@ -231,7 +239,26 @@ export function EnergyFloorplanView({ states, serviceBusy, onCallService }: Ener
   const imageInputRef = useRef<HTMLInputElement | null>(null)
   const jsonInputRef = useRef<HTMLInputElement | null>(null)
 
-  const totalMeterW = parseNumericState(states[HA_ENTITIES.totalPower]) ?? 0
+  const totalMeterW = mainPowerEntityId ? parseNumericState(states[mainPowerEntityId]) ?? 0 : 0
+
+  const handleImportHaRooms = async () => {
+    if (!onFetchHaStructure) return
+    setImportError(null)
+    setImportingHa(true)
+    try {
+      const structure = await onFetchHaStructure()
+      if (!structure || structure.areas.length === 0) {
+        setImportError(t.importHaRoomsEmpty)
+        return
+      }
+      const next = buildFloorplanFromHaStructure(structure, states, mainPowerEntityId)
+      replaceFloorplan(next)
+      setSelectedRoomId(null)
+      setSelectedNodeId(next.floors[0]?.nodes[0]?.id ?? null)
+    } finally {
+      setImportingHa(false)
+    }
+  }
 
   // Løs opp sanntidsdata for alle noder på aktiv etasje
   const resolvedNodes = useMemo<ResolvedNodeData[]>(() => {
@@ -865,6 +892,17 @@ export function EnergyFloorplanView({ states, serviceBusy, onCallService }: Ener
               <ImagePlus className="w-3.5 h-3.5 text-cyan-400" />
               <span>{t.importLayout}</span>
             </button>
+            {canImportFromHa && onFetchHaStructure && (
+              <button
+                type="button"
+                disabled={importingHa}
+                onClick={() => void handleImportHaRooms()}
+                className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 hover:bg-emerald-500/25 text-emerald-200 flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                <span>{importingHa ? t.importingHaRooms : t.importHaRoomsBtn}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleExportJson}
@@ -906,6 +944,7 @@ export function EnergyFloorplanView({ states, serviceBusy, onCallService }: Ener
           activeFloorId={activeFloor.id}
           roof={roof}
           states={states}
+          mainPowerEntityId={mainPowerEntityId}
           globalNodeScale={globalNodeScale}
           stageHeightPx={stageHeightPx}
           wideCanvas={wideCanvas}

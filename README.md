@@ -2,8 +2,10 @@
 
 **Yggdrasil Home** is an open-source, spatial 2D/3D smart-home command center and Home Assistant OS (HAOS) add-on designed to unify your entire home into one fast, tablet-ready interface.
 
-> **Current Release:** `0.1.0-alpha.3` (`experimental`)  
-> Energy monitoring, animated 2D/3D multi-floor modeling, and custom HA entity dashboards are live today — serving as the foundation for a complete whole-home operating interface (climate, lighting, security, media, and automations).
+> **Personal Project Notice:** Yggdrasil Home is primarily built as a personal smart-home system tailored to my own needs and Home Assistant setup. It is shared publicly as open source for anyone who wants to try it, fork it, or adapt it to their own home — with zero personal entity IDs hardcoded (everything starts clean or auto-detects from your own Home Assistant).
+>
+> **Current Release:** `0.1.0-alpha.5` (`experimental`)  
+> Energy monitoring, animated 2D/3D multi-floor modeling (with optional auto-import of your real Home Assistant Floors & Areas), and custom HA entity dashboards are live today — serving as the foundation for a complete whole-home operating interface.
 
 ## Highlights
 - **3D Multi-Floor House & 2D Blueprint Editor:** View all floors stacked in 3D with animated power flows, click any floor to lift upper levels and focus inside, customize 3D roofs (Gable, Sloped, Flat, Hip), sculpt real polygon room shapes with exact `m²` & `W/m²`, or import your own floorplan image (`PNG`/`JPG`/`SVG`/`WebP`).
@@ -51,7 +53,7 @@ Automatically verifies `tsc` + Vite production build, increments the version in 
 ## Roadmap
 - [x] Real-time Home Assistant WebSocket engine & HAOS Supervisor bridge
 - [x] Interactive 2D/3D multi-floor house, polygon rooms (`m²`), 3D roofs & layout import
-- [x] Real-time Energy, Peak Guard, Elvia tariff & Power Consumers simulator
+- [x] Real-time Energy, Peak Guard, Capacity Tariff & Power Consumers simulator
 - [x] Custom View Builder for any Home Assistant entity + centralized HAOS sync
 - [ ] Dedicated Lighting & Room Scenes module
 - [ ] Whole-Home Climate & Heating Schedules module

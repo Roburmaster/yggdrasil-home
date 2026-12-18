@@ -36,9 +36,9 @@ import { NewViewModal } from './components/NewViewModal'
 import { PowerChart } from './components/PowerChart'
 import { PowerConsumersView } from './components/PowerConsumersView'
 import { WelcomeSetupView } from './components/WelcomeSetupView'
-import { EFFEKTVAKT_RULES, HA_ENTITIES } from './config/haEntities'
+import { EFFEKTVAKT_RULES } from './config/haEntities'
 import { useDashboardLayout } from './hooks/useDashboardLayout'
-import { resetStoredFloorplanPreset } from './hooks/useFloorplan'
+import { resetStoredFloorplanPreset, saveFloorplanDirectly } from './hooks/useFloorplan'
 import { useHomeAssistant } from './hooks/useHomeAssistant'
 import { useLanguage } from './i18n/LanguageContext'
 import { computeRemainingPowerBudgetW } from './services/elvia'
@@ -51,6 +51,7 @@ import {
   parseNumericState,
   secondsSince,
 } from './utils/format'
+import { buildFloorplanFromHaStructure } from './utils/haFloorplanImport'
 
 export function App() {
   const { lang, setLang, t, locale } = useLanguage()
@@ -67,18 +68,21 @@ export function App() {
     serverInfo,
     config,
     saveConfig,
+    bindings,
+    redetectBindings,
     status,
     error,
     haVersion,
     states,
     history,
     historyLoading,
-    elviaSummary,
+    capacitySummary,
     serviceBusy,
-    setTvRoomTemperature,
-    setTvRoomHvacMode,
-    toggleEffektkuttPrio1,
+    setPrimaryClimateTemp,
+    setPrimaryClimateMode,
+    togglePeakGuard,
     callEntityService,
+    fetchHaStructure,
     refreshHistory,
   } = useHomeAssistant(historyHours)
 
@@ -158,22 +162,26 @@ export function App() {
     }
   }
 
-  // Hovedverdier fra Eva + TV-rom
-  const totalPowerW = parseNumericState(states[HA_ENTITIES.totalPower])
-  const voltageV = parseNumericState(states[HA_ENTITIES.voltage])
-  const currentA = parseNumericState(states[HA_ENTITIES.current])
-  const cabinetTempC = parseNumericState(states[HA_ENTITIES.cabinetTemp])
+  // Hovedverdier fra valgte/auto-oppdagede sensorer
+  const totalPowerW = bindings.totalPower ? parseNumericState(states[bindings.totalPower]) : null
+  const voltageV = bindings.voltage ? parseNumericState(states[bindings.voltage]) : null
+  const currentA = bindings.current ? parseNumericState(states[bindings.current]) : null
+  const cabinetTempC = bindings.cabinetTemp ? parseNumericState(states[bindings.cabinetTemp]) : null
 
-  const hourlyEnergyKwh = parseNumericState(states[HA_ENTITIES.hourlyEnergyKwh])
-  const dailyEnergyKwh = parseNumericState(states[HA_ENTITIES.dailyEnergyKwh])
-  const totalEnergyKwh = parseNumericState(states[HA_ENTITIES.totalEnergyKwh])
-  const hourlyForecastKwh = parseNumericState(states[HA_ENTITIES.hourlyForecastKwh])
+  const hourlyEnergyKwh = bindings.hourlyEnergyKwh ? parseNumericState(states[bindings.hourlyEnergyKwh]) : null
+  const dailyEnergyKwh = bindings.dailyEnergyKwh ? parseNumericState(states[bindings.dailyEnergyKwh]) : null
+  const totalEnergyKwh = bindings.totalEnergyKwh ? parseNumericState(states[bindings.totalEnergyKwh]) : null
+  const hourlyForecastKwh = bindings.hourlyForecastKwh ? parseNumericState(states[bindings.hourlyForecastKwh]) : null
 
-  const tvRoomPowerW = parseNumericState(states[HA_ENTITIES.tvRoomPower])
+  const tvRoomPowerW = bindings.primaryClimatePower
+    ? parseNumericState(states[bindings.primaryClimatePower])
+    : null
   const otherLoadW =
     totalPowerW !== null && tvRoomPowerW !== null ? Math.max(0, totalPowerW - tvRoomPowerW) : null
 
-  const evaAgeSec = secondsSince(states[HA_ENTITIES.totalPower]?.last_updated, now.getTime())
+  const evaAgeSec = bindings.totalPower
+    ? secondsSince(states[bindings.totalPower]?.last_updated, now.getTime())
+    : null
 
   const elapsedSec = now.getMinutes() * 60 + now.getSeconds()
   const remSec = 3600 - elapsedSec
@@ -202,12 +210,15 @@ export function App() {
           ? 'amber'
           : 'emerald'
 
-  const additionalEntities = useMemo(() => discoverAdditionalPowerEntities(states), [states])
-  const powerBreakdown = useMemo(() => buildPowerBreakdown(states), [states])
+  const additionalEntities = useMemo(
+    () => discoverAdditionalPowerEntities(states, bindings),
+    [states, bindings]
+  )
+  const powerBreakdown = useMemo(() => buildPowerBreakdown(states, bindings), [states, bindings])
 
   const hourlyPctOf5 =
     hourlyEnergyKwh !== null ? Math.min(100, Math.max(0, (hourlyEnergyKwh / 5.0) * 100)) : 0
-  const isCutActive = states[HA_ENTITIES.effektkuttPrio1]?.state === 'on'
+  const isCutActive = bindings.peakGuardToggle ? states[bindings.peakGuardToggle]?.state === 'on' : false
 
   const activeView = views.find((v) => v.id === activeTab) ?? null
   const isConsumersTab = activeTab === 'consumers'
@@ -269,10 +280,10 @@ export function App() {
         return {
           title: t.elviaTitle,
           summary:
-            elviaSummary.averageKw !== null
-              ? `${t.tierPrefix} ${elviaSummary.tier} · ${formatNumberNb(elviaSummary.averageKw, 2, locale)} kW`
+            capacitySummary.averageKw !== null
+              ? `${t.tierPrefix} ${capacitySummary.tier} · ${formatNumberNb(capacitySummary.averageKw, 2, locale)} kW`
               : '—',
-          tone: (elviaSummary.tier ?? 0) > 2 ? 'rose' : 'emerald',
+          tone: (capacitySummary.tier ?? 0) > 2 ? 'rose' : 'emerald',
         }
       case 'additional_entities':
         return {
@@ -520,8 +531,8 @@ export function App() {
       case 'power_chart':
         return (
           <PowerChart
-            totalPoints={history[HA_ENTITIES.totalPower] ?? []}
-            tvRoomPoints={history[HA_ENTITIES.tvRoomPower] ?? []}
+            totalPoints={bindings.totalPower ? history[bindings.totalPower] ?? [] : []}
+            tvRoomPoints={bindings.primaryClimatePower ? history[bindings.primaryClimatePower] ?? [] : []}
             hoursBack={historyHours}
             onChangeHours={setHistoryHours}
             loading={historyLoading}
@@ -532,23 +543,23 @@ export function App() {
       case 'effektvakt':
         return (
           <EffektvaktCard
-            effektkuttEntity={states[HA_ENTITIES.effektkuttPrio1]}
-            savedTempEntity={states[HA_ENTITIES.savedTempTvRoom]}
-            tvClimate={states[HA_ENTITIES.tvRoomClimate]}
-            tvPowerEntity={states[HA_ENTITIES.tvRoomPower]}
-            tvCurrentEntity={states[HA_ENTITIES.tvRoomCurrent]}
-            tvVoltageEntity={states[HA_ENTITIES.tvRoomVoltage]}
+            effektkuttEntity={bindings.peakGuardToggle ? states[bindings.peakGuardToggle] : undefined}
+            savedTempEntity={bindings.savedTempHelper ? states[bindings.savedTempHelper] : undefined}
+            tvClimate={bindings.primaryClimate ? states[bindings.primaryClimate] : undefined}
+            tvPowerEntity={bindings.primaryClimatePower ? states[bindings.primaryClimatePower] : undefined}
+            tvCurrentEntity={bindings.primaryClimateCurrent ? states[bindings.primaryClimateCurrent] : undefined}
+            tvVoltageEntity={bindings.primaryClimateVoltage ? states[bindings.primaryClimateVoltage] : undefined}
             hourlyForecastKwh={hourlyForecastKwh}
             hourlyEnergyKwh={hourlyEnergyKwh}
             serviceBusy={serviceBusy}
-            onSetTemp={setTvRoomTemperature}
-            onSetMode={setTvRoomHvacMode}
-            onToggleEffektkutt={toggleEffektkuttPrio1}
+            onSetTemp={setPrimaryClimateTemp}
+            onSetMode={setPrimaryClimateMode}
+            onToggleEffektkutt={togglePeakGuard}
           />
         )
 
       case 'elvia':
-        return <ElviaCard summary={elviaSummary} />
+        return <ElviaCard summary={capacitySummary} />
 
       case 'additional_entities':
         return <AdditionalEntitiesPanel entities={additionalEntities} />
@@ -557,6 +568,7 @@ export function App() {
         return (
           <PowerConsumersView
             states={states}
+            bindings={bindings}
             hourlyEnergyKwh={hourlyEnergyKwh}
             hourlyForecastKwh={hourlyForecastKwh}
             now={now}
@@ -744,14 +756,27 @@ export function App() {
         {!setupDone ? (
           <WelcomeSetupView
             states={states}
+            bindings={bindings}
             connectionMode={config.mode}
             haConnected={status === 'connected'}
             onStartClean={() => {
               resetStoredFloorplanPreset('blank')
               applyCleanStart()
             }}
-            onStartAutoFromHa={() => {
-              applyAutoSetupFromHa(states)
+            onStartAutoFromHa={async (alsoImportHaRooms) => {
+              if (alsoImportHaRooms) {
+                const structure = await fetchHaStructure()
+                if (structure && structure.areas.length > 0) {
+                  saveFloorplanDirectly(
+                    buildFloorplanFromHaStructure(structure, states, bindings.totalPower)
+                  )
+                } else {
+                  resetStoredFloorplanPreset('blank')
+                }
+              } else {
+                resetStoredFloorplanPreset('blank')
+              }
+              applyAutoSetupFromHa(states, bindings)
             }}
             onStartDemo={() => {
               saveConfig({ ...config, mode: 'demo' })
@@ -945,6 +970,7 @@ export function App() {
         {isConsumersTab && (
           <PowerConsumersView
             states={states}
+            bindings={bindings}
             hourlyEnergyKwh={hourlyEnergyKwh}
             hourlyForecastKwh={hourlyForecastKwh}
             now={now}
@@ -957,6 +983,9 @@ export function App() {
         {isFloorplanTab && (
           <EnergyFloorplanView
             states={states}
+            mainPowerEntityId={bindings.totalPower}
+            canImportFromHa={config.mode === 'live' && status === 'connected'}
+            onFetchHaStructure={fetchHaStructure}
             serviceBusy={serviceBusy}
             onCallService={callEntityService}
           />
@@ -1019,7 +1048,9 @@ export function App() {
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         config={config}
+        bindings={bindings}
         onSave={saveConfig}
+        onRedetectBindings={redetectBindings}
         onReopenSetup={reopenSetup}
         status={status}
         error={error}

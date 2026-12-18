@@ -1,115 +1,115 @@
-import { HA_ENTITIES } from '../config/haEntities'
+import { DEMO_ENTITY_BINDINGS } from '../config/haEntities'
 import type { HAEntityState, HistoryPoint, HourlyStatEntry } from '../types/ha'
 
 /**
- * Realistisk simulering basert på enheter og verdier dokumentert i ha-oppsett.md.
- * Brukes kun i Demo-modus før brukeren kobler til egen Home Assistant-instans.
+ * Generisk, anonym demo-simulering for forhåndsvisning av Yggdrasil Home
+ * uten tilkobling til ekte Home Assistant.
  */
 export function createInitialDemoStates(now = new Date()): Record<string, HAEntityState> {
   const iso = now.toISOString()
-  const tvPower = 935
-  const totalPower = 3840
-  const voltage = 232.4
+  const heaterW = 920
+  const totalPower = 3680
+  const voltage = 232.2
   const current = Number((totalPower / voltage).toFixed(1))
 
   const elapsedH = (now.getMinutes() * 60 + now.getSeconds()) / 3600
   const remH = 1 - elapsedH
-  const spentHour = Number((Math.max(0.35, elapsedH * 4.1)).toFixed(2))
+  const spentHour = Number(Math.max(0.35, elapsedH * 3.9).toFixed(2))
   const forecastHour = Number((spentHour + (totalPower / 1000) * remH).toFixed(2))
 
   return {
-    [HA_ENTITIES.totalPower]: {
-      entity_id: HA_ENTITIES.totalPower,
+    [DEMO_ENTITY_BINDINGS.totalPower]: {
+      entity_id: DEMO_ENTITY_BINDINGS.totalPower,
       state: String(totalPower),
       attributes: {
-        friendly_name: 'Eva Meter Reader Total effekt',
+        friendly_name: 'Main Meter Total Power',
         unit_of_measurement: 'W',
         device_class: 'power',
       },
       last_changed: iso,
       last_updated: iso,
     },
-    [HA_ENTITIES.voltage]: {
-      entity_id: HA_ENTITIES.voltage,
+    [DEMO_ENTITY_BINDINGS.voltage]: {
+      entity_id: DEMO_ENTITY_BINDINGS.voltage,
       state: String(voltage),
       attributes: {
-        friendly_name: 'Eva Meter Reader Spenning',
+        friendly_name: 'Main Meter Voltage',
         unit_of_measurement: 'V',
         device_class: 'voltage',
       },
       last_changed: iso,
       last_updated: iso,
     },
-    [HA_ENTITIES.current]: {
-      entity_id: HA_ENTITIES.current,
+    [DEMO_ENTITY_BINDINGS.current]: {
+      entity_id: DEMO_ENTITY_BINDINGS.current,
       state: String(current),
       attributes: {
-        friendly_name: 'Eva Meter Reader Strøm',
+        friendly_name: 'Main Meter Current',
         unit_of_measurement: 'A',
         device_class: 'current',
       },
       last_changed: iso,
       last_updated: iso,
     },
-    [HA_ENTITIES.cabinetTemp]: {
-      entity_id: HA_ENTITIES.cabinetTemp,
-      state: '24.8',
+    [DEMO_ENTITY_BINDINGS.cabinetTemp]: {
+      entity_id: DEMO_ENTITY_BINDINGS.cabinetTemp,
+      state: '23.4',
       attributes: {
-        friendly_name: 'Eva Meter Reader Temperatur',
+        friendly_name: 'Utility Cabinet Temp',
         unit_of_measurement: '°C',
         device_class: 'temperature',
       },
       last_changed: iso,
       last_updated: iso,
     },
-    [HA_ENTITIES.totalEnergyKwh]: {
-      entity_id: HA_ENTITIES.totalEnergyKwh,
-      state: '1842.635',
+    [DEMO_ENTITY_BINDINGS.totalEnergyKwh]: {
+      entity_id: DEMO_ENTITY_BINDINGS.totalEnergyKwh,
+      state: '1420.510',
       attributes: {
-        friendly_name: 'Eva egen total kWh',
+        friendly_name: 'Main Meter Total Energy',
         unit_of_measurement: 'kWh',
         device_class: 'energy',
       },
       last_changed: iso,
       last_updated: iso,
     },
-    [HA_ENTITIES.hourlyEnergyKwh]: {
-      entity_id: HA_ENTITIES.hourlyEnergyKwh,
+    [DEMO_ENTITY_BINDINGS.hourlyEnergyKwh]: {
+      entity_id: DEMO_ENTITY_BINDINGS.hourlyEnergyKwh,
       state: String(spentHour),
       attributes: {
-        friendly_name: 'Eva forbruk denne timen',
+        friendly_name: 'Energy This Hour',
         unit_of_measurement: 'kWh',
         device_class: 'energy',
       },
       last_changed: iso,
       last_updated: iso,
     },
-    [HA_ENTITIES.dailyEnergyKwh]: {
-      entity_id: HA_ENTITIES.dailyEnergyKwh,
-      state: '46.82',
+    [DEMO_ENTITY_BINDINGS.dailyEnergyKwh]: {
+      entity_id: DEMO_ENTITY_BINDINGS.dailyEnergyKwh,
+      state: '41.60',
       attributes: {
-        friendly_name: 'Eva forbruk i dag',
+        friendly_name: 'Energy Today',
         unit_of_measurement: 'kWh',
         device_class: 'energy',
       },
       last_changed: iso,
       last_updated: iso,
     },
-    [HA_ENTITIES.hourlyForecastKwh]: {
-      entity_id: HA_ENTITIES.hourlyForecastKwh,
+    [DEMO_ENTITY_BINDINGS.hourlyForecastKwh]: {
+      entity_id: DEMO_ENTITY_BINDINGS.hourlyForecastKwh,
       state: String(forecastHour),
       attributes: {
-        friendly_name: 'Eva prognose denne timen',
+        friendly_name: 'Hourly Forecast',
         unit_of_measurement: 'kWh',
       },
       last_changed: iso,
       last_updated: iso,
     },
-    [HA_ENTITIES.tvRoomClimate]: {
-      entity_id: HA_ENTITIES.tvRoomClimate,
+    [DEMO_ENTITY_BINDINGS.primaryClimate]: {
+      entity_id: DEMO_ENTITY_BINDINGS.primaryClimate,
       state: 'heat',
       attributes: {
-        friendly_name: 'Vegg ovn TV-rom (Namron 5401395)',
+        friendly_name: 'Living Room Heater',
         current_temperature: 21.4,
         temperature: 22.0,
         min_temp: 5,
@@ -120,53 +120,53 @@ export function createInitialDemoStates(now = new Date()): Record<string, HAEnti
       last_changed: iso,
       last_updated: iso,
     },
-    [HA_ENTITIES.tvRoomPower]: {
-      entity_id: HA_ENTITIES.tvRoomPower,
-      state: String(tvPower),
+    [DEMO_ENTITY_BINDINGS.primaryClimatePower]: {
+      entity_id: DEMO_ENTITY_BINDINGS.primaryClimatePower,
+      state: String(heaterW),
       attributes: {
-        friendly_name: 'TV-rom ovn Effekt',
+        friendly_name: 'Living Room Heater Power',
         unit_of_measurement: 'W',
         device_class: 'power',
       },
       last_changed: iso,
       last_updated: iso,
     },
-    [HA_ENTITIES.tvRoomCurrent]: {
-      entity_id: HA_ENTITIES.tvRoomCurrent,
-      state: '4.03',
+    [DEMO_ENTITY_BINDINGS.primaryClimateCurrent]: {
+      entity_id: DEMO_ENTITY_BINDINGS.primaryClimateCurrent,
+      state: '3.96',
       attributes: {
-        friendly_name: 'TV-rom ovn Strøm',
+        friendly_name: 'Living Room Heater Current',
         unit_of_measurement: 'A',
         device_class: 'current',
       },
       last_changed: iso,
       last_updated: iso,
     },
-    [HA_ENTITIES.tvRoomVoltage]: {
-      entity_id: HA_ENTITIES.tvRoomVoltage,
-      state: '232.1',
+    [DEMO_ENTITY_BINDINGS.primaryClimateVoltage]: {
+      entity_id: DEMO_ENTITY_BINDINGS.primaryClimateVoltage,
+      state: '232.0',
       attributes: {
-        friendly_name: 'TV-rom ovn Spenning',
+        friendly_name: 'Living Room Heater Voltage',
         unit_of_measurement: 'V',
         device_class: 'voltage',
       },
       last_changed: iso,
       last_updated: iso,
     },
-    [HA_ENTITIES.effektkuttPrio1]: {
-      entity_id: HA_ENTITIES.effektkuttPrio1,
+    [DEMO_ENTITY_BINDINGS.peakGuardToggle]: {
+      entity_id: DEMO_ENTITY_BINDINGS.peakGuardToggle,
       state: 'off',
       attributes: {
-        friendly_name: 'Effektkutt Prio 1',
+        friendly_name: 'Peak Guard Priority 1',
       },
       last_changed: iso,
       last_updated: iso,
     },
-    [HA_ENTITIES.savedTempTvRoom]: {
-      entity_id: HA_ENTITIES.savedTempTvRoom,
+    [DEMO_ENTITY_BINDINGS.savedTempHelper]: {
+      entity_id: DEMO_ENTITY_BINDINGS.savedTempHelper,
       state: '22.0',
       attributes: {
-        friendly_name: 'Lagret temp TV-rom',
+        friendly_name: 'Saved Heater Temp',
         unit_of_measurement: '°C',
         min: 5,
         max: 35,
@@ -175,26 +175,34 @@ export function createInitialDemoStates(now = new Date()): Record<string, HAEnti
       last_changed: iso,
       last_updated: iso,
     },
-    // Eksempel på andre enheter i oppsettet for å vise auto-discovery
-    'sensor.gang_ytre_namron_as_4512766_effekt': {
-      entity_id: 'sensor.gang_ytre_namron_as_4512766_effekt',
-      state: '18',
+    'sensor.demo_hallway_plug_power': {
+      entity_id: 'sensor.demo_hallway_plug_power',
+      state: '24',
       attributes: {
-        friendly_name: 'Gang ytre Namron 16A Smartplugg Effekt',
+        friendly_name: 'Hallway Smart Plug Power',
         unit_of_measurement: 'W',
         device_class: 'power',
       },
       last_changed: iso,
       last_updated: iso,
     },
-    'climate.soverom_panel_heater_pro': {
-      entity_id: 'climate.soverom_panel_heater_pro',
+    'climate.demo_bedroom_heater': {
+      entity_id: 'climate.demo_bedroom_heater',
       state: 'heat',
       attributes: {
-        friendly_name: 'Soverom Panel Heater Pro (WiFi/Tuya)',
-        current_temperature: 17.5,
+        friendly_name: 'Bedroom Panel Heater',
+        current_temperature: 17.8,
         temperature: 18.0,
         hvac_action: 'idle',
+      },
+      last_changed: iso,
+      last_updated: iso,
+    },
+    'light.demo_living_room': {
+      entity_id: 'light.demo_living_room',
+      state: 'on',
+      attributes: {
+        friendly_name: 'Living Room Ceiling Light',
       },
       last_changed: iso,
       last_updated: iso,
@@ -204,68 +212,59 @@ export function createInitialDemoStates(now = new Date()): Record<string, HAEnti
 
 export function createDemoPowerHistory(hoursBack = 6, now = new Date()): Record<string, HistoryPoint[]> {
   const endMs = now.getTime()
-  const stepMs = 5 * 60 * 1000 // hvert 5. minutt for jevn demo-kurve
+  const stepMs = 5 * 60 * 1000
   const count = Math.floor((hoursBack * 3600 * 1000) / stepMs)
 
   const totalPoints: HistoryPoint[] = []
-  const tvPoints: HistoryPoint[] = []
+  const heaterPoints: HistoryPoint[] = []
 
   for (let i = count; i >= 0; i--) {
     const ts = endMs - i * stepMs
     const d = new Date(ts)
     const hourFrac = d.getHours() + d.getMinutes() / 60
 
-    // Realistisk norsk døgnprofil med morgen- og ettermiddagstopp
-    const base = 1850
-    const morningPeak = 1800 * Math.exp(-Math.pow((hourFrac - 7.3) / 1.5, 2))
-    const middayLoad = 1200 * Math.exp(-Math.pow((hourFrac - 12.4) / 2.2, 2))
-    const afternoonPeak = 2400 * Math.exp(-Math.pow((hourFrac - 16.5) / 1.8, 2))
-    const ripple = Math.sin(i * 0.45) * 380 + Math.cos(i * 0.9) * 210
+    const base = 1750
+    const morningPeak = 1700 * Math.exp(-Math.pow((hourFrac - 7.3) / 1.5, 2))
+    const middayLoad = 1150 * Math.exp(-Math.pow((hourFrac - 12.4) / 2.2, 2))
+    const afternoonPeak = 2250 * Math.exp(-Math.pow((hourFrac - 16.5) / 1.8, 2))
+    const ripple = Math.sin(i * 0.45) * 340 + Math.cos(i * 0.9) * 190
 
-    const tvOn = Math.sin(i * 0.28) > -0.35
-    const tvW = tvOn ? 935 + Math.round(Math.sin(i * 0.7) * 18) : 0
+    const heaterOn = Math.sin(i * 0.28) > -0.35
+    const heaterW = heaterOn ? 920 + Math.round(Math.sin(i * 0.7) * 18) : 0
 
-    const totalW = Math.max(950, Math.round(base + morningPeak + middayLoad + afternoonPeak + ripple + (tvOn ? 350 : -200)))
+    const totalW = Math.max(
+      900,
+      Math.round(base + morningPeak + middayLoad + afternoonPeak + ripple + (heaterOn ? 300 : -180))
+    )
 
     totalPoints.push({ ts, value: totalW })
-    tvPoints.push({ ts, value: tvW })
+    heaterPoints.push({ ts, value: heaterW })
   }
 
   return {
-    [HA_ENTITIES.totalPower]: totalPoints,
-    [HA_ENTITIES.tvRoomPower]: tvPoints,
+    [DEMO_ENTITY_BINDINGS.totalPower]: totalPoints,
+    [DEMO_ENTITY_BINDINGS.primaryClimatePower]: heaterPoints,
   }
 }
 
-/**
- * Demo-månedshistorikk basert på desember 2026-tallene dokumentert i ha-oppsett.md
- * (topp 3: 6.04, 5.70, 5.64 → snitt 5.79 kW).
- */
 export function createDemoMonthlyStats(now = new Date()): HourlyStatEntry[] {
   const y = now.getFullYear()
   const m = now.getMonth()
   const today = now.getDate()
 
   const sampleDayPeaks = [
-    { day: 2, hour: 16, kwh: 6.04 },
-    { day: 5, hour: 7, kwh: 5.7 },
-    { day: 9, hour: 15, kwh: 5.64 },
-    { day: 1, hour: 11, kwh: 5.38 },
-    { day: 3, hour: 16, kwh: 5.21 },
-    { day: 6, hour: 12, kwh: 5.15 },
-    { day: 8, hour: 17, kwh: 5.12 },
-    { day: 11, hour: 6, kwh: 5.08 },
-    { day: 13, hour: 15, kwh: 5.04 },
-    { day: 4, hour: 13, kwh: 4.72 },
-    { day: 7, hour: 14, kwh: 4.65 },
-    { day: 10, hour: 16, kwh: 4.88 },
-    { day: 12, hour: 11, kwh: 4.54 },
-    { day: 14, hour: 17, kwh: 4.91 },
-    { day: 15, hour: 16, kwh: 4.62 },
+    { day: 2, hour: 16, kwh: 5.42 },
+    { day: 5, hour: 7, kwh: 5.18 },
+    { day: 9, hour: 17, kwh: 4.94 },
+    { day: 1, hour: 11, kwh: 4.72 },
+    { day: 3, hour: 16, kwh: 4.65 },
+    { day: 6, hour: 12, kwh: 4.55 },
+    { day: 8, hour: 17, kwh: 4.48 },
+    { day: 11, hour: 6, kwh: 4.35 },
   ]
 
   return sampleDayPeaks
-    .filter((p) => p.day <= Math.max(today, 15))
+    .filter((p) => p.day <= Math.max(today, 12))
     .map((p) => {
       const safeDay = Math.min(p.day, Math.max(1, today))
       const startMs = new Date(y, m, safeDay, p.hour, 0, 0, 0).getTime()

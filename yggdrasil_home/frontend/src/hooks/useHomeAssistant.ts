@@ -1,9 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { HA_ENTITIES } from '../config/haEntities'
+import {
+  autoDetectEntityBindings,
+  DEMO_ENTITY_BINDINGS,
+  EMPTY_ENTITY_BINDINGS,
+  type EntityBindings,
+} from '../config/haEntities'
 import { createDemoMonthlyStats, createDemoPowerHistory, createInitialDemoStates } from '../services/demoData'
 import { computeElviaMonthlySummary } from '../services/elvia'
 import { HAWebSocketClient } from '../services/haWebSocket'
-import { fetchServerInfo, getRelativeHaBridgeWsUrl, type ServerInfo } from '../services/serverSync'
+import {
+  fetchServerInfo,
+  fetchSharedState,
+  getRelativeHaBridgeWsUrl,
+  pushSharedState,
+  type ServerInfo,
+} from '../services/serverSync'
 import type {
   ConnectionMode,
   ConnectionStatus,
@@ -13,8 +24,10 @@ import type {
   HourlyStatEntry,
 } from '../types/ha'
 import { parseNumericState } from '../utils/format'
+import type { HAStructureSnapshot } from '../utils/haFloorplanImport'
 
-const STORAGE_KEY = 'strom_dashboard_ha_config_v1'
+const STORAGE_KEY = 'yggdrasil_ha_config_v1'
+const BINDINGS_STORAGE_KEY = 'yggdrasil_entity_bindings_v1'
 
 const DEFAULT_CONFIG: HAConnectionConfig = {
   url: 'http://homeassistant.local',
@@ -36,6 +49,21 @@ function loadSavedConfig(): HAConnectionConfig {
   }
 }
 
+function loadSavedBindings(): EntityBindings {
+  try {
+    const raw = localStorage.getItem(BINDINGS_STORAGE_KEY)
+    if (!raw) return EMPTY_ENTITY_BINDINGS
+    const parsed = JSON.parse(raw) as Partial<EntityBindings>
+    return { ...EMPTY_ENTITY_BINDINGS, ...parsed }
+  } catch {
+    return EMPTY_ENTITY_BINDINGS
+  }
+}
+
+function hasAnyBinding(b: EntityBindings): boolean {
+  return Object.values(b).some((v) => Boolean(v && v.trim()))
+}
+
 export function useHomeAssistant(historyHours: number) {
   const [serverInfo, setServerInfo] = useState<ServerInfo>({
     serverMode: false,
@@ -44,19 +72,10 @@ export function useHomeAssistant(historyHours: number) {
     version: '',
   })
   const [config, setConfig] = useState<HAConnectionConfig>(loadSavedConfig)
+  const [liveBindings, setLiveBindings] = useState<EntityBindings>(loadSavedBindings)
   const [status, setStatus] = useState<ConnectionStatus>(
     config.mode === 'live' ? 'connecting' : 'connected'
   )
-
-  // Sjekk om vi kjører som HAOS Add-on (automatisk SUPERVISOR_TOKEN uten manuelt token!)
-  useEffect(() => {
-    void fetchServerInfo().then((info) => {
-      setServerInfo(info)
-      if (info.haosManaged) {
-        setConfig((prev) => (prev.mode === 'demo' && !prev.token ? { ...prev, mode: 'live' } : prev))
-      }
-    })
-  }, [])
   const [error, setError] = useState<string | null>(null)
   const [haVersion, setHaVersion] = useState<string>('')
   const [states, setStates] = useState<Record<string, HAEntityState>>(() =>
@@ -72,82 +91,132 @@ export function useHomeAssistant(historyHours: number) {
   const [serviceBusy, setServiceBusy] = useState<string | null>(null)
 
   const clientRef = useRef<HAWebSocketClient | null>(null)
+  const liveBindingsRef = useRef(liveBindings)
+  liveBindingsRef.current = liveBindings
+
+  // Aktive sensor-koblinger: demo-ID-er i Demo-modus, brukerens/auto-oppdagede i Live-modus
+  const activeBindings: EntityBindings =
+    config.mode === 'demo' ? DEMO_ENTITY_BINDINGS : liveBindings
+
+  // Sjekk HAOS Add-on server + hent delte sensor-koblinger fra /api/storage
+  useEffect(() => {
+    void fetchServerInfo().then((info) => {
+      setServerInfo(info)
+      if (info.haosManaged) {
+        setConfig((prev) => (prev.mode === 'demo' && !prev.token ? { ...prev, mode: 'live' } : prev))
+      }
+    })
+    void fetchSharedState().then((shared) => {
+      if (shared?.bindings && typeof shared.bindings === 'object') {
+        const merged = { ...EMPTY_ENTITY_BINDINGS, ...(shared.bindings as Partial<EntityBindings>) }
+        if (hasAnyBinding(merged)) {
+          setLiveBindings(merged)
+        }
+      }
+    })
+  }, [])
+
+  const updateBindings = useCallback((next: EntityBindings) => {
+    setLiveBindings(next)
+    try {
+      localStorage.setItem(BINDINGS_STORAGE_KEY, JSON.stringify(next))
+    } catch {
+      // ignore
+    }
+    void pushSharedState({ bindings: next })
+  }, [])
+
+  const redetectBindings = useCallback(() => {
+    if (config.mode !== 'live' || Object.keys(states).length === 0) return EMPTY_ENTITY_BINDINGS
+    const detected = autoDetectEntityBindings(states)
+    updateBindings(detected)
+    return detected
+  }, [config.mode, states, updateBindings])
 
   const saveConfig = useCallback((next: HAConnectionConfig) => {
     setConfig(next)
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
     } catch {
-      // Ignorer lagringsfeil i privat modus
+      // ignore
     }
   }, [])
 
   // Hent historikk fra live HA
-  const refreshLiveHistory = useCallback(async (hours: number) => {
+  const refreshLiveHistory = useCallback(async (hours: number, bindingsOverride?: EntityBindings) => {
     const client = clientRef.current
     if (!client) return
+    const b = bindingsOverride ?? liveBindingsRef.current
+    const ids = [b.totalPower, b.primaryClimatePower].filter(Boolean)
+    if (ids.length === 0) return
+
     setHistoryLoading(true)
     try {
-      const data = await client.fetchHistory([HA_ENTITIES.totalPower, HA_ENTITIES.tvRoomPower], hours)
+      const data = await client.fetchHistory(ids, hours)
       setHistory(data)
     } catch {
-      // Behold eksisterende graf ved forbigående feil
+      // Behold eksisterende graf
     } finally {
       setHistoryLoading(false)
     }
   }, [])
 
-  // Hent månedens klokketime-statistikk for Elvia kapasitetsledd
-  const refreshLiveMonthlyStats = useCallback(async () => {
+  // Hent månedens klokketime-statistikk for kapasitetsledd
+  const refreshLiveMonthlyStats = useCallback(async (bindingsOverride?: EntityBindings) => {
     const client = clientRef.current
     if (!client) return
+    const b = bindingsOverride ?? liveBindingsRef.current
+    if (!b.totalEnergyKwh) return
     try {
-      const entries = await client.fetchMonthlyHourlyEnergy(HA_ENTITIES.totalEnergyKwh)
+      const entries = await client.fetchMonthlyHourlyEnergy(b.totalEnergyKwh)
       setMonthlyStats(entries)
     } catch {
-      // Recorder-statistikk kan mangle på helt nye sensorer
+      // ignore
     }
   }, [])
 
-  // Koble til live HA eller kjør realistisk 10-sekunders demo-loop
+  // Koble til live HA eller kjør generisk demo-simulering
   useEffect(() => {
     if (config.mode === 'demo') {
       clientRef.current?.disconnect()
       clientRef.current = null
       setStatus('connected')
       setError(null)
-      setHaVersion('Demo-simulering')
+      setHaVersion('Demo')
       setStates(createInitialDemoStates())
       setHistory(createDemoPowerHistory(historyHours))
       setMonthlyStats(createDemoMonthlyStats())
 
-      // Oppdater demo-verdier hvert 10. sekund (samme takt som Eva Meter Reader)
+      const b = DEMO_ENTITY_BINDINGS
       const timer = window.setInterval(() => {
         const now = new Date()
         const iso = now.toISOString()
         setStates((prev) => {
-          const prevTotal = parseNumericState(prev[HA_ENTITIES.totalPower]) ?? 3840
-          const prevTvClimate = prev[HA_ENTITIES.tvRoomClimate]
-          const kuttOn = prev[HA_ENTITIES.effektkuttPrio1]?.state === 'on'
-          const tvHeating =
-            prevTvClimate?.state === 'heat' &&
-            Number(prevTvClimate.attributes.temperature ?? 22) >
-              Number(prevTvClimate.attributes.current_temperature ?? 21) &&
+          const prevTotal = parseNumericState(prev[b.totalPower]) ?? 3680
+          const prevClimate = prev[b.primaryClimate]
+          const kuttOn = prev[b.peakGuardToggle]?.state === 'on'
+          const heating =
+            prevClimate?.state === 'heat' &&
+            Number(prevClimate.attributes.temperature ?? 22) >
+              Number(prevClimate.attributes.current_temperature ?? 21) &&
             !kuttOn
 
-          const tvW = tvHeating ? Math.round(925 + Math.random() * 22) : 0
-          const baseJitter = Math.round((Math.random() - 0.48) * 260)
-          const nonTvBase = Math.max(950, Math.min(4800, prevTotal - (parseNumericState(prev[HA_ENTITIES.tvRoomPower]) ?? 0) + baseJitter))
-          const nextTotal = nonTvBase + tvW
-          const voltage = Number((231.5 + Math.random() * 2.2).toFixed(1))
+          const heaterW = heating ? Math.round(910 + Math.random() * 22) : 0
+          const baseJitter = Math.round((Math.random() - 0.48) * 240)
+          const nonHeaterBase = Math.max(
+            900,
+            Math.min(4600, prevTotal - (parseNumericState(prev[b.primaryClimatePower]) ?? 0) + baseJitter)
+          )
+          const nextTotal = nonHeaterBase + heaterW
+          const voltage = Number((231.5 + Math.random() * 2.0).toFixed(1))
           const current = Number((nextTotal / voltage).toFixed(1))
 
-          const prevHour = parseNumericState(prev[HA_ENTITIES.hourlyEnergyKwh]) ?? 1.8
+          const prevHour = parseNumericState(prev[b.hourlyEnergyKwh]) ?? 1.8
           const deltaKwh = (nextTotal / 1000) * (10 / 3600)
           const nextHour = Number((prevHour + deltaKwh).toFixed(3))
-          const prevDay = parseNumericState(prev[HA_ENTITIES.dailyEnergyKwh]) ?? 46.8
+          const prevDay = parseNumericState(prev[b.dailyEnergyKwh]) ?? 41.6
           const nextDay = Number((prevDay + deltaKwh).toFixed(2))
-          const prevTotKwh = parseNumericState(prev[HA_ENTITIES.totalEnergyKwh]) ?? 1842.6
+          const prevTotKwh = parseNumericState(prev[b.totalEnergyKwh]) ?? 1420.5
           const nextTotKwh = Number((prevTotKwh + deltaKwh).toFixed(3))
 
           const remH = (3600 - (now.getMinutes() * 60 + now.getSeconds())) / 3600
@@ -155,51 +224,19 @@ export function useHomeAssistant(historyHours: number) {
 
           return {
             ...prev,
-            [HA_ENTITIES.totalPower]: {
-              ...prev[HA_ENTITIES.totalPower],
-              state: String(nextTotal),
+            [b.totalPower]: { ...prev[b.totalPower], state: String(nextTotal), last_updated: iso },
+            [b.voltage]: { ...prev[b.voltage], state: String(voltage), last_updated: iso },
+            [b.current]: { ...prev[b.current], state: String(current), last_updated: iso },
+            [b.primaryClimatePower]: { ...prev[b.primaryClimatePower], state: String(heaterW), last_updated: iso },
+            [b.primaryClimateCurrent]: {
+              ...prev[b.primaryClimateCurrent],
+              state: (heaterW / voltage).toFixed(2),
               last_updated: iso,
             },
-            [HA_ENTITIES.voltage]: {
-              ...prev[HA_ENTITIES.voltage],
-              state: String(voltage),
-              last_updated: iso,
-            },
-            [HA_ENTITIES.current]: {
-              ...prev[HA_ENTITIES.current],
-              state: String(current),
-              last_updated: iso,
-            },
-            [HA_ENTITIES.tvRoomPower]: {
-              ...prev[HA_ENTITIES.tvRoomPower],
-              state: String(tvW),
-              last_updated: iso,
-            },
-            [HA_ENTITIES.tvRoomCurrent]: {
-              ...prev[HA_ENTITIES.tvRoomCurrent],
-              state: (tvW / voltage).toFixed(2),
-              last_updated: iso,
-            },
-            [HA_ENTITIES.hourlyEnergyKwh]: {
-              ...prev[HA_ENTITIES.hourlyEnergyKwh],
-              state: String(nextHour),
-              last_updated: iso,
-            },
-            [HA_ENTITIES.dailyEnergyKwh]: {
-              ...prev[HA_ENTITIES.dailyEnergyKwh],
-              state: String(nextDay),
-              last_updated: iso,
-            },
-            [HA_ENTITIES.totalEnergyKwh]: {
-              ...prev[HA_ENTITIES.totalEnergyKwh],
-              state: String(nextTotKwh),
-              last_updated: iso,
-            },
-            [HA_ENTITIES.hourlyForecastKwh]: {
-              ...prev[HA_ENTITIES.hourlyForecastKwh],
-              state: String(nextForecast),
-              last_updated: iso,
-            },
+            [b.hourlyEnergyKwh]: { ...prev[b.hourlyEnergyKwh], state: String(nextHour), last_updated: iso },
+            [b.dailyEnergyKwh]: { ...prev[b.dailyEnergyKwh], state: String(nextDay), last_updated: iso },
+            [b.totalEnergyKwh]: { ...prev[b.totalEnergyKwh], state: String(nextTotKwh), last_updated: iso },
+            [b.hourlyForecastKwh]: { ...prev[b.hourlyForecastKwh], state: String(nextForecast), last_updated: iso },
           }
         })
       }, 10000)
@@ -207,7 +244,7 @@ export function useHomeAssistant(historyHours: number) {
       return () => window.clearInterval(timer)
     }
 
-    // Live WebSocket-tilkobling til Home Assistant (via HAOS Supervisor-bro eller direkte URL+token)
+    // Live WebSocket-tilkobling til Home Assistant (HAOS Supervisor-bro eller direkte)
     setError(null)
     setHaVersion('')
     setStates({})
@@ -219,36 +256,49 @@ export function useHomeAssistant(historyHours: number) {
       targetWsUrl,
       useBridge ? '' : config.token,
       {
-      onStatusChange: (nextStatus, errMsg) => {
-        setStatus(nextStatus)
-        setError(errMsg ?? null)
-      },
-      onInitialStates: (initialMap, version) => {
-        setStates(initialMap)
-        setHaVersion(version)
-        void refreshLiveHistory(historyHours)
-        void refreshLiveMonthlyStats()
-      },
-      onStateChanged: (entityId, newState) => {
-        setStates((prev) => ({ ...prev, [entityId]: newState }))
+        onStatusChange: (nextStatus, errMsg) => {
+          setStatus(nextStatus)
+          setError(errMsg ?? null)
+        },
+        onInitialStates: (initialMap, version) => {
+          setStates(initialMap)
+          setHaVersion(version)
 
-        // Legg nye effektpunkter direkte til live-grafen
-        if (entityId === HA_ENTITIES.totalPower || entityId === HA_ENTITIES.tvRoomPower) {
-          const val = parseNumericState(newState)
-          if (val !== null) {
-            const ts = Date.parse(newState.last_updated) || Date.now()
-            setHistory((prev) => {
-              const existing = prev[entityId] ?? []
-              const cutoff = Date.now() - historyHours * 3600 * 1000
-              const trimmed = existing.filter((p) => p.ts >= cutoff)
-              return {
-                ...prev,
-                [entityId]: [...trimmed, { ts, value: val }],
+          // Auto-oppdag relevante sensorer hvis ingen koblinger er satt ennå
+          let effectiveBindings = liveBindingsRef.current
+          if (!hasAnyBinding(effectiveBindings)) {
+            effectiveBindings = autoDetectEntityBindings(initialMap)
+            if (hasAnyBinding(effectiveBindings)) {
+              setLiveBindings(effectiveBindings)
+              try {
+                localStorage.setItem(BINDINGS_STORAGE_KEY, JSON.stringify(effectiveBindings))
+              } catch {
+                // ignore
               }
-            })
+              void pushSharedState({ bindings: effectiveBindings })
+            }
           }
-        }
-      },
+
+          void refreshLiveHistory(historyHours, effectiveBindings)
+          void refreshLiveMonthlyStats(effectiveBindings)
+        },
+        onStateChanged: (entityId, newState) => {
+          setStates((prev) => ({ ...prev, [entityId]: newState }))
+
+          const b = liveBindingsRef.current
+          if (entityId === b.totalPower || entityId === b.primaryClimatePower) {
+            const val = parseNumericState(newState)
+            if (val !== null) {
+              const ts = Date.parse(newState.last_updated) || Date.now()
+              setHistory((prev) => {
+                const existing = prev[entityId] ?? []
+                const cutoff = Date.now() - historyHours * 3600 * 1000
+                const trimmed = existing.filter((p) => p.ts >= cutoff)
+                return { ...prev, [entityId]: [...trimmed, { ts, value: val }] }
+              })
+            }
+          }
+        },
       },
       useBridge
     )
@@ -256,7 +306,6 @@ export function useHomeAssistant(historyHours: number) {
     clientRef.current = client
     client.connect()
 
-    // Oppdater langtidsstatistikk hvert 15. minutt for Elvia-beregning
     const statInterval = window.setInterval(() => {
       void refreshLiveMonthlyStats()
     }, 15 * 60 * 1000)
@@ -269,7 +318,6 @@ export function useHomeAssistant(historyHours: number) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config.mode, config.url, config.token, serverInfo.haosManaged])
 
-  // Hent historikk på nytt når brukeren endrer tidsvindu (6t / 12t / 24t)
   useEffect(() => {
     if (config.mode === 'demo') {
       setHistory(createDemoPowerHistory(historyHours))
@@ -280,19 +328,30 @@ export function useHomeAssistant(historyHours: number) {
     }
   }, [historyHours, config.mode, status, refreshLiveHistory])
 
-  // Styr TV-rom panelovn temperatur
-  const setTvRoomTemperature = useCallback(
+  const fetchHaStructure = useCallback(async (): Promise<HAStructureSnapshot | null> => {
+    if (config.mode !== 'live' || !clientRef.current) return null
+    try {
+      return await clientRef.current.fetchHaStructure()
+    } catch {
+      return null
+    }
+  }, [config.mode])
+
+  // Generisk styring av primær varme-enhet
+  const setPrimaryClimateTemp = useCallback(
     async (nextTemp: number) => {
+      const entityId = activeBindings.primaryClimate
+      if (!entityId) return
       const clamped = Math.max(5, Math.min(35, Math.round(nextTemp * 2) / 2))
       if (config.mode === 'demo') {
         setStates((prev) => {
-          const current = prev[HA_ENTITIES.tvRoomClimate]
+          const current = prev[entityId]
           if (!current) return prev
           const curRoom = Number(current.attributes.current_temperature ?? 21.4)
           const heating = current.state === 'heat' && clamped > curRoom
           return {
             ...prev,
-            [HA_ENTITIES.tvRoomClimate]: {
+            [entityId]: {
               ...current,
               attributes: {
                 ...current.attributes,
@@ -301,45 +360,44 @@ export function useHomeAssistant(historyHours: number) {
               },
               last_updated: new Date().toISOString(),
             },
-            [HA_ENTITIES.tvRoomPower]: {
-              ...prev[HA_ENTITIES.tvRoomPower],
-              state: heating ? '935' : '0',
-              last_updated: new Date().toISOString(),
-            },
+            ...(activeBindings.primaryClimatePower && prev[activeBindings.primaryClimatePower]
+              ? {
+                  [activeBindings.primaryClimatePower]: {
+                    ...prev[activeBindings.primaryClimatePower],
+                    state: heating ? '920' : '0',
+                    last_updated: new Date().toISOString(),
+                  },
+                }
+              : {}),
           }
         })
         return
       }
-
       if (!clientRef.current) return
-      setServiceBusy('tv_temp')
+      setServiceBusy('climate_temp')
       try {
-        await clientRef.current.callService(
-          'climate',
-          'set_temperature',
-          { temperature: clamped },
-          HA_ENTITIES.tvRoomClimate
-        )
+        await clientRef.current.callService('climate', 'set_temperature', { temperature: clamped }, entityId)
       } finally {
         setServiceBusy(null)
       }
     },
-    [config.mode]
+    [config.mode, activeBindings.primaryClimate, activeBindings.primaryClimatePower]
   )
 
-  // Slå TV-rom ovn av / varme
-  const setTvRoomHvacMode = useCallback(
+  const setPrimaryClimateMode = useCallback(
     async (mode: 'heat' | 'off') => {
+      const entityId = activeBindings.primaryClimate
+      if (!entityId) return
       if (config.mode === 'demo') {
         setStates((prev) => {
-          const current = prev[HA_ENTITIES.tvRoomClimate]
+          const current = prev[entityId]
           if (!current) return prev
           const target = Number(current.attributes.temperature ?? 22)
           const room = Number(current.attributes.current_temperature ?? 21.4)
           const heating = mode === 'heat' && target > room
           return {
             ...prev,
-            [HA_ENTITIES.tvRoomClimate]: {
+            [entityId]: {
               ...current,
               state: mode,
               attributes: {
@@ -348,55 +406,60 @@ export function useHomeAssistant(historyHours: number) {
               },
               last_updated: new Date().toISOString(),
             },
-            [HA_ENTITIES.tvRoomPower]: {
-              ...prev[HA_ENTITIES.tvRoomPower],
-              state: heating ? '935' : '0',
-              last_updated: new Date().toISOString(),
-            },
+            ...(activeBindings.primaryClimatePower && prev[activeBindings.primaryClimatePower]
+              ? {
+                  [activeBindings.primaryClimatePower]: {
+                    ...prev[activeBindings.primaryClimatePower],
+                    state: heating ? '920' : '0',
+                    last_updated: new Date().toISOString(),
+                  },
+                }
+              : {}),
           }
         })
         return
       }
-
       if (!clientRef.current) return
-      setServiceBusy('tv_mode')
+      setServiceBusy('climate_mode')
       try {
-        await clientRef.current.callService(
-          'climate',
-          'set_hvac_mode',
-          { hvac_mode: mode },
-          HA_ENTITIES.tvRoomClimate
-        )
+        await clientRef.current.callService('climate', 'set_hvac_mode', { hvac_mode: mode }, entityId)
       } finally {
         setServiceBusy(null)
       }
     },
-    [config.mode]
+    [config.mode, activeBindings.primaryClimate, activeBindings.primaryClimatePower]
   )
 
-  // Overstyr / veksle Effektkutt Prio 1 (input_boolean)
-  const toggleEffektkuttPrio1 = useCallback(async () => {
-    const isCurrentlyOn = states[HA_ENTITIES.effektkuttPrio1]?.state === 'on'
+  const togglePeakGuard = useCallback(async () => {
+    const toggleId = activeBindings.peakGuardToggle
+    if (!toggleId) return
+    const isCurrentlyOn = states[toggleId]?.state === 'on'
     if (config.mode === 'demo') {
       const nextOn = !isCurrentlyOn
       setStates((prev) => {
-        const climate = prev[HA_ENTITIES.tvRoomClimate]
-        const saved = parseNumericState(prev[HA_ENTITIES.savedTempTvRoom]) ?? 22
+        const climateId = activeBindings.primaryClimate
+        const climate = climateId ? prev[climateId] : undefined
+        const savedId = activeBindings.savedTempHelper
+        const saved = savedId ? parseNumericState(prev[savedId]) ?? 22 : 22
         const currentTarget = Number(climate?.attributes.temperature ?? 22)
         return {
           ...prev,
-          [HA_ENTITIES.effektkuttPrio1]: {
-            ...prev[HA_ENTITIES.effektkuttPrio1],
+          [toggleId]: {
+            ...prev[toggleId],
             state: nextOn ? 'on' : 'off',
             last_updated: new Date().toISOString(),
           },
-          [HA_ENTITIES.savedTempTvRoom]: {
-            ...prev[HA_ENTITIES.savedTempTvRoom],
-            state: nextOn ? String(currentTarget) : String(saved),
-          },
-          ...(climate
+          ...(savedId && prev[savedId]
             ? {
-                [HA_ENTITIES.tvRoomClimate]: {
+                [savedId]: {
+                  ...prev[savedId],
+                  state: nextOn ? String(currentTarget) : String(saved),
+                },
+              }
+            : {}),
+          ...(climate && climateId
+            ? {
+                [climateId]: {
                   ...climate,
                   attributes: {
                     ...climate.attributes,
@@ -404,9 +467,13 @@ export function useHomeAssistant(historyHours: number) {
                     hvac_action: nextOn ? 'idle' : 'heating',
                   },
                 },
-                [HA_ENTITIES.tvRoomPower]: {
-                  ...prev[HA_ENTITIES.tvRoomPower],
-                  state: nextOn ? '0' : '935',
+              }
+            : {}),
+          ...(activeBindings.primaryClimatePower && prev[activeBindings.primaryClimatePower]
+            ? {
+                [activeBindings.primaryClimatePower]: {
+                  ...prev[activeBindings.primaryClimatePower],
+                  state: nextOn ? '0' : '920',
                 },
               }
             : {}),
@@ -414,22 +481,20 @@ export function useHomeAssistant(historyHours: number) {
       })
       return
     }
-
     if (!clientRef.current) return
-    setServiceBusy('effektkutt')
+    setServiceBusy('peak_guard')
     try {
       await clientRef.current.callService(
         'input_boolean',
         isCurrentlyOn ? 'turn_off' : 'turn_on',
         {},
-        HA_ENTITIES.effektkuttPrio1
+        toggleId
       )
     } finally {
       setServiceBusy(null)
     }
-  }, [config.mode, states])
+  }, [config.mode, states, activeBindings])
 
-  // Generisk service-kall for valgfrie egne kort (switch, light, input_boolean, climate)
   const callEntityService = useCallback(
     async (
       domain: string,
@@ -485,7 +550,6 @@ export function useHomeAssistant(historyHours: number) {
         })
         return
       }
-
       if (!clientRef.current) return
       setServiceBusy(targetEntityId)
       try {
@@ -497,9 +561,11 @@ export function useHomeAssistant(historyHours: number) {
     [config.mode]
   )
 
-  const hourlyEnergyKwh = parseNumericState(states[HA_ENTITIES.hourlyEnergyKwh])
+  const hourlyEnergyKwh = activeBindings.hourlyEnergyKwh
+    ? parseNumericState(states[activeBindings.hourlyEnergyKwh])
+    : null
 
-  const elviaSummary = useMemo(
+  const capacitySummary = useMemo(
     () =>
       computeElviaMonthlySummary(
         monthlyStats,
@@ -513,18 +579,22 @@ export function useHomeAssistant(historyHours: number) {
     serverInfo,
     config,
     saveConfig,
+    bindings: activeBindings,
+    updateBindings,
+    redetectBindings,
     status,
     error,
     haVersion,
     states,
     history,
     historyLoading,
-    elviaSummary,
+    capacitySummary,
     serviceBusy,
-    setTvRoomTemperature,
-    setTvRoomHvacMode,
-    toggleEffektkuttPrio1,
+    setPrimaryClimateTemp,
+    setPrimaryClimateMode,
+    togglePeakGuard,
     callEntityService,
+    fetchHaStructure,
     refreshHistory: () => refreshLiveHistory(historyHours),
   }
 }

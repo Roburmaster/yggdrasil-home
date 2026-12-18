@@ -1,4 +1,4 @@
-import { ELVIA_TIERS } from '../config/haEntities'
+import { CAPACITY_TIERS } from '../config/haEntities'
 import type { ElviaMonthlySummary, ElviaPeakHour, HourlyStatEntry } from '../types/ha'
 
 const MONTHS_NB = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des']
@@ -24,10 +24,10 @@ export function formatHourRange(ms: number): string {
 }
 
 export function getElviaTier(avgKw: number) {
-  for (const t of ELVIA_TIERS) {
+  for (const t of CAPACITY_TIERS) {
     if (avgKw <= t.maxKw) return t
   }
-  return ELVIA_TIERS[ELVIA_TIERS.length - 1]
+  return CAPACITY_TIERS[CAPACITY_TIERS.length - 1]
 }
 
 /**

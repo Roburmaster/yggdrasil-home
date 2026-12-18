@@ -80,7 +80,7 @@ export function AddFloorplanNodeModal({ open, onClose, states, onAdd }: AddFloor
       setLinkedControlEntityId(e.entity_id)
     } else if (id.includes('temp')) {
       setIcon('thermostat')
-    } else if (id.includes('plug') || id.includes('4512766') || id.startsWith('switch.')) {
+    } else if (id.includes('plug') || id.startsWith('switch.')) {
       setIcon('plug')
       if (id.startsWith('switch.')) setLinkedControlEntityId(e.entity_id)
     } else if (id.includes('eva') || id.includes('meter')) {

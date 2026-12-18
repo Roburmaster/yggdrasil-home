@@ -18,7 +18,6 @@ import {
   RotateCw,
   Thermometer,
 } from 'lucide-react'
-import { HA_ENTITIES } from '../config/haEntities'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { FloorplanFloor, FloorplanNode, FloorplanNodeIcon, RoofConfig, RoofType } from '../types/floorplan'
 import type { HAEntityState } from '../types/ha'
@@ -32,6 +31,7 @@ interface House3DViewProps {
   activeFloorId: string
   roof: RoofConfig
   states: Record<string, HAEntityState>
+  mainPowerEntityId: string
   globalNodeScale: number
   stageHeightPx: number
   wideCanvas: boolean
@@ -87,6 +87,7 @@ export function House3DView({
   activeFloorId,
   roof,
   states,
+  mainPowerEntityId,
   globalNodeScale,
   stageHeightPx,
   wideCanvas,
@@ -139,7 +140,7 @@ export function House3DView({
     return () => el.removeEventListener('wheel', handleWheel)
   }, [])
 
-  const totalMeterW = parseNumericState(states[HA_ENTITIES.totalPower]) ?? 0
+  const totalMeterW = mainPowerEntityId ? parseNumericState(states[mainPowerEntityId]) ?? 0 : 0
 
   const activeFloorObj = floors.find((f) => f.id === activeFloorId) ?? floors[0]
   const aspectRatio = Math.max(0.6, Math.min(2.3, activeFloorObj.widthM / Math.max(1, activeFloorObj.heightM)))

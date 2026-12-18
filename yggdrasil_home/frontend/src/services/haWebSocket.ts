@@ -1,4 +1,11 @@
 import type { HAEntityState, HistoryPoint, HourlyStatEntry } from '../types/ha'
+import type {
+  HAAreaRegistryEntry,
+  HADeviceRegistryEntry,
+  HAEntityRegistryEntry,
+  HAFloorRegistryEntry,
+  HAStructureSnapshot,
+} from '../utils/haFloorplanImport'
 
 type PendingRequest = {
   resolve: (value: unknown) => void
@@ -389,5 +396,25 @@ export class HAWebSocketClient {
       service_data: serviceData,
       ...(targetEntityId ? { target: { entity_id: targetEntityId } } : {}),
     })
+  }
+
+  async fetchHaStructure(): Promise<HAStructureSnapshot> {
+    const safeList = async <T,>(type: string): Promise<T[]> => {
+      try {
+        const res = await this.sendCommand<T[]>({ type })
+        return Array.isArray(res) ? res : []
+      } catch {
+        return []
+      }
+    }
+
+    const [floors, areas, devices, entities] = await Promise.all([
+      safeList<HAFloorRegistryEntry>('config/floor_registry/list'),
+      safeList<HAAreaRegistryEntry>('config/area_registry/list'),
+      safeList<HADeviceRegistryEntry>('config/device_registry/list'),
+      safeList<HAEntityRegistryEntry>('config/entity_registry/list'),
+    ])
+
+    return { floors, areas, devices, entities }
   }
 }

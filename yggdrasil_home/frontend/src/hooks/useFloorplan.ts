@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { HA_ENTITIES } from '../config/haEntities'
+import { DEMO_ENTITY_BINDINGS } from '../config/haEntities'
 import { fetchSharedState, pushSharedState } from '../services/serverSync'
 import type {
   FloorplanBackground,
@@ -19,8 +19,7 @@ import {
   type RoomShapePreset,
 } from '../utils/geometry'
 
-const FLOORPLAN_STORAGE_KEY = 'strom_dashboard_floorplan_v2'
-const LEGACY_STORAGE_KEY = 'strom_dashboard_floorplan_v1'
+const FLOORPLAN_STORAGE_KEY = 'yggdrasil_floorplan_v2'
 
 const DEFAULT_ROOF: RoofConfig = {
   type: 'gable',
@@ -52,8 +51,7 @@ function normalizeRoof(raw: unknown): RoofConfig {
 const ROOM_COLORS = ['#22d3ee', '#f59e0b', '#10b981', '#8b5cf6', '#ec4899', '#3b82f6']
 
 /**
- * Redigerbar start-plantegning med 2 etasjer basert på rommene og enhetene i ha-oppsett.md.
- * Inkluderer eksempler på både rektangulære og L-formede rom med eksakte m²-mål.
+ * Helt blankt utgangspunkt (standard for nye brukere — ingen forhåndsutfylte rom eller enheter).
  */
 export function createBlankFloorplan(): FloorplanState {
   return {
@@ -75,110 +73,97 @@ export function createBlankFloorplan(): FloorplanState {
   }
 }
 
-export function resetStoredFloorplanPreset(kind: 'blank' | 'demo') {
-  const next = kind === 'blank' ? createBlankFloorplan() : createStarterFloorplan()
-  try {
-    localStorage.setItem(FLOORPLAN_STORAGE_KEY, JSON.stringify(next))
-  } catch {
-    // ignore
-  }
-  void pushSharedState({ floorplan: next })
-}
-
-export function createStarterFloorplan(): FloorplanState {
+/**
+ * Generisk 2-etasjes demo-hus (brukes KUN når brukeren eksplisitt velger Demo-modus).
+ */
+export function createDemoFloorplan(): FloorplanState {
   const floor1: FloorplanFloor = {
-    id: 'floor-1',
+    id: 'demo-floor-1',
     name: '1. etasje',
     widthM: 12.0,
-    heightM: 7.44,
+    heightM: 7.5,
     rooms: [
       {
-        id: 'gang-ytre',
-        name: 'Gang ytre (Sikringsskap)',
+        id: 'demo-hallway',
+        name: 'Hallway',
         points: rectToPolygon(4, 8, 25, 38),
         color: '#22d3ee',
       },
       {
-        id: 'tv-rom',
-        name: 'TV-rom',
-        points: rectToPolygon(31, 8, 34, 42),
+        id: 'demo-living',
+        name: 'Living Room',
+        points: [
+          { x: 31, y: 8 },
+          { x: 96, y: 8 },
+          { x: 96, y: 52 },
+          { x: 66, y: 52 },
+          { x: 66, y: 46 },
+          { x: 31, y: 46 },
+        ],
         color: '#f59e0b',
       },
       {
-        id: 'stue',
-        name: 'Stue',
-        // L-formet stue som demonstrerer faktisk romform
-        points: [
-          { x: 67, y: 8 },
-          { x: 96, y: 8 },
-          { x: 96, y: 60 },
-          { x: 76, y: 60 },
-          { x: 76, y: 46 },
-          { x: 67, y: 46 },
-        ],
-        color: '#10b981',
-      },
-      {
-        id: 'pc-rom',
-        name: 'PC-rom',
+        id: 'demo-office',
+        name: 'Office',
         points: rectToPolygon(4, 49, 25, 43),
         color: '#8b5cf6',
       },
       {
-        id: 'kjokken',
-        name: 'Kjøkken / Spisestue',
-        points: rectToPolygon(31, 53, 34, 39),
-        color: '#14b8a6',
+        id: 'demo-kitchen',
+        name: 'Kitchen',
+        points: rectToPolygon(31, 50, 34, 42),
+        color: '#10b981',
       },
       {
-        id: 'teknisk',
-        name: 'Bad / VVB',
-        points: rectToPolygon(67, 63, 29, 29),
+        id: 'demo-bath',
+        name: 'Bathroom',
+        points: rectToPolygon(67, 56, 29, 36),
         color: '#3b82f6',
       },
     ],
     nodes: [
       {
-        id: 'node-eva-hub',
-        label: 'Eva HAN Hovedmåler',
-        shortLabel: 'Eva HAN',
+        id: 'demo-node-meter',
+        label: 'Main Power Meter',
+        shortLabel: 'Meter',
         scale: 1.05,
-        entityId: HA_ENTITIES.totalPower,
+        entityId: DEMO_ENTITY_BINDINGS.totalPower,
         icon: 'meter',
         isHub: true,
         x: 11,
         y: 20,
       },
       {
-        id: 'node-namron-plug',
-        label: 'Namron 16A Smartplugg',
-        shortLabel: 'Plugg',
+        id: 'demo-node-plug',
+        label: 'Hallway Smart Plug',
+        shortLabel: 'Plug',
         scale: 0.85,
-        entityId: 'sensor.gang_ytre_namron_as_4512766_effekt',
+        entityId: 'sensor.demo_hallway_plug_power',
         icon: 'plug',
-        x: 24,
-        y: 34,
+        x: 23,
+        y: 35,
       },
       {
-        id: 'node-tv-ovn',
-        label: 'Panelovn TV-rom',
-        shortLabel: 'TV-ovn',
+        id: 'demo-node-heater',
+        label: 'Living Room Heater',
+        shortLabel: 'Heater',
         scale: 1.0,
-        entityId: HA_ENTITIES.tvRoomPower,
-        linkedControlEntityId: HA_ENTITIES.tvRoomClimate,
+        entityId: DEMO_ENTITY_BINDINGS.primaryClimatePower,
+        linkedControlEntityId: DEMO_ENTITY_BINDINGS.primaryClimate,
         icon: 'heater',
-        x: 49,
-        y: 28,
+        x: 52,
+        y: 26,
       },
       {
-        id: 'node-sikringsskap-temp',
-        label: 'Sikringsskap Temp',
-        shortLabel: 'Skap °C',
-        scale: 0.8,
-        entityId: HA_ENTITIES.cabinetTemp,
-        icon: 'thermostat',
-        x: 12,
-        y: 42,
+        id: 'demo-node-light',
+        label: 'Living Room Light',
+        shortLabel: 'Light',
+        scale: 0.85,
+        entityId: 'light.demo_living_room',
+        linkedControlEntityId: 'light.demo_living_room',
+        icon: 'light',
+        x: 80,
+        y: 28,
       },
     ],
     background: null,
@@ -186,57 +171,25 @@ export function createStarterFloorplan(): FloorplanState {
   }
 
   const floor2: FloorplanFloor = {
-    id: 'floor-2',
+    id: 'demo-floor-2',
     name: '2. etasje',
     widthM: 12.0,
-    heightM: 7.44,
+    heightM: 7.5,
     rooms: [
-      {
-        id: 'gang-2etg',
-        name: 'Trapperom / Gang',
-        points: rectToPolygon(4, 8, 25, 40),
-        color: '#22d3ee',
-      },
-      {
-        id: 'soverom',
-        name: 'Soverom',
-        points: rectToPolygon(31, 8, 36, 46),
-        color: '#ec4899',
-      },
-      {
-        id: 'soverom-2',
-        name: 'Gjesterom / Kontor',
-        points: rectToPolygon(69, 8, 27, 46),
-        color: '#8b5cf6',
-      },
-      {
-        id: 'loftstue',
-        name: 'Loftstue',
-        points: [
-          { x: 4, y: 51 },
-          { x: 67, y: 51 },
-          { x: 67, y: 92 },
-          { x: 31, y: 92 },
-          { x: 31, y: 78 },
-          { x: 4, y: 78 },
-        ],
-        color: '#10b981',
-      },
-      {
-        id: 'bad-2etg',
-        name: 'Bad 2. etg',
-        points: rectToPolygon(69, 57, 27, 35),
-        color: '#3b82f6',
-      },
+      { id: 'demo-stairs', name: 'Landing', points: rectToPolygon(4, 8, 25, 40), color: '#22d3ee' },
+      { id: 'demo-bedroom-1', name: 'Master Bedroom', points: rectToPolygon(31, 8, 36, 46), color: '#ec4899' },
+      { id: 'demo-bedroom-2', name: 'Guest Room', points: rectToPolygon(69, 8, 27, 46), color: '#8b5cf6' },
+      { id: 'demo-lounge', name: 'Upstairs Lounge', points: rectToPolygon(4, 52, 63, 40), color: '#10b981' },
+      { id: 'demo-bath-2', name: 'Bath 2F', points: rectToPolygon(69, 57, 27, 35), color: '#3b82f6' },
     ],
     nodes: [
       {
-        id: 'node-soverom-ovn',
-        label: 'Panel Heater Pro',
-        shortLabel: 'Sov-ovn',
+        id: 'demo-node-bedroom-heater',
+        label: 'Bedroom Panel Heater',
+        shortLabel: 'Bed Heat',
         scale: 0.95,
-        entityId: 'climate.soverom_panel_heater_pro',
-        linkedControlEntityId: 'climate.soverom_panel_heater_pro',
+        entityId: 'climate.demo_bedroom_heater',
+        linkedControlEntityId: 'climate.demo_bedroom_heater',
         icon: 'heater',
         x: 49,
         y: 30,
@@ -252,6 +205,19 @@ export function createStarterFloorplan(): FloorplanState {
     globalNodeScale: 0.88,
     roof: DEFAULT_ROOF,
   }
+}
+
+export function saveFloorplanDirectly(next: FloorplanState) {
+  try {
+    localStorage.setItem(FLOORPLAN_STORAGE_KEY, JSON.stringify(next))
+  } catch {
+    // ignore
+  }
+  void pushSharedState({ floorplan: next })
+}
+
+export function resetStoredFloorplanPreset(kind: 'blank' | 'demo') {
+  saveFloorplanDirectly(kind === 'blank' ? createBlankFloorplan() : createDemoFloorplan())
 }
 
 interface LegacyRoom {
@@ -286,7 +252,6 @@ function parseAnyFloorplanJson(raw: unknown): FloorplanState | null {
   if (!raw || typeof raw !== 'object') return null
   const obj = raw as Record<string, unknown>
 
-  // V2 fleretasjes format
   if (Array.isArray(obj.floors) && obj.floors.length > 0) {
     const floors: FloorplanFloor[] = obj.floors.map((f, idx) => {
       const ff = f as Record<string, unknown>
@@ -298,7 +263,7 @@ function parseAnyFloorplanJson(raw: unknown): FloorplanState | null {
         id: typeof ff.id === 'string' ? ff.id : `floor-${idx + 1}`,
         name: typeof ff.name === 'string' ? ff.name : `${idx + 1}. etasje`,
         widthM: typeof ff.widthM === 'number' && ff.widthM > 1 ? ff.widthM : 12.0,
-        heightM: typeof ff.heightM === 'number' && ff.heightM > 1 ? ff.heightM : 7.44,
+        heightM: typeof ff.heightM === 'number' && ff.heightM > 1 ? ff.heightM : 7.5,
         rooms,
         nodes,
         background: (ff.background as FloorplanBackground | null) ?? null,
@@ -317,13 +282,12 @@ function parseAnyFloorplanJson(raw: unknown): FloorplanState | null {
     return { floors, activeFloorId: activeId, globalNodeScale, roof: normalizeRoof(obj.roof) }
   }
 
-  // V1 enkeltetasje bakoverkompatibilitet
   if (Array.isArray(obj.rooms) && Array.isArray(obj.nodes)) {
     const floor: FloorplanFloor = {
       id: 'floor-1',
       name: '1. etasje',
       widthM: 12.0,
-      heightM: 7.44,
+      heightM: 7.5,
       rooms: (obj.rooms as LegacyRoom[]).map((r, idx) => normalizeRoom(r, idx)),
       nodes: obj.nodes as FloorplanNode[],
       background: (obj.background as FloorplanBackground | null) ?? null,
@@ -338,20 +302,15 @@ function parseAnyFloorplanJson(raw: unknown): FloorplanState | null {
 
 function loadFloorplan(): FloorplanState {
   try {
-    const rawV2 = localStorage.getItem(FLOORPLAN_STORAGE_KEY)
-    if (rawV2) {
-      const parsed = parseAnyFloorplanJson(JSON.parse(rawV2))
-      if (parsed) return parsed
-    }
-    const rawV1 = localStorage.getItem(LEGACY_STORAGE_KEY)
-    if (rawV1) {
-      const parsed = parseAnyFloorplanJson(JSON.parse(rawV1))
+    const raw = localStorage.getItem(FLOORPLAN_STORAGE_KEY)
+    if (raw) {
+      const parsed = parseAnyFloorplanJson(JSON.parse(raw))
       if (parsed) return parsed
     }
   } catch {
-    // fallback til starter
+    // ignore
   }
-  return createStarterFloorplan()
+  return createBlankFloorplan()
 }
 
 export function useFloorplan() {
@@ -359,7 +318,6 @@ export function useFloorplan() {
   const hydratedFromServerRef = useRef(false)
   const skipNextPushRef = useRef(false)
 
-  // Hent sentralt lagret 3D-hus / etasjer / rom fra HAOS-server ved oppstart
   useEffect(() => {
     void fetchSharedState().then((shared) => {
       hydratedFromServerRef.current = true
@@ -399,8 +357,7 @@ export function useFloorplan() {
     return () => window.clearTimeout(timer)
   }, [state])
 
-  const activeFloor =
-    state.floors.find((f) => f.id === state.activeFloorId) ?? state.floors[0]
+  const activeFloor = state.floors.find((f) => f.id === state.activeFloorId) ?? state.floors[0]
 
   const updateActiveFloor = useCallback((updater: (floor: FloorplanFloor) => FloorplanFloor) => {
     setState((prev) => ({
@@ -409,26 +366,18 @@ export function useFloorplan() {
     }))
   }, [])
 
-  // --- Etasjehåndtering ---
   const setActiveFloorId = useCallback((floorId: string) => {
     setState((prev) => ({ ...prev, activeFloorId: floorId }))
   }, [])
 
-  const addFloor = useCallback((name: string, widthM = 12.0, heightM = 7.44) => {
+  const addFloor = useCallback((name: string, widthM = 12.0, heightM = 7.5) => {
     const id = `floor-${Date.now().toString(36)}`
     const nextFloor: FloorplanFloor = {
       id,
       name: name.trim() || 'Ny etasje',
       widthM: Math.max(2, Math.min(60, widthM)),
-      heightM: Math.max(2, Math.min(40, heightM)),
-      rooms: [
-        {
-          id: `room-${Date.now().toString(36)}`,
-          name: 'Hovedrom',
-          points: rectToPolygon(15, 16, 40, 48),
-          color: '#22d3ee',
-        },
-      ],
+      heightM: Math.max(2, Math.min(45, heightM)),
+      rooms: [],
       nodes: [],
       background: null,
       showStarterRoomsOverImage: true,
@@ -454,14 +403,11 @@ export function useFloorplan() {
       const nextH = Math.max(3, Math.min(45, Number(heightM.toFixed(2))))
 
       const rescaleFloor = (f: FloorplanFloor): FloorplanFloor => {
-        if (!keepRoomM2) {
-          return { ...f, widthM: nextW, heightM: nextH }
-        }
+        if (!keepRoomM2) return { ...f, widthM: nextW, heightM: nextH }
         const rx = f.widthM / nextW
         const ry = f.heightM / nextH
         const rescalePt = (v: number, ratio: number) =>
           Math.max(1, Math.min(99, Number((50 + (v - 50) * ratio).toFixed(2))))
-
         return {
           ...f,
           widthM: nextW,
@@ -503,9 +449,7 @@ export function useFloorplan() {
         const nextH = Math.max(3, Math.min(45, Number((curFloor.heightM * factor).toFixed(2))))
 
         const rescaleFloor = (f: FloorplanFloor): FloorplanFloor => {
-          if (!keepRoomM2) {
-            return { ...f, widthM: nextW, heightM: nextH }
-          }
+          if (!keepRoomM2) return { ...f, widthM: nextW, heightM: nextH }
           const rx = f.widthM / nextW
           const ry = f.heightM / nextH
           const rescalePt = (v: number, ratio: number) =>
@@ -564,7 +508,6 @@ export function useFloorplan() {
     }))
   }, [])
 
-  // --- Noder på aktiv etasje ---
   const moveNode = useCallback(
     (nodeId: string, x: number, y: number) => {
       const cx = Math.max(2, Math.min(98, Number(x.toFixed(2))))
@@ -603,7 +546,6 @@ export function useFloorplan() {
     [updateActiveFloor]
   )
 
-  // --- Rom & Polygon-redigering på aktiv etasje ---
   const addRoom = useCallback(
     (name: string, preset: RoomShapePreset = 'rect') => {
       const id = `room-${Date.now().toString(36)}`
@@ -665,8 +607,7 @@ export function useFloorplan() {
         ...f,
         rooms: f.rooms.map((r) => {
           if (r.id !== roomId) return r
-          const next = r.points.map((p, i) => (i === vertexIndex ? { x: cx, y: cy } : p))
-          return { ...r, points: next }
+          return { ...r, points: r.points.map((p, i) => (i === vertexIndex ? { x: cx, y: cy } : p)) }
         }),
       }))
     },
@@ -679,7 +620,6 @@ export function useFloorplan() {
         ...f,
         rooms: f.rooms.map((r) => {
           if (r.id !== roomId) return r
-          // Sjekk grenser så formen ikke klemmes flat mot kanten
           let clampedDx = dx
           let clampedDy = dy
           for (const p of r.points) {
@@ -770,7 +710,6 @@ export function useFloorplan() {
     [updateActiveFloor]
   )
 
-  // --- Bakgrunn på aktiv etasje ---
   const setBackground = useCallback(
     (bg: FloorplanBackground | null) => {
       updateActiveFloor((f) => ({
@@ -796,7 +735,11 @@ export function useFloorplan() {
   }, [updateActiveFloor])
 
   const resetFloorplan = useCallback(() => {
-    setState(createStarterFloorplan())
+    setState(createBlankFloorplan())
+  }, [])
+
+  const replaceFloorplan = useCallback((next: FloorplanState) => {
+    setState(next)
   }, [])
 
   const exportJson = useCallback(() => JSON.stringify(state, null, 2), [state])
@@ -843,6 +786,7 @@ export function useFloorplan() {
     updateBackground,
     toggleShowRooms,
     resetFloorplan,
+    replaceFloorplan,
     exportJson,
     importJson,
   }

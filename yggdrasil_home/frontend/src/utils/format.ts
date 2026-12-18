@@ -1,4 +1,4 @@
-import { EXCLUDED_ENTITY_PATTERNS, PRIMARY_ENTITY_SET } from '../config/haEntities'
+import { EXCLUDED_ENTITY_PATTERNS, type EntityBindings } from '../config/haEntities'
 import type { DiscoveredPowerEntity, HAEntityState } from '../types/ha'
 
 export function parseNumericState(entity?: HAEntityState): number | null {
@@ -45,13 +45,17 @@ const POWER_UNITS = new Set(['W', 'kW', 'kWh', 'Wh', 'V', 'A'])
  * og de eksplisitt ekskluderte Eva-sensorene).
  */
 export function discoverAdditionalPowerEntities(
-  states: Record<string, HAEntityState>
+  states: Record<string, HAEntityState>,
+  bindings?: EntityBindings
 ): DiscoveredPowerEntity[] {
   const result: DiscoveredPowerEntity[] = []
+  const primarySet = new Set<string>(
+    bindings ? Object.values(bindings).filter((v): v is string => Boolean(v)) : []
+  )
 
   for (const entity of Object.values(states)) {
     const id = entity.entity_id
-    if (PRIMARY_ENTITY_SET.has(id)) continue
+    if (primarySet.has(id)) continue
     if (EXCLUDED_ENTITY_PATTERNS.some((re) => re.test(id))) continue
 
     const domain = id.split('.')[0] ?? ''

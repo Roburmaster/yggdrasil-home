@@ -1,4 +1,4 @@
-import { EXCLUDED_ENTITY_PATTERNS, HA_ENTITIES } from '../config/haEntities'
+import { EXCLUDED_ENTITY_PATTERNS, type EntityBindings } from '../config/haEntities'
 import type { HAEntityState } from '../types/ha'
 import { parseNumericState } from './format'
 
@@ -57,10 +57,11 @@ function stripPowerSuffix(objectId: string): string {
 
 function findLinkedControl(
   powerEntityId: string,
-  states: Record<string, HAEntityState>
+  states: Record<string, HAEntityState>,
+  bindings?: EntityBindings
 ): PowerConsumerItem['linkedControl'] {
-  if (powerEntityId === HA_ENTITIES.tvRoomPower) {
-    const c = states[HA_ENTITIES.tvRoomClimate]
+  if (bindings?.primaryClimatePower && powerEntityId === bindings.primaryClimatePower && bindings.primaryClimate) {
+    const c = states[bindings.primaryClimate]
     if (c) {
       const temp = typeof c.attributes.current_temperature === 'number' ? c.attributes.current_temperature : null
       const target = typeof c.attributes.temperature === 'number' ? c.attributes.temperature : null
@@ -91,8 +92,12 @@ function findLinkedControl(
   return undefined
 }
 
-export function buildPowerBreakdown(states: Record<string, HAEntityState>): PowerBreakdown {
-  const totalMeterW = parseNumericState(states[HA_ENTITIES.totalPower])
+export function buildPowerBreakdown(
+  states: Record<string, HAEntityState>,
+  bindings?: EntityBindings
+): PowerBreakdown {
+  const mainPowerId = bindings?.totalPower ?? ''
+  const totalMeterW = mainPowerId ? parseNumericState(states[mainPowerId]) : null
   const rawConsumers: Array<{
     entityId: string
     name: string
@@ -104,7 +109,7 @@ export function buildPowerBreakdown(states: Record<string, HAEntityState>): Powe
 
   for (const entity of Object.values(states)) {
     const id = entity.entity_id
-    if (id === HA_ENTITIES.totalPower) continue
+    if (mainPowerId && id === mainPowerId) continue
     if (!id.startsWith('sensor.')) continue
     if (EXCLUDED_ENTITY_PATTERNS.some((re) => re.test(id))) continue
 
@@ -121,7 +126,7 @@ export function buildPowerBreakdown(states: Record<string, HAEntityState>): Powe
       .replace(/\s+(effekt|power)$/i, '')
       .trim()
 
-    const linkedControl = findLinkedControl(id, states)
+    const linkedControl = findLinkedControl(id, states, bindings)
     if (linkedControl) linkedControlIds.add(linkedControl.entityId)
 
     rawConsumers.push({ entityId: id, name, watts, linkedControl })
