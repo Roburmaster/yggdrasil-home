@@ -5,6 +5,10 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## Unreleased
+
+- Added **Mímir · Backup**, a dedicated tab for Home Assistant backups, local project snapshots, energy exports and event logs. HA Setup now links to the tab.
+
 ## v0.1.1-alpha.2 (2026-12-18)
 
 ### Added

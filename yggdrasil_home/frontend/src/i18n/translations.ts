@@ -38,7 +38,8 @@ export const TRANSLATIONS = {
       "waiting": "Venter på oppdaterte tilstander fra Home Assistant."
     },
     archive: {
-      title: "Logger og sikkerhetskopier",
+      tab: "Mímir · Backup",
+      title: "Sikkerhetskopier og logger",
       usage: "Strømhistorikk",
       retention: "10 sekunder i 30 dager, minutter i 5 år og timer i 20 år. Målinger og beregninger er separate serier. Ikke summer dem.",
       power: "Siste effektintervall",
@@ -780,7 +781,8 @@ export const TRANSLATIONS = {
       "waiting": "Waiting for current states from Home Assistant."
     },
     archive: {
-      title: "Logs and backups",
+      tab: "Mímir · Backup",
+      title: "Backups and logs",
       usage: "Energy history",
       retention: "10 seconds for 30 days, minutes for 5 years and hours for 20 years. Recorded and estimated values are separate series. Do not add them together.",
       power: "Latest power interval",

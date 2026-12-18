@@ -72,9 +72,9 @@ CSV supports semicolon, comma and tab separators, decimal commas in quoted or se
 
 The report applies [Elvia residential tiers 1–5](https://www.elvia.no/nettleie/alt-om-nettleiepriser/nettleie-pris/) to every selected month as a comparison. A three-day average of exactly 5.00 kW starts tier 3. The separate dashboard budget is 4.9 kWh per clock hour. Existing HA automations and cut thresholds remain unchanged. Check historical tariffs independently. The report does not calculate invoice charges or synchronize imported data to a server.
 
-## Logs and backups
+## Mímir · Backup
 
-In **HA Setup → Logs and backups**, open the panel through Ingress. The development server also exposes this panel on loopback. Paired tablets cannot use the archive endpoints.
+Open the **Mímir · Backup** tab through Ingress or use the shortcut in **HA Setup**. The development server also exposes this panel on loopback. Paired tablets cannot use the archive endpoints.
 
 ### Automatic backups
 
