@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { compileVanaheimGraph } from '../../compiler/compileToHaYaml'
 import { createNewMacro } from '../../nodes/registry'
 import { VANAHEIM_TEMPLATES } from '../../nodes/templates'
-import { formatVirtualClock, parseDurationToSeconds, simulateVanaheimGraph } from '../simulateGraph'
+import {
+  formatSimulationAsText,
+  formatVirtualClock,
+  parseDurationToSeconds,
+  simulateVanaheimGraph,
+} from '../simulateGraph'
 import type { VanaheimGraph } from '../../types/graph'
 
 describe('Vanaheim Dry-Run Simulator & HA Trace path map', () => {
@@ -141,5 +146,62 @@ describe('Vanaheim Dry-Run Simulator & HA Trace path map', () => {
     })
     expect(endRun.visitedNodeIds).toContain('end_act')
     expect(endRun.visitedNodeIds).not.toContain('off1')
+
+    // Default (or :both) runs Start -> End in sequence with real clock delta
+    const bothRun = simulateVanaheimGraph(graph, {
+      triggerNodeId: 'sch1:both',
+      states: {},
+      entityOverrides: {},
+      waitOutcome: 'triggered',
+    })
+    expect(bothRun.stoppedWithError).toBe(false)
+    expect(bothRun.visitedNodeIds).toContain('off1')
+    expect(bothRun.visitedNodeIds).toContain('end_act')
+    const logTxt = formatSimulationAsText('Sim Time Nodes', bothRun, 'nb', '2026-12-19T00:30:00.000Z')
+    expect(logTxt).toContain('OK (FULLFØRT)')
+    expect(logTxt).toContain('climate.demo_heater')
+    expect(logTxt).toContain('light.demo_a')
+  })
+
+  it('flags unknown entity or invalid JSON data with actionable simulator error logs', () => {
+    const graph: VanaheimGraph = {
+      schemaVersion: 1,
+      id: 'sim_err',
+      name: 'Broken Sim',
+      enabled: true,
+      automation: { alias: 'Broken Sim', mode: 'single' },
+      variables: [],
+      macros: [],
+      nodes: [
+        { id: 't1', type: 'trigger.time', position: { x: 0, y: 0 }, config: { at: '00:20' } },
+        {
+          id: 'a1',
+          type: 'action.call_service',
+          position: { x: 250, y: 0 },
+          config: { action: 'climate.set_hvac_mode', entity_id: 'climate.nonexistent', dataJson: '{"hvac_mode":"heat"}' },
+        },
+      ],
+      edges: [
+        { id: 'e1', source: 't1', sourceHandle: 'exec_out', target: 'a1', targetHandle: 'exec_in', pinType: 'exec' },
+      ],
+    }
+
+    const res = simulateVanaheimGraph(graph, {
+      states: {
+        'climate.demo_heater': {
+          entity_id: 'climate.demo_heater',
+          state: 'off',
+          last_changed: '2026-12-19T00:00:00Z',
+          last_updated: '2026-12-19T00:00:00Z',
+          attributes: {},
+        },
+      },
+      entityOverrides: {},
+      waitOutcome: 'triggered',
+    })
+    expect(res.stoppedWithError).toBe(true)
+    const errText = formatSimulationAsText('Broken Sim', res, 'nb', '2026-12-19T00:30:00.000Z')
+    expect(errText).toContain('STOPPET MED FEIL')
+    expect(errText).toContain('climate.nonexistent')
   })
 })

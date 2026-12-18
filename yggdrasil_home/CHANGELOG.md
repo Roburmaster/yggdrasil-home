@@ -5,6 +5,14 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## Unreleased
+
+### Improved
+- **Vanaheim Simulator Start → End Schedule Walkthrough & Persistent Simulation Log:** Running the Dry-Run Simulator on `Schedule (Start → End)` now walks through both Start and End phases by default (with real clock delta between Start and End), validates missing actions, invalid JSON data, and unknown entities with clear error messages, and automatically saves simulation logs locally with 1-click **Copy log** / **Download `.txt`** and a **Saved logs** history drawer inside the Simulator.
+- **Hugin · Activity Log Duplicate Trigger Collapse:** Collapsed duplicate live `triggered` rows when Home Assistant Logbook already recorded the richer `triggered by time` entry within the same 2-second window.
+
+---
+
 ## v0.1.1-alpha.10 (2026-12-19)
 
 ### Improved

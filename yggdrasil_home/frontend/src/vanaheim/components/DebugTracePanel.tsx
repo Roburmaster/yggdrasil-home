@@ -1,16 +1,21 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
+  Download,
+  History,
   Pause,
   Play,
   RefreshCw,
   RotateCcw,
   Terminal,
+  Trash2,
   X,
 } from 'lucide-react'
 import { useLanguage } from '../../i18n/LanguageContext'
@@ -20,8 +25,51 @@ import type {
   HAEntityState,
 } from '../../types/ha'
 import { getNodeDefinition } from '../nodes/registry'
-import { formatVirtualClock, type SimulationResult } from '../simulator/simulateGraph'
+import { formatSimulationAsText, formatVirtualClock, type SimulationResult } from '../simulator/simulateGraph'
 import type { CompiledGraphResult, VanaheimGraph } from '../types/graph'
+
+interface SavedSimLogEntry {
+  id: string
+  timestampIso: string
+  graphId: string
+  graphName: string
+  stoppedWithError: boolean
+  stepCount: number
+  text: string
+}
+
+const SIM_LOGS_STORAGE_KEY = 'yggdrasil_vanaheim_sim_logs_v1'
+const MAX_SAVED_SIM_LOGS = 20
+
+function loadSavedSimLogs(): SavedSimLogEntry[] {
+  try {
+    const raw = window.localStorage.getItem(SIM_LOGS_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? (parsed as SavedSimLogEntry[]).slice(0, MAX_SAVED_SIM_LOGS) : []
+  } catch {
+    return []
+  }
+}
+
+function persistSavedSimLogs(logs: SavedSimLogEntry[]) {
+  try {
+    window.localStorage.setItem(SIM_LOGS_STORAGE_KEY, JSON.stringify(logs.slice(0, MAX_SAVED_SIM_LOGS)))
+  } catch {
+    // storage unavailable or quota exceeded
+  }
+}
+
+function downloadSimLogText(filename: string, content: string) {
+  const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 5000)
+}
 
 interface DebugTracePanelProps {
   mode: 'sim' | 'trace'
@@ -127,6 +175,51 @@ export function DebugTracePanel({
   const [traces, setTraces] = useState<HAAutomationTraceSummary[]>([])
   const [traceLoading, setTraceLoading] = useState(false)
   const [traceError, setTraceError] = useState<string | null>(null)
+  const [savedLogs, setSavedLogs] = useState<SavedSimLogEntry[]>(() => loadSavedSimLogs())
+  const [showSavedLogs, setShowSavedLogs] = useState(false)
+  const [copiedLogId, setCopiedLogId] = useState<string | null>(null)
+  const lastLoggedSimRef = useRef<SimulationResult | null>(null)
+
+  useEffect(() => {
+    if (!simulation || simulation === lastLoggedSimRef.current) return
+    lastLoggedSimRef.current = simulation
+    const timestampIso = new Date().toISOString()
+    const entry: SavedSimLogEntry = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      timestampIso,
+      graphId: graph.id,
+      graphName: graph.name || graph.id,
+      stoppedWithError: simulation.stoppedWithError,
+      stepCount: simulation.steps.length,
+      text: formatSimulationAsText(graph.name || graph.id, simulation, lang, timestampIso),
+    }
+    setSavedLogs((prev) => {
+      const next = [entry, ...prev].slice(0, MAX_SAVED_SIM_LOGS)
+      persistSavedSimLogs(next)
+      return next
+    })
+  }, [simulation, graph.id, graph.name, lang])
+
+  const currentSimLogText = useMemo(
+    () => (simulation ? formatSimulationAsText(graph.name || graph.id, simulation, lang) : ''),
+    [simulation, graph.name, graph.id, lang]
+  )
+
+  const handleCopySimText = async (id: string, text: string) => {
+    if (!text) return
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopiedLogId(id)
+      window.setTimeout(() => setCopiedLogId((cur) => (cur === id ? null : cur)), 1800)
+    } catch {
+      // clipboard unavailable
+    }
+  }
+
+  const handleClearSavedLogs = () => {
+    setSavedLogs([])
+    persistSavedSimLogs([])
+  }
 
   const handleLoadTraces = async () => {
     if (!fetchAutomationTraces || !haConnected) return
@@ -260,6 +353,27 @@ export function DebugTracePanel({
                   </button>
                   <button
                     type="button"
+                    onClick={() => void handleCopySimText('current', currentSimLogText)}
+                    className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:border-cyan-400 text-xs flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedLogId === 'current' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-cyan-300" />}
+                    <span>{copiedLogId === 'current' ? t.vanaheimCopied : t.vanaheimSimCopyLog}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadSimLogText(
+                        `vanaheim-sim-${graph.id}-${new Date().toISOString().slice(0, 10)}.txt`,
+                        currentSimLogText
+                      )
+                    }
+                    className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:border-cyan-400 text-xs flex items-center gap-1 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-cyan-300" />
+                    <span>{t.vanaheimSimDownloadLog}</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={onClearSimulation}
                     title={t.vanaheimSimReset}
                     className="p-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-400 hover:text-white cursor-pointer"
@@ -268,6 +382,18 @@ export function DebugTracePanel({
                   </button>
                 </>
               )}
+              <button
+                type="button"
+                onClick={() => setShowSavedLogs((v) => !v)}
+                className={`px-2 py-1 rounded-lg border text-xs flex items-center gap-1 cursor-pointer ${
+                  showSavedLogs
+                    ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-100'
+                    : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'
+                }`}
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>{t.vanaheimSimHistoryBtn} ({savedLogs.length})</span>
+              </button>
             </>
           )}
 
@@ -311,6 +437,9 @@ export function DebugTracePanel({
                   {triggers.flatMap((tr) =>
                     tr.type === 'trigger.schedule'
                       ? [
+                          <option key={`${tr.id}:both`} value={`${tr.id}:both`}>
+                            {tr.label || tr.id} · Start → {lang === 'nb' ? 'Slutt' : 'End'} ({String(tr.config.startAt ?? '').slice(0, 5)} → {String(tr.config.endAt ?? '').slice(0, 5)})
+                          </option>,
                           <option key={`${tr.id}:start`} value={`${tr.id}:start`}>
                             {tr.label || tr.id} · Start ({String(tr.config.startAt ?? '').slice(0, 5)})
                           </option>,
@@ -377,9 +506,72 @@ export function DebugTracePanel({
             )}
           </div>
 
-          {/* Right: Timeline & variables */}
+          {/* Right: Timeline & variables (or Saved Simulation Logs) */}
           <div className="lg:col-span-2 flex flex-col min-h-0">
-            {!simulation ? (
+            {showSavedLogs ? (
+              <div className="flex-1 flex flex-col min-h-0">
+                <div className="px-3 py-1.5 bg-slate-900/70 border-b border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-semibold text-cyan-200">
+                    {t.vanaheimSimHistoryBtn} ({savedLogs.length})
+                  </span>
+                  {savedLogs.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleClearSavedLogs}
+                      className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300 hover:text-rose-300 hover:border-rose-500/50 text-[10px] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>{t.vanaheimSimHistoryClear}</span>
+                    </button>
+                  )}
+                </div>
+                <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
+                  {savedLogs.length === 0 ? (
+                    <div className="p-6 text-center text-slate-400 text-xs">{t.vanaheimSimHistoryEmpty}</div>
+                  ) : (
+                    savedLogs.map((entry) => (
+                      <div
+                        key={entry.id}
+                        className={`rounded-lg border p-2.5 space-y-1.5 ${
+                          entry.stoppedWithError
+                            ? 'bg-rose-950/30 border-rose-500/40'
+                            : 'bg-slate-900/60 border-slate-800'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                entry.stoppedWithError
+                                  ? 'bg-rose-500/20 text-rose-200'
+                                  : 'bg-emerald-500/20 text-emerald-200'
+                              }`}
+                            >
+                              {entry.stoppedWithError ? 'FEIL' : 'OK'}
+                            </span>
+                            <span className="font-semibold text-slate-100">{entry.graphName}</span>
+                            <span className="text-slate-400 font-mono text-[10px]">
+                              {new Date(entry.timestampIso).toLocaleString()}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopySimText(entry.id, entry.text)}
+                            className="px-2 py-0.5 rounded bg-slate-950 border border-slate-700 text-slate-200 hover:border-cyan-400 text-[10px] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            {copiedLogId === entry.id ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                            <span>{copiedLogId === entry.id ? t.vanaheimCopied : t.vanaheimSimCopyLog}</span>
+                          </button>
+                        </div>
+                        <pre className="text-[10px] font-mono text-slate-200 whitespace-pre-wrap break-words leading-relaxed">
+                          {entry.text}
+                        </pre>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            ) : !simulation ? (
               <div className="flex-1 flex items-center justify-center p-4 text-slate-400 text-xs text-center">
                 {t.vanaheimSimIdleHint}
               </div>

@@ -703,36 +703,82 @@ function executeChain(
     }
 
     if (node.type === 'action.call_service') {
-      const actionName = String(node.config.action ?? 'homeassistant.turn_on').trim()
+      const actionName = String(node.config.action ?? '').trim()
       const entIn = evalInput(rt, scope, node, 'entity_in', new Set())
       const dataIn = evalInput(rt, scope, node, 'data_in', new Set())
       const entityId = String(entIn.connected ? entIn.value : node.config.entity_id ?? '').trim()
       let dataObj: Record<string, unknown> = {}
+      let invalidJsonError = ''
       if (dataIn.connected && dataIn.value && typeof dataIn.value === 'object') {
         dataObj = dataIn.value as Record<string, unknown>
       } else {
-        try {
-          const parsed = JSON.parse(String(node.config.dataJson ?? '{}'))
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) dataObj = parsed
-        } catch {
-          dataObj = {}
+        const rawJson = String(node.config.dataJson ?? '{}').trim()
+        if (rawJson) {
+          try {
+            const parsed = JSON.parse(rawJson)
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) dataObj = parsed
+            else invalidJsonError = 'JSON must be an object'
+          } catch (e) {
+            invalidJsonError = e instanceof Error ? e.message : 'Invalid JSON'
+          }
         }
       }
 
       const continueOnError = node.config.continueOnError === true
-      if (rt.options.simulateServiceError) {
+      const hasLiveStateCatalog = Object.keys(rt.options.states).length > 0
+      const unknownEntity =
+        Boolean(entityId) &&
+        hasLiveStateCatalog &&
+        !rt.virtualEntities[entityId] &&
+        !entityId.includes('{{')
+
+      const realErrorNb = !actionName
+        ? 'Mangler tjenestenavn (action) på denne noden'
+        : invalidJsonError
+          ? `Ugyldig JSON i tjenestedata (${invalidJsonError})`
+          : unknownEntity
+            ? `Ukjent entitet "${entityId}" finnes ikke i Home Assistant`
+            : ''
+      const realErrorEn = !actionName
+        ? 'Missing service name (action) on this node'
+        : invalidJsonError
+          ? `Invalid JSON in service data (${invalidJsonError})`
+          : unknownEntity
+            ? `Unknown entity "${entityId}" does not exist in Home Assistant`
+            : ''
+
+      if (realErrorNb) {
+        recordNodeValue(rt, scope, node.id, 'error', realErrorNb)
+        if (
+          !pushStep(rt, scope, node, {
+            incomingEdgeId,
+            status: 'error',
+            detailNb: `FEIL: ${realErrorNb}`,
+            detailEn: `ERROR: ${realErrorEn}`,
+            evaluatedValues: { action: actionName || '(empty)', target: entityId, error: realErrorEn },
+            serviceCall: { action: actionName || '(missing)', target: entityId || undefined, data: dataObj, continueOnError },
+          })
+        ) {
+          return
+        }
+        if (!continueOnError) {
+          rt.stopped = true
+          rt.stoppedWithError = true
+          break
+        }
+      } else if (rt.options.simulateServiceError) {
         recordNodeValue(rt, scope, node.id, 'error', continueOnError ? 'continued' : 'failed')
         if (
           !pushStep(rt, scope, node, {
             incomingEdgeId,
             status: 'error',
             detailNb: continueOnError
-              ? `[Simulert feil] ${actionName} feilet, men continue_on_error: true fortsatte`
-              : `[Simulert feil] ${actionName} feilet — automasjonen stoppet`,
+              ? `[Simulert feil — «Simuler tjenestefeil» er avkrysset] ${actionName} feilet, men continue_on_error: true fortsatte`
+              : `[Simulert feil — «Simuler tjenestefeil» er avkrysset] ${actionName} feilet — automasjonen stoppet`,
             detailEn: continueOnError
-              ? `[Simulated error] ${actionName} failed, but continue_on_error: true continued`
-              : `[Simulated error] ${actionName} failed — automation stopped`,
-            evaluatedValues: { action: actionName, continueOnError },
+              ? `[Simulated error — "Simulate service error" is checked] ${actionName} failed, but continue_on_error: true continued`
+              : `[Simulated error — "Simulate service error" is checked] ${actionName} failed — automation stopped`,
+            evaluatedValues: { action: actionName, continueOnError, simulatedErrorToggle: true },
             serviceCall: { action: actionName, target: entityId || undefined, data: dataObj, continueOnError },
           })
         ) {
@@ -934,34 +980,79 @@ export function simulateVanaheimGraph(graph: VanaheimGraph, options: SimulationO
   }
 
   if (activeTrigger) {
-    const startHandle =
-      activeTrigger.type === 'trigger.schedule'
-        ? selectedPort === 'end'
-          ? 'end_out'
-          : 'start_out'
-        : 'exec_out'
-    const schedSuffixNb =
-      activeTrigger.type === 'trigger.schedule'
-        ? startHandle === 'end_out'
-          ? ` (Slutt ${String(activeTrigger.config.endAt ?? '')})`
-          : ` (Start ${String(activeTrigger.config.startAt ?? '')})`
-        : ''
-    const schedSuffixEn =
-      activeTrigger.type === 'trigger.schedule'
-        ? startHandle === 'end_out'
-          ? ` (End ${String(activeTrigger.config.endAt ?? '')})`
-          : ` (Start ${String(activeTrigger.config.startAt ?? '')})`
-        : ''
-    recordNodeValue(rt, scope, activeTrigger.id, 'fired', true)
-    pushStep(rt, scope, activeTrigger, {
-      status: 'trigger',
-      detailNb: `Trigger utløst (${activeTrigger.label || activeTrigger.id}${schedSuffixNb})`,
-      detailEn: `Trigger fired (${activeTrigger.label || activeTrigger.id}${schedSuffixEn})`,
-      evaluatedValues: triggerEntityId
-        ? { entity_id: triggerEntityId, state: triggerNewState }
-        : { fired: true },
+    if (activeTrigger.type === 'trigger.schedule' && (selectedPort === '' || selectedPort === 'both')) {
+      const startAt = String(activeTrigger.config.startAt ?? '19:00').slice(0, 5)
+      const endAt = String(activeTrigger.config.endAt ?? '07:00').slice(0, 5)
+      const startNext = getNextExec(scope, activeTrigger.id, 'start_out')
+      const endNext = getNextExec(scope, activeTrigger.id, 'end_out')
+      recordNodeValue(rt, scope, activeTrigger.id, 'fired', true)
+
+      pushStep(rt, scope, activeTrigger, {
+        status: 'trigger',
+        detailNb: `Trigger utløst (${activeTrigger.label || activeTrigger.id} · Start ${startAt})`,
+        detailEn: `Trigger fired (${activeTrigger.label || activeTrigger.id} · Start ${startAt})`,
+        evaluatedValues: { phase: 'start', at: startAt },
+      })
+      executeChain(rt, scope, startNext)
+
+      if (!rt.stopped && endNext) {
+        const startSec = parseClockSeconds(startAt)
+        const endSec = parseClockSeconds(endAt)
+        let deltaSec = endSec - startSec
+        if (deltaSec <= 0) deltaSec += 24 * 3600
+        rt.virtualTimeSec += deltaSec
+        pushStep(rt, scope, activeTrigger, {
+          status: 'trigger',
+          detailNb: `Trigger utløst (${activeTrigger.label || activeTrigger.id} · Slutt ${endAt})`,
+          detailEn: `Trigger fired (${activeTrigger.label || activeTrigger.id} · End ${endAt})`,
+          evaluatedValues: { phase: 'end', at: endAt },
+        })
+        executeChain(rt, scope, endNext)
+      }
+    } else {
+      const startHandle =
+        activeTrigger.type === 'trigger.schedule'
+          ? selectedPort === 'end'
+            ? 'end_out'
+            : 'start_out'
+          : 'exec_out'
+      const schedSuffixNb =
+        activeTrigger.type === 'trigger.schedule'
+          ? startHandle === 'end_out'
+            ? ` (Slutt ${String(activeTrigger.config.endAt ?? '').slice(0, 5)})`
+            : ` (Start ${String(activeTrigger.config.startAt ?? '').slice(0, 5)})`
+          : ''
+      const schedSuffixEn =
+        activeTrigger.type === 'trigger.schedule'
+          ? startHandle === 'end_out'
+            ? ` (End ${String(activeTrigger.config.endAt ?? '').slice(0, 5)})`
+            : ` (Start ${String(activeTrigger.config.startAt ?? '').slice(0, 5)})`
+          : ''
+      recordNodeValue(rt, scope, activeTrigger.id, 'fired', true)
+      pushStep(rt, scope, activeTrigger, {
+        status: 'trigger',
+        detailNb: `Trigger utløst (${activeTrigger.label || activeTrigger.id}${schedSuffixNb})`,
+        detailEn: `Trigger fired (${activeTrigger.label || activeTrigger.id}${schedSuffixEn})`,
+        evaluatedValues: triggerEntityId
+          ? { entity_id: triggerEntityId, state: triggerNewState }
+          : { fired: true },
+      })
+      executeChain(rt, scope, getNextExec(scope, activeTrigger.id, startHandle))
+    }
+  } else {
+    rt.stoppedWithError = true
+    rt.steps.push({
+      stepIndex: 0,
+      nodeId: '_graph',
+      nodeType: 'graph',
+      nodeLabel: graph.name,
+      status: 'error',
+      virtualTimeSec: 0,
+      detailNb: 'FEIL: Grafen har ingen aktiv trigger-node å starte simuleringen fra.',
+      detailEn: 'ERROR: Graph has no active trigger node to start simulation from.',
+      evaluatedValues: {},
+      variablesSnapshot: { ...rt.variables },
     })
-    executeChain(rt, scope, getNextExec(scope, activeTrigger.id, startHandle))
   }
 
   return {
@@ -974,4 +1065,40 @@ export function simulateVanaheimGraph(graph: VanaheimGraph, options: SimulationO
     stoppedWithError: rt.stoppedWithError,
     truncated: rt.truncated,
   }
+}
+
+function parseClockSeconds(raw: string): number {
+  const parts = raw.trim().split(':').map(Number)
+  if (parts.length >= 2 && parts.every((n) => Number.isFinite(n))) {
+    return parts[0] * 3600 + parts[1] * 60 + (parts[2] ?? 0)
+  }
+  return 0
+}
+
+export function formatSimulationAsText(
+  graphName: string,
+  sim: SimulationResult,
+  lang: 'nb' | 'en',
+  timestampIso = new Date().toISOString()
+): string {
+  const status = sim.stoppedWithError
+    ? lang === 'nb'
+      ? 'STOPPET MED FEIL'
+      : 'STOPPED WITH ERROR'
+    : lang === 'nb'
+      ? 'OK (FULLFØRT)'
+      : 'OK (COMPLETED)'
+  const lines: string[] = [
+    `[${timestampIso}] Vanaheim Simulator · ${graphName} · ${status} · ${sim.steps.length} ${lang === 'nb' ? 'steg' : 'steps'} (${formatVirtualClock(sim.totalVirtualTimeSec)})`,
+  ]
+  for (const step of sim.steps) {
+    const detail = lang === 'nb' ? step.detailNb : step.detailEn
+    const svc = step.serviceCall
+      ? ` | ${step.serviceCall.action}${step.serviceCall.target ? ` -> ${step.serviceCall.target}` : ''}${step.serviceCall.data && Object.keys(step.serviceCall.data).length > 0 ? ` ${JSON.stringify(step.serviceCall.data)}` : ''}`
+      : ''
+    lines.push(
+      `  #${step.stepIndex + 1} [${formatVirtualClock(step.virtualTimeSec)}] [${step.status.toUpperCase()}] ${step.nodeLabel} (${step.nodeId}): ${detail}${svc}`
+    )
+  }
+  return lines.join('\n')
 }

@@ -87,9 +87,14 @@ export function normalizeLogbookEvents(
       ev.context_name ||
       (ev.context_domain && ev.context_service ? `${ev.context_domain}.${ev.context_service}` : '')
 
-    // Deduplicate events for the same entity & summary within a 2-second bucket (live vs Recorder)
+    // Deduplicate events for the same entity & summary within a 2-second bucket (live vs Recorder).
+    // Collapse generic live "triggered" when HA Logbook already recorded "triggered by ...".
     const bucket = Math.floor(timeMs / 2000)
-    const dedupKey = `${bucket}|${entityId || name}|${ev.state ?? ''}|${ev.message ?? ''}`
+    const msgNorm =
+      domain === 'automation' && (ev.message ?? '').toLowerCase().startsWith('triggered')
+        ? 'triggered'
+        : (ev.message ?? '')
+    const dedupKey = `${bucket}|${entityId || name}|${ev.state ?? ''}|${msgNorm}`
     if (seen.has(dedupKey)) continue
     seen.add(dedupKey)
 

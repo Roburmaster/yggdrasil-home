@@ -51,6 +51,13 @@ describe('Hugin activity log', () => {
         entity_id: 'climate.demo_heater',
         state: 'off',
       },
+      {
+        when: t0 - 60 + 0.4,
+        domain: 'automation',
+        entity_id: 'automation.demo_sched',
+        name: 'Night Schedule',
+        message: 'triggered',
+      },
     ]
 
     const entries = normalizeLogbookEvents(history, live, states, 'nb')
