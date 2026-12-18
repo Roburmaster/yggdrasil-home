@@ -12,6 +12,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ### Improved
 - **Clean 2-Row Navigation Layout:** Separated top-level **System modules** (`2D/3D Floorplan`, `Power Consumers`, `Smart Load Control`, `Vanaheim`, `Heimdall`, `Hugin · Log`, `Mímir · Backup`) into the top row and **User custom views** (`Overview`, custom views, `+ New view`, and view controls) into the bottom row.
+- **Clean `HH:MM` Clock-Time Inputs in Vanaheim:** Updated clock-time nodes (`Time of Day`, `Schedule`, `Wait Until Time`, `In Time Window?`) to use native `HH:MM` time pickers and display `23:00` instead of `23:00:00` in the UI while compiling cleanly to HA Core `HH:MM:00`.
 - **Restart-Proof Chained Time Automations in Vanaheim:** Linear chains using `Time of Day → Actions → Wait Until Time → Actions` (including multiple chained time waits) are now automatically compiled into independent native Home Assistant `time` triggers with `choose:` routing instead of volatile in-memory `wait_for_trigger` pauses — surviving HA Core restarts, automation reloads, and re-deploys seamlessly. Conditional/event-triggered `Wait Until Time` nodes continue to use `wait_for_trigger` and now emit an explicit restart warning diagnostic.
 
 ---

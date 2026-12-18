@@ -71,9 +71,9 @@ function summarizeNodeConfig(node: VanaheimNode, pinCtx: NodePinContext): string
       return parts.length ? `${entity} (${parts.join(', ')})` : entity
     }
     case 'trigger.time':
-      return `@ ${String(cfg.at ?? '07:00:00')}`
+      return `@ ${String(cfg.at ?? '07:00').slice(0, 5)}`
     case 'trigger.schedule':
-      return `${String(cfg.startAt ?? '19:00:00').slice(0, 5)} → ${String(cfg.endAt ?? '07:00:00').slice(0, 5)}`
+      return `${String(cfg.startAt ?? '19:00').slice(0, 5)} → ${String(cfg.endAt ?? '07:00').slice(0, 5)}`
     case 'trigger.event':
       return String(cfg.event_type ?? '').trim() || 'event'
     case 'trigger.virtual_button': {

@@ -534,9 +534,10 @@ export function NodeInspector({
             {/* Trigger: Time */}
             {selectedNode.type === 'trigger.time' && (
               <div>
-                <label className="block text-[11px] font-medium text-slate-400 mb-1">at (HH:MM:SS)</label>
+                <label className="block text-[11px] font-medium text-slate-400 mb-1">at (HH:MM)</label>
                 <input
-                  value={String(selectedNode.config.at ?? '07:00:00')}
+                  type="time"
+                  value={String(selectedNode.config.at ?? '07:00').slice(0, 5)}
                   onChange={(e) => setConfig({ at: e.target.value })}
                   className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
                 />
@@ -571,8 +572,8 @@ export function NodeInspector({
                         {t.vanaheimScheduleStart}
                       </label>
                       <input
-                        value={String(selectedNode.config.startAt ?? '19:00:00')}
-                        placeholder="19:00:00"
+                        type="time"
+                        value={String(selectedNode.config.startAt ?? '19:00').slice(0, 5)}
                         onChange={(e) => setConfig({ startAt: e.target.value })}
                         className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
                       />
@@ -582,8 +583,8 @@ export function NodeInspector({
                         {t.vanaheimScheduleEnd}
                       </label>
                       <input
-                        value={String(selectedNode.config.endAt ?? '07:00:00')}
-                        placeholder="07:00:00"
+                        type="time"
+                        value={String(selectedNode.config.endAt ?? '07:00').slice(0, 5)}
                         onChange={(e) => setConfig({ endAt: e.target.value })}
                         className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
                       />
@@ -952,11 +953,11 @@ export function NodeInspector({
               <>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                    {t.vanaheimWaitUntilAt} (HH:MM:SS)
+                    {t.vanaheimWaitUntilAt} (HH:MM)
                   </label>
                   <input
-                    value={String(selectedNode.config.at ?? '21:00:00')}
-                    placeholder="21:00:00"
+                    type="time"
+                    value={String(selectedNode.config.at ?? '21:00').slice(0, 5)}
                     onChange={(e) => setConfig({ at: e.target.value })}
                     className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
                   />
@@ -1156,19 +1157,19 @@ export function NodeInspector({
                 <>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-400 mb-1">after (Fra kl.)</label>
+                      <label className="block text-[11px] font-medium text-slate-400 mb-1">after (HH:MM)</label>
                       <input
-                        value={String(selectedNode.config.after ?? '19:00:00')}
-                        placeholder="19:00:00"
+                        type="time"
+                        value={String(selectedNode.config.after ?? '19:00').slice(0, 5)}
                         onChange={(e) => setConfig({ after: e.target.value })}
                         className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-400 mb-1">before (Til kl.)</label>
+                      <label className="block text-[11px] font-medium text-slate-400 mb-1">before (HH:MM)</label>
                       <input
-                        value={String(selectedNode.config.before ?? '07:00:00')}
-                        placeholder="07:00:00"
+                        type="time"
+                        value={String(selectedNode.config.before ?? '07:00').slice(0, 5)}
                         onChange={(e) => setConfig({ before: e.target.value })}
                         className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
                       />

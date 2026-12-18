@@ -162,7 +162,7 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
     titleEn: 'Time of Day',
     subtitleNb: 'Utløses på et fast tidspunkt',
     subtitleEn: 'Fires at a specific time of day',
-    defaultConfig: () => ({ at: '07:00:00' }),
+    defaultConfig: () => ({ at: '07:00' }),
     getPins: () => [
       { id: 'exec_out', labelNb: 'Kjør', labelEn: 'Exec', type: 'exec', direction: 'out' },
     ],
@@ -175,8 +175,8 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
     subtitleNb: 'Start kl. X og slutt kl. Z (overlever HA-omstart)',
     subtitleEn: 'Start at X and end at Z (survives HA restarts)',
     defaultConfig: () => ({
-      startAt: '19:00:00',
-      endAt: '07:00:00',
+      startAt: '19:00',
+      endAt: '07:00',
       weekdays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
     }),
     getPins: () => [
@@ -391,7 +391,7 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
     subtitleNb: 'Pauser kjeden frem til et klokkeslett (Inn → Neste)',
     subtitleEn: 'Pauses flow until a specific clock time (In → Next)',
     defaultConfig: () => ({
-      at: '21:00:00',
+      at: '21:00',
       timeout: '',
       continueOnTimeout: true,
     }),
@@ -443,8 +443,8 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
     subtitleNb: 'Sann når klokken er mellom Fra og Til (til If / Else)',
     subtitleEn: 'True when current time is between After and Before',
     defaultConfig: () => ({
-      after: '19:00:00',
-      before: '07:00:00',
+      after: '19:00',
+      before: '07:00',
       weekdays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
     }),
     getPins: () => [
