@@ -6,6 +6,19 @@
 >
 > **Status: Alpha 0.1 (`experimental`)** — Core architecture, 2D/3D multi-floor house engine, HA Floor/Area auto-import, custom view builder, central sync, and the real-time Energy & Peak Guard module are live. Additional whole-home modules are planned next.
 
+## Smart load control
+
+Open **Smart load control** from the navigation bar or Peak Guard. Drafts stay in the current tab until reload or a change of meter bindings or mode. The wizard sends no device commands. Demo mode is preview-only.
+
+1. Choose an hourly budget and verify both whole-home sensors. Use instantaneous power in W or kW and energy since the top of the hour in Wh or kWh. The second must reset every clock hour. Use a Home Assistant hourly Utility Meter if needed. The add-on fallback cannot replace HA sensors for independent operation.
+2. Add only loads you can safely defer. Enter normal running watts, not standby power. Drag or use arrows to place the first load to pause at the top. Unlisted devices are excluded. Use single-setpoint Celsius thermostats in heat mode or switches explicitly approved for automatic restart. Avoid critical equipment. A manual thermostat target change or a switch turned back on releases the pause when observed. A switch already paused cannot signal a manual request to stay off through its unchanged state.
+3. Try a sample hour or the last seven days of available home history. Historical data comes from the existing dashboard meter history, independent of the wizard selectors. Each complete hour is modeled separately with constant demand and all selected devices initially available. The estimate omits actual device activity, comfort and rebound. It cannot predict savings or guarantee a tariff tier.
+4. Before installation, disable conflicting automations including legacy Peak Guard for the same devices. Download the package and review it privately. With HA packages enabled via `homeassistant.packages: !include_dir_named packages` (nested under `homeassistant`), place `yggdrasil_load_control.yaml` in the packages directory. Check HA configuration and restart. Verify the helper IDs and turn on `input_boolean.yggdrasil_load_control` in HA. Leave the automation enabled for recovery. The helper starts off after every restart.
+
+HA Core projects the current hour from energy spent and the remaining time at current power. It pauses at most one eligible device each minute and rechecks demand. Thermostats keep their mode and receive a lower target only above the comfort threshold. Normal recovery considers loads in reverse order with 0.1 kWh headroom after the estimated load returns. A ten-minute cooldown also applies after helper initialization.
+
+A timeout, low room reading, disabling control, or missing or stale meter data (five minutes) prioritizes restoration, possibly for several devices together. Deadlines and saved targets use HA helpers. Recovery depends on HA, intact helpers and reachable devices. Check actual device states after failures. Before replacing or removing the package, turn the helper off and wait for all devices to recover and all `input_number.ygg_load_*` deadlines to return to zero.
+
 ## Heimdall system health
 
 Open **Heimdall** to search findings by name, entity ID or source. Counts refer to entities. A single device can expose several entities. The 3D house marks affected nodes and linked controls with an amber exclamation mark. Missing references are checked against configured bindings, dashboard cards and the floorplan after Home Assistant supplies its state list.

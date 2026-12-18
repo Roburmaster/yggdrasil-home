@@ -1,0 +1,111 @@
+import type { HAEntityState, HourlyStatEntry } from '../types/ha'
+
+export interface Load {
+  id: string
+  watts: number
+  minutes: number
+  floor: number
+  approved: boolean
+}
+export interface Plan {
+  limit: number
+  power: string
+  energy: string
+  loads: Load[]
+}
+export type States = Record<string, HAEntityState>
+export const master = 'input_boolean.yggdrasil_load_control'
+export const climate = (id: string) => id.startsWith('climate.')
+export const key = (id: string) => 'ygg_load_' + id.replace('.', '_')
+export const deadline = (id: string) => 'input_number.' + key(id)
+export const safeId = (id: string) => /^(climate|switch)\.[a-z0-9_]{1,120}$/.test(id)
+export const reserve = 0.1
+export const cooldown = 600
+
+export function validLoad(l: Load) {
+  return safeId(l.id) && Number.isInteger(l.watts) && l.watts >= 10 && l.watts <= 25000 &&
+    Number.isInteger(l.minutes) && l.minutes >= 5 && l.minutes <= 60 &&
+    (climate(l.id) ? Number.isInteger(l.floor) && l.floor >= 12 && l.floor <= 25 : l.approved === true)
+}
+
+export function validPlan(p: Plan) {
+  return Number.isFinite(p.limit) && p.limit >= 0.5 && p.limit <= 100 &&
+    [p.power, p.energy].every(id => /^sensor\.[a-z0-9_]{1,120}$/.test(id)) && p.power !== p.energy &&
+    p.loads.length > 0 && p.loads.length <= 12 && p.loads.every(validLoad) &&
+    new Set(p.loads.map(l => l.id)).size === p.loads.length
+}
+
+export function reading(s: HAEntityState | undefined, power: boolean, now: number) {
+  if (!s?.state.trim() || !Number.isFinite(Number(s.state))) return null
+  const age = now - Date.parse(s.last_updated)
+  if (!(age >= 0 && age <= 300000)) return null
+  const unit = s.attributes.unit_of_measurement
+  const value = Number(s.state)
+  if (!power && value < 0) return null
+  if (unit === (power ? 'W' : 'Wh')) return value / 1000
+  return unit === (power ? 'kW' : 'kWh') ? value : null
+}
+
+export function ready(l: Load, s?: HAEntityState) {
+  if (!s || !validLoad(l)) return false
+  if (!climate(l.id)) return s.state === 'on'
+  const a = s.attributes
+  return s.state === 'heat' && typeof a.temperature === 'number' && a.temperature > l.floor && a.temperature <= 35 &&
+    typeof a.current_temperature === 'number' && a.current_temperature > l.floor + 0.5 &&
+    Number(a.min_temp ?? 12) <= l.floor && (!a.hvac_action || a.hvac_action === 'heating')
+}
+
+export function eligible(l: Load, states: States, now: Date) {
+  const timer = states[deadline(l.id)]
+  return ready(l, states[l.id]) && (!timer || (timer.state.trim() !== '' && Number(timer.state) === 0 &&
+    now.getTime() - Date.parse(timer.last_changed) >= cooldown * 1000))
+}
+
+export function preview(plan: Plan, states: States, now: Date) {
+  const kw = reading(states[plan.power], true, now.getTime())
+  const spent = reading(states[plan.energy], false, now.getTime())
+  if (kw === null || spent === null) return null
+  const hours = (3600 - now.getMinutes() * 60 - now.getSeconds()) / 3600
+  const forecast = spent + Math.max(kw, 0) * hours
+  const excessW = (forecast - plan.limit) * 1000 / hours
+  const required = Math.max(0, Math.min(Math.ceil(kw * 1000), Math.ceil(excessW - 1e-8)))
+  const candidates = plan.loads.filter(l => eligible(l, states, now))
+  return { forecast, required, next: required ? candidates[0] : undefined, spent }
+}
+
+// Counterfactual only. Hourly totals cannot establish the actual duty cycle of individual loads.
+// Replay a flat baseline per observed hour with all selected loads assumed available at its start.
+export function replay(plan: Plan, rows: HourlyStatEntry[]) {
+  let above = 0, within = 0, count = 0, simulated = 0
+  for (const row of rows) {
+    if (row.endMs - row.startMs !== 3600000 || !Number.isFinite(row.kwh) || row.kwh < 0) continue
+    count++
+    if (row.kwh <= plan.limit) { simulated += row.kwh; continue }
+    above++
+    let spent = 0
+    const resumes = plan.loads.map(() => 0)
+    const blocked = plan.loads.map(() => 0)
+    const demand = () => Math.max(0, row.kwh - plan.loads.reduce((sum, l, i) => sum + (resumes[i] ? l.watts / 1000 : 0), 0))
+    for (let minute = 0; minute < 60; minute++) {
+      const remaining = (60 - minute) / 60
+      const forecast = spent + demand() * remaining
+      const due = resumes.findIndex(t => t > 0 && t <= minute)
+      let recover = -1
+      plan.loads.forEach((l, i) => {
+        if (resumes[i] && forecast + l.watts / 1000 * remaining <= plan.limit - reserve) recover = i
+      })
+      const restore = due >= 0 ? due : recover
+      if (restore >= 0) {
+        resumes[restore] = 0
+        blocked[restore] = minute + cooldown / 60
+      } else if (forecast > plan.limit && demand() > 0) {
+        const cut = resumes.findIndex((t, i) => !t && blocked[i] <= minute)
+        if (cut >= 0) resumes[cut] = minute + plan.loads[cut].minutes
+      }
+      spent += demand() / 60
+    }
+    simulated += spent
+    if (spent <= plan.limit + 1e-9) within++
+  }
+  return { count, above, within, simulated }
+}

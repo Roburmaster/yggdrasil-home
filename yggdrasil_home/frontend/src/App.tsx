@@ -44,6 +44,7 @@ import { WelcomeSetupView } from './components/WelcomeSetupView'
 const ArchivePanel = lazy(() => import('./components/ArchivePanel'))
 const Heimdall = lazy(() => import('./components/Heimdall'))
 const VanaheimView = lazy(() => import('./vanaheim/VanaheimView'))
+const LoadWizard = lazy(() => import('./components/LoadWizard'))
 const PeakGuardPackageModal = lazy(() => import('./components/PeakGuardPackageModal'))
 import { EFFEKTVAKT_RULES } from './config/haEntities'
 import { useDashboardLayout } from './hooks/useDashboardLayout'
@@ -66,6 +67,7 @@ export function App() {
   const { lang, setLang, t, locale } = useLanguage()
   const [historyHours, setHistoryHours] = useState(6)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [loadOpen, setLoadOpen] = useState<boolean | null>(null)
   const [packageModalOpen, setPackageModalOpen] = useState(false)
   const [addCardOpen, setAddCardOpen] = useState(false)
   const [newViewOpen, setNewViewOpen] = useState(false)
@@ -592,6 +594,7 @@ export function App() {
       case 'effektvakt':
         return (
           <EffektvaktCard
+            onLoadPlan={() => setLoadOpen(true)}
             effektkuttEntity={bindings.peakGuardToggle ? states[bindings.peakGuardToggle] : undefined}
             savedTempEntity={bindings.savedTempHelper ? states[bindings.savedTempHelper] : undefined}
             tvClimate={bindings.primaryClimate ? states[bindings.primaryClimate] : undefined}
@@ -887,6 +890,11 @@ export function App() {
                   {powerBreakdown.activeCount}
                 </span>
               )}
+            </button>
+
+            <button type="button" onClick={() => setLoadOpen(true)}
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border border-teal-500/35 bg-teal-500/10 text-teal-200 hover:border-teal-300 cursor-pointer">
+              <Zap size={14}/>{t.loadControl.title}
             </button>
 
             {/* Egen knapp for 2D/3D Energikart */}
@@ -1226,6 +1234,14 @@ export function App() {
         onResetEnergy={resetEnergyCounters}
         onOpenYamlPackage={() => setPackageModalOpen(true)}
       />
+
+      {loadOpen !== null && (
+        <Suspense fallback={null}>
+          <LoadWizard key={JSON.stringify([config.mode, bindings.totalPower, bindings.hourlyEnergyKwh])}
+            open={loadOpen} close={() => setLoadOpen(false)} states={states} now={now}
+            bindings={bindings} demo={config.mode === 'demo'} connected={healthReady} load={loadAuditHours}/>
+        </Suspense>
+      )}
 
       {packageModalOpen && (
         <Suspense fallback={null}>
