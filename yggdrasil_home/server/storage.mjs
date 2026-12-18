@@ -12,6 +12,11 @@ const validators = {
     value.views.every(view => record(view) && Array.isArray(view.cards) && view.cards.every(record)),
   bindings: value => record(value) && Object.values(value).every(id => typeof id === 'string'),
   lang: value => value === 'en' || value === 'nb',
+  // Ratatosk inbox acknowledgement: a timestamp (seconds) and up to 500 dismissed device ids.
+  ratatosk: value => record(value) && Number.isFinite(value.acknowledgedAt) && value.acknowledgedAt >= 0 &&
+    Array.isArray(value.dismissed) && value.dismissed.length <= 500 &&
+    value.dismissed.every(id => typeof id === 'string' && id.length <= 128) &&
+    Object.keys(value).every(key => key === 'acknowledgedAt' || key === 'dismissed'),
 }
 
 function validFields(data) {

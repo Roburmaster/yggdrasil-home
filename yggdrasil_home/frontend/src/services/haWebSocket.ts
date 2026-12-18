@@ -19,6 +19,7 @@ import type {
   HAFloorRegistryEntry,
   HAStructureSnapshot,
 } from '../utils/haFloorplanImport'
+import type { RatatoskDevice, ZhaDevice, ZhaPermitEvent } from '../ratatosk/types'
 
 type PendingRequest = {
   resolve: (value: unknown) => void
@@ -53,6 +54,7 @@ export class HAWebSocketClient {
   private ws: WebSocket | null = null
   private msgId = 1
   private pending = new Map<number, PendingRequest>()
+  private subscriptions = new Map<number, (event: unknown) => void>()
   private subscriptionId: number | null = null
   private reconnectTimer: number | null = null
   private pingTimer: number | null = null
@@ -171,6 +173,8 @@ export class HAWebSocketClient {
   }
 
   private rejectAllPending(err: Error) {
+    // Subscriptions die with the socket; callers subscribe again after reconnecting.
+    this.subscriptions.clear()
     for (const req of this.pending.values()) {
       req.reject(err)
     }
@@ -219,6 +223,11 @@ export class HAWebSocketClient {
       return
     }
 
+    if (type === 'event' && typeof msg.id === 'number') {
+      this.subscriptions.get(msg.id)?.(msg.event)
+      return
+    }
+
     if (type === 'result' && typeof msg.id === 'number') {
       const req = this.pending.get(msg.id)
       if (!req) return
@@ -254,6 +263,33 @@ export class HAWebSocketClient {
         reject,
       })
       this.ws.send(JSON.stringify({ id, ...payload }))
+    })
+  }
+
+  /**
+   * Starts a Home Assistant subscription command (e.g. subscribe_events, zha/devices/permit).
+   * Resolves once HA accepts it, with a function that ends the subscription.
+   */
+  subscribe(payload: Record<string, unknown>, onEvent: (event: unknown) => void): Promise<() => Promise<void>> {
+    return new Promise((resolve, reject) => {
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+        reject(new Error('Ikke tilkoblet Home Assistant'))
+        return
+      }
+      const id = this.msgId++
+      const ws = this.ws
+      this.subscriptions.set(id, onEvent)
+      this.pending.set(id, {
+        resolve: () => resolve(async () => {
+          if (!this.subscriptions.delete(id) || this.ws !== ws) return
+          await this.sendCommand({ type: 'unsubscribe_events', subscription: id }).catch(() => undefined)
+        }),
+        reject: (err) => {
+          this.subscriptions.delete(id)
+          reject(err)
+        },
+      })
+      ws.send(JSON.stringify({ id, ...payload }))
     })
   }
 
@@ -433,6 +469,54 @@ export class HAWebSocketClient {
     ])
 
     return { floors, areas, devices, entities }
+  }
+
+  // ---------- Ratatosk (device discovery, ZHA network map, pairing) ----------
+
+  async listDeviceRegistry(): Promise<RatatoskDevice[]> {
+    const res = await this.sendCommand<RatatoskDevice[]>({ type: 'config/device_registry/list' })
+    return Array.isArray(res) ? res : []
+  }
+
+  async listAreaRegistry(): Promise<HAAreaRegistryEntry[]> {
+    const res = await this.sendCommand<HAAreaRegistryEntry[]>({ type: 'config/area_registry/list' })
+    return Array.isArray(res) ? res : []
+  }
+
+  async listEntityRegistry(): Promise<HAEntityRegistryEntry[]> {
+    const res = await this.sendCommand<HAEntityRegistryEntry[]>({ type: 'config/entity_registry/list' })
+    return Array.isArray(res) ? res : []
+  }
+
+  async watchRegistries(onChange: () => void): Promise<() => Promise<void>> {
+    const stops = await Promise.all(
+      ['device_registry_updated', 'entity_registry_updated', 'area_registry_updated'].map(event_type =>
+        this.subscribe({ type: 'subscribe_events', event_type }, () => onChange())
+      )
+    )
+    return async () => {
+      await Promise.all(stops.map(stop => stop()))
+    }
+  }
+
+  async updateDeviceRegistry(deviceId: string, update: { name_by_user?: string | null; area_id?: string | null }) {
+    await this.sendCommand({ type: 'config/device_registry/update', device_id: deviceId, ...update })
+  }
+
+  async fetchZhaDevices(): Promise<ZhaDevice[]> {
+    const res = await this.sendCommand<ZhaDevice[]>({ type: 'zha/devices' })
+    return Array.isArray(res) ? res : []
+  }
+
+  async updateZhaTopology(): Promise<void> {
+    await this.sendCommand({ type: 'zha/topology/update' })
+  }
+
+  permitZhaJoin(duration: number, ieee: string | undefined, onEvent: (event: ZhaPermitEvent) => void) {
+    return this.subscribe(
+      { type: 'zha/devices/permit', duration, ...(ieee ? { ieee } : {}) },
+      event => onEvent((event ?? {}) as ZhaPermitEvent)
+    )
   }
 
   async fetchAutomationTraces(itemId?: string): Promise<HAAutomationTraceSummary[]> {

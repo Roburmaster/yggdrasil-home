@@ -34,6 +34,8 @@ import type {
 import { bindingValue, parseNumericState } from '../utils/format'
 import { localHourKey } from '../utils/hybridEnergy'
 import type { HAStructureSnapshot } from '../utils/haFloorplanImport'
+import { demoRatatosk } from '../ratatosk/demo'
+import type { RatatoskApi } from '../ratatosk/types'
 
 const STORAGE_KEY = 'yggdrasil_ha_config_v1'
 const BINDINGS_STORAGE_KEY = 'yggdrasil_entity_bindings_v1'
@@ -702,6 +704,32 @@ export function useHomeAssistant(historyHours: number) {
     }
   }, [canManageHaBackup])
 
+  // Ratatosk talks to registries and ZHA with admin commands, so it is never offered on
+  // paired tablets (the bridge allowlist rejects these commands there anyway).
+  const ratatosk = useMemo<RatatoskApi | null>(() => {
+    if (config.mode === 'demo') return demoRatatosk()
+    const client = clientRef.current
+    if (config.mode !== 'live' || status !== 'connected' || serverInfo.canEdit === false || !client) return null
+    const base = /^https?:\/\//.test(config.url.trim()) ? config.url.trim().replace(/\/+$/, '') : null
+    const inIngress = typeof window !== 'undefined' && window.location.pathname.includes('/api/hassio_ingress/')
+    return {
+      demo: false,
+      listDevices: () => client.listDeviceRegistry(),
+      listAreas: () => client.listAreaRegistry(),
+      listEntities: () => client.listEntityRegistry(),
+      watchRegistry: onChange => client.watchRegistries(onChange),
+      updateDevice: (deviceId, update) => client.updateDeviceRegistry(deviceId, update),
+      zhaDevices: () => client.fetchZhaDevices(),
+      zhaScan: () => client.updateZhaTopology(),
+      zhaPermit: (duration, ieee, onEvent) => client.permitZhaJoin(duration, ieee, onEvent),
+      deviceUrl: deviceId => {
+        const path = '/config/devices/device/' + encodeURIComponent(deviceId)
+        if (inIngress) return path
+        return config.token.trim() && base ? base + path : null
+      },
+    }
+  }, [config.mode, config.url, config.token, status, serverInfo.canEdit])
+
     return {
     serverInfo,
     config,
@@ -751,6 +779,7 @@ export function useHomeAssistant(historyHours: number) {
     togglePeakGuard,
     callEntityService,
     fetchHaStructure,
+    ratatosk,
     fetchAutomationTraces: async (itemId?: string): Promise<HAAutomationTraceSummary[]> => {
       if (config.mode !== 'live' || !clientRef.current) return []
       return clientRef.current.fetchAutomationTraces(itemId)
