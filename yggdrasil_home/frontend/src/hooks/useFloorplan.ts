@@ -55,6 +55,36 @@ const ROOM_COLORS = ['#22d3ee', '#f59e0b', '#10b981', '#8b5cf6', '#ec4899', '#3b
  * Redigerbar start-plantegning med 2 etasjer basert på rommene og enhetene i ha-oppsett.md.
  * Inkluderer eksempler på både rektangulære og L-formede rom med eksakte m²-mål.
  */
+export function createBlankFloorplan(): FloorplanState {
+  return {
+    floors: [
+      {
+        id: 'floor-1',
+        name: '1. etasje',
+        widthM: 12.0,
+        heightM: 7.5,
+        rooms: [],
+        nodes: [],
+        background: null,
+        showStarterRoomsOverImage: true,
+      },
+    ],
+    activeFloorId: 'floor-1',
+    globalNodeScale: 0.88,
+    roof: DEFAULT_ROOF,
+  }
+}
+
+export function resetStoredFloorplanPreset(kind: 'blank' | 'demo') {
+  const next = kind === 'blank' ? createBlankFloorplan() : createStarterFloorplan()
+  try {
+    localStorage.setItem(FLOORPLAN_STORAGE_KEY, JSON.stringify(next))
+  } catch {
+    // ignore
+  }
+  void pushSharedState({ floorplan: next })
+}
+
 export function createStarterFloorplan(): FloorplanState {
   const floor1: FloorplanFloor = {
     id: 'floor-1',

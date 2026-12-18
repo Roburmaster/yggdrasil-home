@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { HA_ENTITIES } from '../config/haEntities'
 import { fetchSharedState, pushSharedState } from '../services/serverSync'
+import type { HAEntityState } from '../types/ha'
 import type {
   ActiveTabId,
   BuiltinCardKind,
@@ -9,7 +11,7 @@ import type {
   DashboardViewConfig,
 } from '../types/layout'
 
-const LAYOUT_STORAGE_KEY = 'strom_dashboard_layout_v2'
+const LAYOUT_STORAGE_KEY = 'yggdrasil_layout_v1'
 
 export function createDefaultOverviewCards(): DashboardCardConfig[] {
   return [
@@ -24,6 +26,7 @@ export function createDefaultOverviewCards(): DashboardCardConfig[] {
 }
 
 interface StoredLayout {
+  setupDone: boolean
   views: DashboardViewConfig[]
   collapsedCards: Record<string, boolean>
   activeTab: ActiveTabId
@@ -31,17 +34,90 @@ interface StoredLayout {
 
 function createInitialLayout(): StoredLayout {
   return {
+    setupDone: false,
     views: [
       {
         id: 'overview',
         name: 'Oversikt',
         isDefaultOverview: true,
-        cards: createDefaultOverviewCards(),
+        cards: [],
       },
     ],
     collapsedCards: {},
     activeTab: 'overview',
   }
+}
+
+function buildAutoDetectedCards(states: Record<string, HAEntityState>): DashboardCardConfig[] {
+  const cards: DashboardCardConfig[] = []
+  const has = (id: string) => Boolean(states[id])
+
+  if (has(HA_ENTITIES.totalPower)) {
+    cards.push({ id: 'builtin-power-gauge', type: 'builtin', builtinKind: 'power_gauge', width: 'half' })
+  }
+  if (has(HA_ENTITIES.hourlyForecastKwh)) {
+    cards.push({ id: 'builtin-forecast-gauge', type: 'builtin', builtinKind: 'forecast_gauge', width: 'half' })
+  }
+  if (has(HA_ENTITIES.hourlyEnergyKwh) || has(HA_ENTITIES.voltage) || has(HA_ENTITIES.current)) {
+    cards.push({ id: 'builtin-kpi-strip', type: 'builtin', builtinKind: 'kpi_strip', width: 'full' })
+  }
+  if (has(HA_ENTITIES.totalPower)) {
+    cards.push({ id: 'builtin-power-chart', type: 'builtin', builtinKind: 'power_chart', width: 'half' })
+  }
+  if (has(HA_ENTITIES.effektkuttPrio1) || has(HA_ENTITIES.tvRoomClimate)) {
+    cards.push({ id: 'builtin-effektvakt', type: 'builtin', builtinKind: 'effektvakt', width: 'half' })
+  }
+  if (has(HA_ENTITIES.totalEnergyKwh)) {
+    cards.push({ id: 'builtin-elvia', type: 'builtin', builtinKind: 'elvia', width: 'half' })
+  }
+
+  // Hvis brukeren IKKE har Eva-måler, lag smarte kort for reelle entiteter funnet i deres HA
+  if (cards.length === 0) {
+    const all = Object.values(states)
+    const climates = all.filter((e) => e.entity_id.startsWith('climate.')).slice(0, 2)
+    const powers = all
+      .filter(
+        (e) =>
+          e.entity_id.startsWith('sensor.') &&
+          (e.attributes.unit_of_measurement === 'W' || e.attributes.device_class === 'power')
+      )
+      .slice(0, 2)
+    const toggles = all
+      .filter((e) => e.entity_id.startsWith('light.') || e.entity_id.startsWith('switch.'))
+      .slice(0, 2)
+
+    for (const c of climates) {
+      cards.push({
+        id: `auto-${c.entity_id}`,
+        type: 'entity',
+        entityId: c.entity_id,
+        entityStyle: 'climate',
+        width: 'half',
+      })
+    }
+    for (const p of powers) {
+      cards.push({
+        id: `auto-${p.entity_id}`,
+        type: 'entity',
+        entityId: p.entity_id,
+        entityStyle: 'stat',
+        width: 'half',
+      })
+    }
+    for (const sw of toggles) {
+      cards.push({
+        id: `auto-${sw.entity_id}`,
+        type: 'entity',
+        entityId: sw.entity_id,
+        entityStyle: 'toggle',
+        width: 'half',
+      })
+    }
+  } else {
+    cards.push({ id: 'builtin-additional', type: 'builtin', builtinKind: 'additional_entities', width: 'half' })
+  }
+
+  return cards
 }
 
 function loadLayout(): StoredLayout {
@@ -53,6 +129,7 @@ function loadLayout(): StoredLayout {
       return createInitialLayout()
     }
     return {
+      setupDone: Boolean(parsed.setupDone),
       views: parsed.views,
       collapsedCards: parsed.collapsedCards ?? {},
       activeTab: parsed.activeTab ?? 'overview',
@@ -77,6 +154,7 @@ export function useDashboardLayout() {
       if (remote && Array.isArray(remote.views) && remote.views.length > 0) {
         skipPushRef.current = true
         setLayout({
+          setupDone: Boolean(remote.setupDone),
           views: remote.views,
           collapsedCards: remote.collapsedCards ?? {},
           activeTab: remote.activeTab ?? 'overview',
@@ -177,10 +255,49 @@ export function useDashboardLayout() {
     setLayout((prev) => ({
       ...prev,
       views: prev.views.map((v) =>
-        v.isDefaultOverview ? { ...v, cards: createDefaultOverviewCards() } : v
+        v.isDefaultOverview ? { ...v, cards: [] } : v
       ),
       collapsedCards: {},
     }))
+  }, [])
+
+  const applyCleanStart = useCallback(() => {
+    setLayout({
+      setupDone: true,
+      views: [{ id: 'overview', name: 'Oversikt', isDefaultOverview: true, cards: [] }],
+      collapsedCards: {},
+      activeTab: 'overview',
+    })
+  }, [])
+
+  const applyAutoSetupFromHa = useCallback((states: Record<string, HAEntityState>) => {
+    const detected = buildAutoDetectedCards(states)
+    setLayout({
+      setupDone: true,
+      views: [{ id: 'overview', name: 'Oversikt', isDefaultOverview: true, cards: detected }],
+      collapsedCards: {},
+      activeTab: 'overview',
+    })
+  }, [])
+
+  const applyDemoSetup = useCallback(() => {
+    setLayout({
+      setupDone: true,
+      views: [
+        {
+          id: 'overview',
+          name: 'Oversikt',
+          isDefaultOverview: true,
+          cards: createDefaultOverviewCards(),
+        },
+      ],
+      collapsedCards: {},
+      activeTab: 'overview',
+    })
+  }, [])
+
+  const reopenSetup = useCallback(() => {
+    setLayout((prev) => ({ ...prev, setupDone: false }))
   }, [])
 
   const addBuiltinCard = useCallback((viewId: string, kind: BuiltinCardKind, width: CardWidth) => {
@@ -265,6 +382,7 @@ export function useDashboardLayout() {
   }, [])
 
   return {
+    setupDone: layout.setupDone,
     views: layout.views,
     activeTab: layout.activeTab,
     collapsedCards: layout.collapsedCards,
@@ -274,6 +392,10 @@ export function useDashboardLayout() {
     createView,
     deleteView,
     resetOverview,
+    applyCleanStart,
+    applyAutoSetupFromHa,
+    applyDemoSetup,
+    reopenSetup,
     addBuiltinCard,
     addEntityCard,
     removeCard,

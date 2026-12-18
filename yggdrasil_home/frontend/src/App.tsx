@@ -5,6 +5,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Clock,
+  ExternalLink,
   Flame,
   Gauge,
   LayoutDashboard,
@@ -34,8 +35,10 @@ import { EnergyFloorplanView } from './components/EnergyFloorplanView'
 import { NewViewModal } from './components/NewViewModal'
 import { PowerChart } from './components/PowerChart'
 import { PowerConsumersView } from './components/PowerConsumersView'
+import { WelcomeSetupView } from './components/WelcomeSetupView'
 import { EFFEKTVAKT_RULES, HA_ENTITIES } from './config/haEntities'
 import { useDashboardLayout } from './hooks/useDashboardLayout'
+import { resetStoredFloorplanPreset } from './hooks/useFloorplan'
 import { useHomeAssistant } from './hooks/useHomeAssistant'
 import { useLanguage } from './i18n/LanguageContext'
 import { computeRemainingPowerBudgetW } from './services/elvia'
@@ -80,6 +83,7 @@ export function App() {
   } = useHomeAssistant(historyHours)
 
   const {
+    setupDone,
     views,
     activeTab,
     collapsedCards,
@@ -89,12 +93,21 @@ export function App() {
     createView,
     deleteView,
     resetOverview,
+    applyCleanStart,
+    applyAutoSetupFromHa,
+    applyDemoSetup,
+    reopenSetup,
     addBuiltinCard,
     addEntityCard,
     removeCard,
     moveCard,
     toggleCardWidth,
   } = useDashboardLayout()
+
+  const isInsideHaIngress =
+    typeof window !== 'undefined' && window.location.pathname.includes('/api/hassio_ingress/')
+  const standaloneDirectUrl =
+    typeof window !== 'undefined' ? `http://${window.location.hostname}:8099/` : ''
 
   // 1-sekunds klokketikk
   useEffect(() => {
@@ -703,6 +716,19 @@ export function App() {
               {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             </button>
 
+            {isInsideHaIngress && standaloneDirectUrl && (
+              <a
+                href={standaloneDirectUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={t.openStandaloneTitle}
+                className="px-3 py-2.5 rounded-xl bg-cyan-500/15 border border-cyan-500/35 hover:bg-cyan-500/25 text-cyan-200 text-xs font-semibold flex items-center gap-1.5 transition"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{t.openStandaloneBtn}</span>
+              </a>
+            )}
+
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
@@ -714,6 +740,28 @@ export function App() {
           </div>
         </header>
 
+        {/* Første oppstart: Ren veiviser (Start rent / Smart auto-oppsett / Demo) */}
+        {!setupDone ? (
+          <WelcomeSetupView
+            states={states}
+            connectionMode={config.mode}
+            haConnected={status === 'connected'}
+            onStartClean={() => {
+              resetStoredFloorplanPreset('blank')
+              applyCleanStart()
+            }}
+            onStartAutoFromHa={() => {
+              applyAutoSetupFromHa(states)
+            }}
+            onStartDemo={() => {
+              saveConfig({ ...config, mode: 'demo' })
+              resetStoredFloorplanPreset('demo')
+              applyDemoSetup()
+            }}
+            onOpenHaSettings={() => setSettingsOpen(true)}
+          />
+        ) : (
+        <>
         {/* Navigasjon: Visninger + Fancy Strømbrukere-knapp + Tilpass / Minimer alle */}
         <nav className="glass-card rounded-2xl px-3 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -962,6 +1010,8 @@ export function App() {
             )}
           </>
         )}
+        </>
+        )}
       </div>
 
       {/* Modaler */}
@@ -970,6 +1020,7 @@ export function App() {
         onClose={() => setSettingsOpen(false)}
         config={config}
         onSave={saveConfig}
+        onReopenSetup={reopenSetup}
         status={status}
         error={error}
         haVersion={haVersion}

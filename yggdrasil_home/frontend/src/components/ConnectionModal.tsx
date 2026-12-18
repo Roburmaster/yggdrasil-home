@@ -9,6 +9,7 @@ interface ConnectionModalProps {
   onClose: () => void
   config: HAConnectionConfig
   onSave: (config: HAConnectionConfig) => void
+  onReopenSetup?: () => void
   status: ConnectionStatus
   error: string | null
   haVersion: string
@@ -22,6 +23,7 @@ export function ConnectionModal({
   onClose,
   config,
   onSave,
+  onReopenSetup,
   status,
   error,
   haVersion,
@@ -171,10 +173,24 @@ export function ConnectionModal({
             {error && <div className="text-rose-400 mt-1 break-words">{error}</div>}
           </div>
 
-          <div className="flex items-center justify-between pt-2">
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-              {t.directLocalWs}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+                {t.directLocalWs}
+              </div>
+              {onReopenSetup && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onReopenSetup()
+                    onClose()
+                  }}
+                  className="text-[11px] text-cyan-400 hover:text-cyan-300 underline cursor-pointer"
+                >
+                  {t.resetSetupBtn}
+                </button>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <button

@@ -299,6 +299,23 @@ export const TRANSLATIONS = {
     roofPitchLabel: 'Takvinkel',
     roofHeightLabel: 'Takhøyde',
     roofRotateBtn: 'Snu retning 90°',
+
+    // Første oppstart (Ren start / Auto / Demo) + Frittstående knapp
+    openStandaloneBtn: 'Åpne uten HA',
+    openStandaloneTitle: 'Åpne Yggdrasil Home direkte på port 8099 uten Home Assistant-rammen',
+    welcomeTitle: 'Velkommen til Yggdrasil Home',
+    welcomeSub: 'Velg hvordan du vil starte. Du kan endre alt, legge til egne kort eller nullstille når som helst.',
+    welcomeCleanTitle: 'Start helt rent',
+    welcomeCleanDesc: 'Tom oversikt og én blank 2D/3D-etasje. Legg kun til dine egne rom, enheter og kort.',
+    welcomeCleanBadge: 'Anbefalt',
+    welcomeAutoTitle: 'Smart auto-oppsett fra HA',
+    welcomeAutoDesc: 'Skanner din Home Assistant og legger kun til kort for enhetene som faktisk finnes hos deg.',
+    welcomeDemoTitle: 'Utforsk Demo-modus',
+    welcomeDemoDesc: 'Se fullt simulert 2-etasjes 3D-hus, strømmålere, effektvakt og grafer uten å røre HA.',
+    welcomeHaDetected: (count: number) => `Tilkoblet Home Assistant (${count} entiteter funnet)`,
+    welcomeNoHaYet: 'Ikke tilkoblet HA ennå — koble til via HA-oppsett eller test Demo først',
+    welcomeEvaFound: (n: number) => `Fant ${n} strøm-/effektvakt-entiteter klar til bruk`,
+    resetSetupBtn: 'Start veiviser på nytt',
   },
   en: {
     appTitle: 'Yggdrasil Home',
@@ -598,6 +615,23 @@ export const TRANSLATIONS = {
     roofPitchLabel: 'Roof Pitch',
     roofHeightLabel: 'Roof Height',
     roofRotateBtn: 'Rotate 90°',
+
+    // First-Run Welcome (Clean / Auto / Demo) + Standalone button
+    openStandaloneBtn: 'Open Standalone',
+    openStandaloneTitle: 'Open Yggdrasil Home directly on port 8099 without the Home Assistant frame',
+    welcomeTitle: 'Welcome to Yggdrasil Home',
+    welcomeSub: 'Choose how you want to start. You can customize everything, add your own cards, or reset anytime.',
+    welcomeCleanTitle: 'Start Completely Clean',
+    welcomeCleanDesc: 'Empty dashboard and one blank 2D/3D floor. Add only your own rooms, devices, and cards.',
+    welcomeCleanBadge: 'Recommended',
+    welcomeAutoTitle: 'Smart Auto-Setup from HA',
+    welcomeAutoDesc: 'Scans your Home Assistant and adds cards only for entities that actually exist in your home.',
+    welcomeDemoTitle: 'Explore Demo Mode',
+    welcomeDemoDesc: 'Preview a full simulated 2-story 3D house, live gauges, charts, and peak guard without touching HA.',
+    welcomeHaDetected: (count: number) => `Connected to Home Assistant (${count} entities detected)`,
+    welcomeNoHaYet: 'Not connected to HA yet — connect via HA Setup or explore Demo first',
+    welcomeEvaFound: (n: number) => `Detected ${n} power/peak-guard entities ready to use`,
+    resetSetupBtn: 'Re-run Setup Wizard',
   },
 } as const
 
