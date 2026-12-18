@@ -137,7 +137,8 @@ test('live loopback server with isolated data and no HA credentials', async t =>
       const saved = await fetch(base + '/api/archive/project?name=' + name)
       assert.equal(saved.headers.get('cache-control'), 'no-store')
       assert.equal((await saved.json()).data.fields.lang, 'en')
-      assert.equal((await fetch(base + '/api/archive/project?name=../yggdrasil-state.json')).status, 503)
+      assert.equal((await fetch(base + '/api/archive/project?name=../yggdrasil-state.json')).status, 400)
+      assert.equal((await fetch(base + '/api/archive/project?name=daily-1700000000000-00000000-0000-0000-0000-000000000000.json')).status, 404)
       assert.equal((await fetch(base + '/api/archive/history?span=10000&from=1&until=999999999')).status, 400)
       assert.equal((await fetch(base + '/api/storage/reset', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },

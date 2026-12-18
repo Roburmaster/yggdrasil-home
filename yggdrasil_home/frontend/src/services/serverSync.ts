@@ -30,6 +30,7 @@ export interface ServerInfo {
   version: string
   canPair?: boolean
   canReset?: boolean
+  canDeploy?: boolean
   tablet?: TabletStatus
 }
 

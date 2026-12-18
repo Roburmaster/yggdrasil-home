@@ -4,6 +4,7 @@ import { createTablet } from './tablet.mjs'
 import { createAccess } from './access.mjs'
 import { createStorage } from './storage.mjs'
 import { createVanaheimStorage, isValidGraphId } from './vanaheimStorage.mjs'
+import { createVanaheimDeployer } from './vanaheimDeploy.mjs'
 import { createEnergyEngine, createHaEnergyCollector } from './energyEngine.mjs'
 import http from 'node:http'
 import fs from 'node:fs/promises'
@@ -33,6 +34,7 @@ function getUpstreamConfig() {
   if (SUPERVISOR_TOKEN) {
     return {
       wsUrl: 'ws://supervisor/core/websocket',
+      restBaseUrl: 'http://supervisor/core/api',
       token: SUPERVISOR_TOKEN,
       managedBy: 'haos_supervisor',
     }
@@ -44,8 +46,12 @@ function getUpstreamConfig() {
       : clean.startsWith('http://')
         ? `ws://${clean.slice('http://'.length)}/api/websocket`
         : `ws://${clean}/api/websocket`
+    const restBaseUrl = clean.startsWith('https://') || clean.startsWith('http://')
+      ? `${clean}/api`
+      : `http://${clean}/api`
     return {
       wsUrl,
+      restBaseUrl,
       token: ENV_HA_TOKEN.trim(),
       managedBy: 'server_env',
     }
@@ -73,6 +79,7 @@ const PORT = Number.parseInt(process.env.PORT ?? (supervised ? '8100' : '8099'),
 const access = createAccess(supervised)
 const storage = createStorage(STATE_FILE)
 const vanaheim = createVanaheimStorage(path.join(DATA_DIR, 'vanaheim'))
+const vanaheimDeployer = createVanaheimDeployer({ getUpstreamConfig })
 const energy = createEnergyEngine(ENERGY_FILE, {
   persistIntervalMs: Number.parseInt(process.env.ENERGY_PERSIST_MS ?? '30000', 10),
 })
@@ -217,10 +224,11 @@ async function handleRequest(req, res) {
       serverMode: true,
       canPair: supervised && access.trusted(req),
       canReset: !supervised || access.trusted(req),
+      canDeploy: access.trusted(req) && Boolean(upstream),
       tablet: supervised ? tablet.status() : undefined,
       haosManaged: Boolean(upstream),
       managedBy: upstream?.managedBy ?? 'browser_direct',
-      version: '0.1.0-alpha.10',
+      version: '0.1.1-alpha.1',
     })
     return
   }
@@ -256,7 +264,10 @@ async function handleRequest(req, res) {
         return sendJson(res, 200, { name })
       }
       return sendJson(res, 405, { ok: false })
-    } catch { return sendJson(res, 503, { ok: false }) }
+    } catch (err) {
+      const code = err?.statusCode === 400 || err?.statusCode === 404 ? err.statusCode : 503
+      return sendJson(res, code, { ok: false })
+    }
   }
 
   if (urlPath === '/api/storage/reset') {
@@ -419,8 +430,12 @@ async function handleRequest(req, res) {
     return
   }
 
-  if (urlPath.startsWith('/api/vanaheim/graphs/')) {
-    const rawId = urlPath.slice('/api/vanaheim/graphs/'.length)
+  if (urlPath.startsWith('/api/vanaheim/deploy/')) {
+    if (!access.trusted(req)) {
+      sendJson(res, 403, { ok: false })
+      return
+    }
+    const rawId = urlPath.slice('/api/vanaheim/deploy/'.length)
     let graphId
     try {
       graphId = decodeURIComponent(rawId)
@@ -430,6 +445,113 @@ async function handleRequest(req, res) {
     }
     if (!isValidGraphId(graphId)) {
       sendJson(res, 400, { ok: false })
+      return
+    }
+    if (req.method === 'GET') {
+      const result = await vanaheimDeployer.getDeployed(graphId)
+      sendJson(res, result.status, result)
+      return
+    }
+    if (req.method === 'POST') {
+      if (!req.headers['content-type']?.startsWith('application/json')) {
+        sendJson(res, 415, { ok: false })
+        return
+      }
+      const body = await readJsonBody(req).catch(() => null)
+      if (!body || body.confirm !== true) {
+        sendJson(res, 400, { ok: false, code: 'CONFIRM_REQUIRED' })
+        return
+      }
+      // Best-effort snapshot of existing saved graph before updating HA Core
+      await vanaheim.createSnapshot(graphId, 'pre_deploy').catch(() => {})
+      const result = await vanaheimDeployer.deploy(graphId, body.config)
+      if (result.ok) history.event('graph_deployed')
+      sendJson(res, result.status, result)
+      return
+    }
+    if (req.method === 'DELETE') {
+      if (!req.headers['content-type']?.startsWith('application/json')) {
+        sendJson(res, 415, { ok: false })
+        return
+      }
+      const body = await readJsonBody(req).catch(() => null)
+      if (!body || body.confirm !== true) {
+        sendJson(res, 400, { ok: false, code: 'CONFIRM_REQUIRED' })
+        return
+      }
+      const result = await vanaheimDeployer.undeploy(graphId)
+      if (result.ok) history.event('graph_undeployed')
+      sendJson(res, result.status, result)
+      return
+    }
+    res.writeHead(405).end()
+    return
+  }
+
+  if (urlPath.startsWith('/api/vanaheim/graphs/')) {
+    const restPath = urlPath.slice('/api/vanaheim/graphs/'.length)
+    const parts = restPath.split('/')
+    let graphId
+    try {
+      graphId = decodeURIComponent(parts[0] ?? '')
+    } catch {
+      sendJson(res, 400, { ok: false })
+      return
+    }
+    if (!isValidGraphId(graphId)) {
+      sendJson(res, 400, { ok: false })
+      return
+    }
+
+    // Per-graph snapshots: /api/vanaheim/graphs/:id/snapshots[/:snapId]
+    if (parts.length >= 2 && parts[1] === 'snapshots') {
+      try {
+        if (parts.length === 2) {
+          if (req.method === 'GET') {
+            const list = await vanaheim.listSnapshots(graphId)
+            if (typeof list === 'number') sendJson(res, list, { ok: false })
+            else sendJson(res, 200, { snapshots: list })
+            return
+          }
+          if (req.method === 'POST') {
+            if (!req.headers['content-type']?.startsWith('application/json')) {
+              sendJson(res, 415, { ok: false })
+              return
+            }
+            const body = await readJsonBody(req).catch(() => null)
+            const result = await vanaheim.createSnapshot(graphId, body?.reason ?? 'manual')
+            if (typeof result === 'number') sendJson(res, result, { ok: false })
+            else sendJson(res, 200, result)
+            return
+          }
+          res.writeHead(405).end()
+          return
+        }
+        if (parts.length === 3 && req.method === 'GET') {
+          let snapId
+          try {
+            snapId = decodeURIComponent(parts[2])
+          } catch {
+            sendJson(res, 400, { ok: false })
+            return
+          }
+          const result = await vanaheim.readSnapshot(graphId, snapId)
+          if (typeof result === 'number') sendJson(res, result, { ok: false })
+          else sendJson(res, 200, result)
+          return
+        }
+        res.writeHead(405).end()
+        return
+      } catch (error) {
+        history.event('storage_error')
+        console.error('Vanaheim snapshot unavailable:', error.code ?? error.name)
+        sendJson(res, 503, { ok: false })
+        return
+      }
+    }
+
+    if (parts.length !== 1) {
+      sendJson(res, 404, { ok: false })
       return
     }
     try {

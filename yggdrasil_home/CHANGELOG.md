@@ -5,6 +5,21 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## v0.1.1-alpha.1 (2026-12-18)
+
+### Added
+- **Vanaheim Phase 4 — 1-Click Deploy & Activate to Home Assistant Core:** Deploy any valid Vanaheim graph directly into Home Assistant Core via Ingress (`/api/vanaheim/deploy/:id`, blocked `403` on paired tablets) with strict `vanaheim_` automation ID prefixing so non-Vanaheim automations can never be overwritten or removed. Includes a preflight YAML diff viewer, live **Active / Off in HA** toolbar pill with quick toggle and **Run now**, and safe **Remove from HA** removal.
+- **Vanaheim Version Snapshots & 1-Click Rollback:** Automatic pre-deploy and manual per-graph snapshots (`/api/vanaheim/graphs/:id/snapshots`, bounded to 15 per graph) with 1-click restore into the editor.
+- **Vanaheim One-Way HA-YAML Import:** Paste any existing Home Assistant automation YAML (`Import YAML`) to convert triggers, conditions, actions, waits, and branches into visual Vanaheim nodes (preserving unsupported blocks as Raw YAML nodes).
+- **Elhub CSV/XLSX Usage Audit & Corrected Elvia Capacity Tiers:** Import Elhub CSV or Excel (`Time` sheet) files locally in the browser, compare hour-by-hour against Home Assistant Recorder or archived history, inspect Oslo DST-safe daily peaks and signed deltas, and export CSV/JSON audit reports. Corrected capacity tier threshold so exact `5.00 kW` enters Tier 3 and unified the dashboard hourly safety target at `4.9 kWh`.
+- **Background SQLite Usage Archive, Operational Logs & Snapshots:** Continuous background logging in `/data/history/usage.sqlite` (10s for 30d, 1m for 5y, 1h for 20y, operational events up to 30d / 10,000 rows) with persisted monotonic watermarks to prevent restart double-counting, daily/manual/pre-reset SHA-256 project snapshots in `/data/recovery/`, offline `recover-project.mjs` CLI, HA cold backup (`backup: cold`), and an Ingress-only **Logs and backups** panel in HA Setup with HA automatic backup status/trigger (supporting Google Drive, OneDrive, NAS, or local destinations configured in HA).
+
+### Fixed
+- **Restart Double-Counting Guard in SQLite History:** Persisted per-source watermarks (`watermarks` table) in `usage.sqlite` prevent stale HA `get_states` timestamps replayed after a restart from double-counting already-flushed intervals.
+- **Archive & UI Consistency:** Trimmed `totalEnergyKwh` binding whitespace in `energyEngine.mjs`, returned proper `400`/`404` status codes for invalid or missing project snapshot names, aligned the hourly forecast gauge tone at exact `4.90 kWh`, and fixed a React `0`-rendering edge case when database size is zero.
+
+---
+
 ## v0.1.0-alpha.10 (2026-12-18)
 
 ### Added

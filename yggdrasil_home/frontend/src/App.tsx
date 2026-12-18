@@ -231,7 +231,7 @@ export function App() {
   const forecastTone =
     hourlyForecastKwh === null
       ? 'emerald'
-      : hourlyForecastKwh >= EFFEKTVAKT_RULES.targetTierLimitKw
+      : hourlyForecastKwh > EFFEKTVAKT_RULES.targetTierLimitKw
         ? 'rose'
         : hourlyForecastKwh >= EFFEKTVAKT_RULES.cutForecastKwh
           ? 'amber'
@@ -1066,6 +1066,8 @@ export function App() {
             <VanaheimView
               states={states}
               haConnected={config.mode === 'live' && status === 'connected'}
+              canDeploy={Boolean(serverInfo.canDeploy)}
+              onCallService={callEntityService}
               fetchAutomationTraces={fetchAutomationTraces}
               fetchAutomationTraceDetail={fetchAutomationTraceDetail}
             />

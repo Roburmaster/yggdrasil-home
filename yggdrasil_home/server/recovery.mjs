@@ -25,7 +25,16 @@ export function createRecovery(root, storage, graphs, history, now = Date.now) {
       .sort((a,b) => b.at - a.at)
   }
   async function read(name) {
-    if (!validName.test(name) || !(await list()).some(e => e.name === name)) throw Error()
+    if (typeof name !== 'string' || !validName.test(name)) {
+      const err = new Error('Invalid snapshot name')
+      err.statusCode = 400
+      throw err
+    }
+    if (!(await list()).some(e => e.name === name)) {
+      const err = new Error('Snapshot not found')
+      err.statusCode = 404
+      throw err
+    }
     const envelope = JSON.parse(await fs.readFile(path.join(dir, name), 'utf8'))
     verifyEnvelope(envelope)
     return envelope

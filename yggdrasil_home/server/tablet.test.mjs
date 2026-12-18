@@ -154,6 +154,8 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
     assert.equal((await ask('/api/archive/' + endpoint, null, localSession)).status, 403)
   }
   assert.equal((await ask('/api/archive/project', { confirm: true }, localSession)).status, 403)
+  assert.equal((await ask('/api/vanaheim/deploy/demo', null, localSession)).status, 403)
+  assert.equal((await ask('/api/vanaheim/deploy/demo', { confirm: true }, localSession)).status, 403)
   assert.equal((await ask('/api/tablet-ca', null, localSession)).status, 403)
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse(root.validTo) + 1 })
   await tablet.refresh()

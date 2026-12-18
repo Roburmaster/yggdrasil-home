@@ -7,7 +7,8 @@ const HOUR = 3600000
 const levels = [[10000, 30], [60000, 1827], [HOUR, 7305]]
 const key = id => createHash('sha256').update(id).digest('hex').slice(0, 16)
 const codes = new Set(['startup', 'connected', 'disconnected', 'gap', 'bindings', 'conflict',
-  'storage_error', 'graph_saved', 'graph_deleted', 'project_reset', 'snapshot', 'snapshot_error',
+  'storage_error', 'graph_saved', 'graph_deleted', 'graph_deployed', 'graph_undeployed',
+  'project_reset', 'snapshot', 'snapshot_error',
   'backup_failed', 'backup_completed', 'recorder_error', 'tls_changed', 'energy_reset'])
 
 // This store is independent of live dashboard writes. Never recreate a damaged database.
@@ -18,6 +19,8 @@ export async function openHistory(root, now = Date.now) {
   let lastFlush = now()
   const file = path.join(root, 'history', 'usage.sqlite')
   const pending = new Map()
+  const watermarks = new Map()
+  const dirtyWatermarks = new Map()
   function guard(fn) {
     if (!db) return
     try { return fn() } catch { failed = true }
@@ -46,19 +49,25 @@ export async function openHistory(root, now = Date.now) {
     })
   }
   function flush() {
-    if (!pending.size) return
+    if (!pending.size && !dirtyWatermarks.size) return
     guard(() => {
       const upsert = db.prepare(`INSERT INTO power VALUES (?,?,?,?,?,?)
         ON CONFLICT(source,span,start) DO UPDATE SET
           wattMs=wattMs+excluded.wattMs, coverage=coverage+excluded.coverage,
           peak=max(peak,excluded.peak) WHERE coverage+excluded.coverage<=span`)
+      const upsertWatermark = db.prepare(`INSERT INTO watermarks VALUES (?,?)
+        ON CONFLICT(source) DO UPDATE SET lastMs=max(lastMs,excluded.lastMs)`)
       transaction(() => {
         for (const r of pending.values()) {
           upsert.run(r.source, r.span, r.start, r.wattMs, r.coverage, r.peak)
         }
+        for (const [src, ms] of dirtyWatermarks.entries()) {
+          upsertWatermark.run(src, ms)
+        }
       })
       failed = false
       pending.clear()
+      dirtyWatermarks.clear()
       lastFlush = now()
     })
     if (pending.size > 500) pending.clear()
@@ -77,8 +86,11 @@ export async function openHistory(root, now = Date.now) {
     previous = { source, watts, time }
     if (!prev || prev.source !== source) return
     if (time - prev.time > 120000) { event('gap'); return }
+    const hwm = watermarks.get(source) ?? -Infinity
+    const fromTime = Math.max(prev.time, hwm)
+    if (time <= fromTime) return
     for (const [span] of levels) {
-      let cursor = prev.time
+      let cursor = fromTime
       while (cursor < time) {
         const start = Math.floor(cursor / span) * span
         const elapsed = Math.min(start + span, time) - cursor
@@ -91,6 +103,8 @@ export async function openHistory(root, now = Date.now) {
         cursor += elapsed
       }
     }
+    watermarks.set(source, time)
+    dirtyWatermarks.set(source, time)
     if (now() - lastFlush >= 60000 || pending.size > 200) flush()
   }
 
@@ -131,13 +145,18 @@ export async function openHistory(root, now = Date.now) {
     const { DatabaseSync } = await import('node:sqlite')
     mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
     db = new DatabaseSync(file)
-    db.exec(`PRAGMA journal_mode=DELETE;
+    db.exec(`PRAGMA busy_timeout=5000;
+      PRAGMA journal_mode=DELETE;
       CREATE TABLE IF NOT EXISTS power(source TEXT,span INTEGER,start INTEGER,wattMs REAL,
         coverage INTEGER,peak REAL,PRIMARY KEY(source,span,start)) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS expiry ON power(span,start);
       CREATE TABLE IF NOT EXISTS recorder(source TEXT,start INTEGER,kwh REAL,
         PRIMARY KEY(source,start)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS watermarks(source TEXT PRIMARY KEY,lastMs INTEGER) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS events(at INTEGER,code TEXT,count INTEGER);`)
+    for (const row of db.prepare('SELECT source,lastMs FROM watermarks').all()) {
+      watermarks.set(row.source, row.lastMs)
+    }
     maintain()
   } catch {
     db?.close()

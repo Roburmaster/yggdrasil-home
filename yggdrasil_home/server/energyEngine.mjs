@@ -638,7 +638,8 @@ export function createHaEnergyCollector({
   function syncBindings(bindings) {
     const raw = typeof bindings?.totalPower === 'string' ? bindings.totalPower.trim() : ''
     const nextEntity = isValidPowerEntityId(raw) ? raw : ''
-    const nextEnergy = isValidPowerEntityId(bindings?.totalEnergyKwh) ? bindings.totalEnergyKwh : ''
+    const rawEnergy = typeof bindings?.totalEnergyKwh === 'string' ? bindings.totalEnergyKwh.trim() : ''
+    const nextEnergy = isValidPowerEntityId(rawEnergy) ? rawEnergy : ''
     if (nextEntity === sourceEntityId && nextEnergy === energyId) return
     history?.interrupt()
     energyId = nextEnergy

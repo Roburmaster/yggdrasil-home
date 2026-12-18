@@ -123,3 +123,27 @@ test('daily rotation, checksum and offline recovery with fresh revisions, no ove
   await assert.rejects(rec.save('reset'))
   assert.equal((await rec.list()).length,8)
 })
+
+test('persisted watermarks prevent double-counting when stale timestamps replay after restart', async t => {
+  const { history, advance, now, dir } = await fixture(t)
+  history.sample(bindings.totalPower, 3600, now())
+  advance(30000)
+  history.sample(bindings.totalPower, 3600, now())
+  history.close()
+
+  // Restart at +32s, but HA get_states replays stale last_updated at +25s followed by a fresh reading at +40s
+  advance(2000)
+  const reopened = await openHistory(dir, now)
+  try {
+    reopened.sample(bindings.totalPower, 3600, initial + 25000)
+    advance(8000) // now = +40s
+    reopened.sample(bindings.totalPower, 3600, initial + 40000)
+    reopened.flush()
+    const rows = reopened.query(initial, initial + 60000, 60000, bindings)
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].coverageMs, 40000)
+    assert.equal(Number(rows[0].kwh.toFixed(6)), 0.04)
+  } finally {
+    reopened.close()
+  }
+})

@@ -3,6 +3,8 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 
 const GRAPH_ID_RE = /^[a-z0-9_-]{1,64}$/
+const SNAPSHOT_ID_RE = /^\d{13}-[a-f0-9-]{36}$/
+const MAX_SNAPSHOTS_PER_GRAPH = 15
 const MAX_GRAPH_BYTES = 2 * 1024 * 1024
 const VALID_MODES = new Set(['single', 'restart', 'queued', 'parallel'])
 
@@ -229,11 +231,106 @@ export function createVanaheimStorage(dir) {
     return { ok: true }
   }
 
+  function snapshotsDirFor(id) {
+    const root = path.resolve(dir, 'snapshots')
+    const resolved = path.resolve(root, id)
+    if (!resolved.startsWith(root + path.sep)) throw new Error('Invalid snapshot dir')
+    return resolved
+  }
+
+  async function listSnapshots(id) {
+    if (!isValidGraphId(id)) return 400
+    const sdir = snapshotsDirFor(id)
+    let entries
+    try {
+      entries = await fs.readdir(sdir, { withFileTypes: true })
+    } catch (err) {
+      if (err.code === 'ENOENT') return []
+      throw err
+    }
+    const items = []
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith('.json')) continue
+      const snapId = entry.name.slice(0, -'.json'.length)
+      if (!SNAPSHOT_ID_RE.test(snapId)) continue
+      try {
+        const raw = JSON.parse(await fs.readFile(path.join(sdir, entry.name), 'utf8'))
+        if (raw && typeof raw.createdAt === 'string' && validGraph(raw.graph, id)) {
+          items.push({
+            id: snapId,
+            createdAt: raw.createdAt,
+            reason: typeof raw.reason === 'string' ? raw.reason : 'manual',
+            nodeCount: raw.graph.nodes.length,
+            edgeCount: raw.graph.edges.length,
+          })
+        }
+      } catch {
+        // Skip unreadable individual snapshot entry without breaking live graph reads
+      }
+    }
+    return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  }
+
+  async function createSnapshot(id, reason = 'manual') {
+    if (!isValidGraphId(id)) return 400
+    const current = await readOne(id)
+    if (!current || typeof current === 'number') return current === null ? 404 : current
+    const sdir = snapshotsDirFor(id)
+    await fs.mkdir(sdir, { recursive: true, mode: 0o700 })
+    const nowMs = Date.now()
+    const snapId = `${nowMs}-${randomUUID()}`
+    const createdAt = new Date(nowMs).toISOString()
+    const cleanReason = typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 64) : 'manual'
+    const payload = JSON.stringify({
+      id: snapId,
+      createdAt,
+      reason: cleanReason,
+      revision: current.revision,
+      graph: current.graph,
+    })
+    const target = path.join(sdir, `${snapId}.json`)
+    const tmp = path.join(sdir, `.${snapId}.tmp`)
+    try {
+      await fs.writeFile(tmp, payload, { flag: 'wx', mode: 0o600, flush: true })
+      await fs.rename(tmp, target)
+    } finally {
+      await fs.rm(tmp, { force: true }).catch(() => {})
+    }
+    const all = await listSnapshots(id)
+    if (Array.isArray(all) && all.length > MAX_SNAPSHOTS_PER_GRAPH) {
+      for (const old of all.slice(MAX_SNAPSHOTS_PER_GRAPH)) {
+        await fs.rm(path.join(sdir, `${old.id}.json`), { force: true }).catch(() => {})
+      }
+    }
+    return { ok: true, id: snapId, createdAt, reason: cleanReason }
+  }
+
+  async function readSnapshot(id, snapId) {
+    if (!isValidGraphId(id) || typeof snapId !== 'string' || !SNAPSHOT_ID_RE.test(snapId)) return 400
+    const sdir = snapshotsDirFor(id)
+    let raw
+    try {
+      raw = await fs.readFile(path.join(sdir, `${snapId}.json`), 'utf8')
+    } catch (err) {
+      if (err.code === 'ENOENT') return 404
+      throw err
+    }
+    const parsed = JSON.parse(raw)
+    if (!record(parsed) || !validGraph(parsed.graph, id)) return 503
+    return {
+      id: snapId,
+      createdAt: parsed.createdAt,
+      reason: typeof parsed.reason === 'string' ? parsed.reason : 'manual',
+      graph: parsed.graph,
+    }
+  }
+
   async function performReset() {
     const loaded = await readEntries()
     for (const { id } of loaded) {
       await fs.rm(filePathFor(id), { force: true })
     }
+    await fs.rm(path.join(dir, 'snapshots'), { recursive: true, force: true })
     seenIds.clear()
     return { ok: true }
   }
@@ -250,6 +347,9 @@ export function createVanaheimStorage(dir) {
     verify: () => enqueue(verifyAll),
     write: (id, body) => enqueue(() => commitWrite(id, body)),
     remove: (id, body) => enqueue(() => commitRemove(id, body)),
+    listSnapshots,
+    readSnapshot,
+    createSnapshot: (id, reason) => enqueue(() => createSnapshot(id, reason)),
     reset: () => enqueue(performReset),
   }
 }

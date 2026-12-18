@@ -29,16 +29,20 @@ import {
   Maximize2,
   PanelLeftClose,
   PanelLeftOpen,
+  Play,
   Plus,
+  Power,
   Radio,
   Redo2,
   RefreshCw,
+  Rocket,
   Save,
   Search,
   Sparkles,
   Terminal,
   Trash2,
   Undo2,
+  Upload,
   Variable,
   Workflow,
   X,
@@ -52,7 +56,9 @@ import type {
 import { compileVanaheimGraph } from './compiler/compileToHaYaml'
 import { BlueprintNode, type BlueprintFlowNode } from './components/BlueprintNode'
 import { DebugTracePanel } from './components/DebugTracePanel'
+import { DeployModal } from './components/DeployModal'
 import { FullYamlPanel } from './components/FullYamlPanel'
+import { ImportYamlModal } from './components/ImportYamlModal'
 import { NodeInspector } from './components/NodeInspector'
 import { simulateVanaheimGraph, type SimulationResult } from './simulator/simulateGraph'
 import {
@@ -98,6 +104,8 @@ import type {
 export interface VanaheimViewProps {
   states: Record<string, HAEntityState>
   haConnected?: boolean
+  canDeploy?: boolean
+  onCallService?: (domain: string, service: string, serviceData: Record<string, unknown>, targetEntityId: string) => Promise<void>
   fetchAutomationTraces?: (itemId?: string) => Promise<HAAutomationTraceSummary[]>
   fetchAutomationTraceDetail?: (itemId: string, runId: string) => Promise<HAAutomationTraceDetail | null>
 }
@@ -126,6 +134,8 @@ function downloadJson(filename: string, data: unknown) {
 function VanaheimWorkspace({
   states,
   haConnected = false,
+  canDeploy = false,
+  onCallService,
   fetchAutomationTraces,
   fetchAutomationTraceDetail,
 }: VanaheimViewProps) {
@@ -197,6 +207,9 @@ function VanaheimWorkspace({
   const [newGraphName, setNewGraphName] = useState('')
   const [newGraphTemplate, setNewGraphTemplate] = useState<VanaheimTemplateMeta['id']>('motion_light')
   const [creatingGraph, setCreatingGraph] = useState(false)
+  const [deployModalOpen, setDeployModalOpen] = useState(false)
+  const [importModalOpen, setImportModalOpen] = useState(false)
+  const [haActionBusy, setHaActionBusy] = useState(false)
 
   // New variable / macro inputs
   const [newVarName, setNewVarName] = useState('')
@@ -315,8 +328,8 @@ function VanaheimWorkspace({
     })
   }, [graph])
 
-  const handleSave = useCallback(async () => {
-    if (!graph || saving) return
+  const handleSave = useCallback(async (): Promise<boolean> => {
+    if (!graph || saving) return false
     setSaving(true)
     setErrorBanner(null)
     try {
@@ -327,16 +340,75 @@ function VanaheimWorkspace({
       window.setTimeout(() => setSaveMessage(null), 1800)
       const list = await listVanaheimGraphs()
       setSummaries(list)
+      return true
     } catch (err) {
       if (err instanceof VanaheimApiError && err.code === 'conflict') {
         setErrorBanner({ kind: 'conflict', text: t.vanaheimConflictMessage })
       } else {
         setErrorBanner({ kind: 'error', text: t.vanaheimErrSaveFailed })
       }
+      return false
     } finally {
       setSaving(false)
     }
   }, [graph, revision, saving, t.vanaheimConflictMessage, t.vanaheimErrSaveFailed, t.vanaheimSaved])
+
+  const deployedHaEntity = useMemo(() => {
+    if (!graph) return null
+    const expectedId = `vanaheim_${graph.id}`
+    return (
+      Object.values(states).find(
+        (s) => s.entity_id.startsWith('automation.') && String(s.attributes?.id ?? '') === expectedId
+      ) ?? null
+    )
+  }, [graph, states])
+
+  const handleToggleDeployedHa = useCallback(
+    async (entityId: string, enable: boolean) => {
+      if (!onCallService) return
+      setHaActionBusy(true)
+      try {
+        await onCallService('automation', enable ? 'turn_on' : 'turn_off', {}, entityId)
+      } finally {
+        setHaActionBusy(false)
+      }
+    },
+    [onCallService]
+  )
+
+  const handleTriggerDeployedHa = useCallback(
+    async (entityId: string) => {
+      if (!onCallService) return
+      setHaActionBusy(true)
+      try {
+        await onCallService('automation', 'trigger', {}, entityId)
+      } finally {
+        setHaActionBusy(false)
+      }
+    },
+    [onCallService]
+  )
+
+  const handleImportGraph = useCallback(
+    async (imported: VanaheimGraph) => {
+      setErrorBanner(null)
+      try {
+        const res = await saveVanaheimGraph(imported, null)
+        setGraph(imported)
+        setRevision(res.revision)
+        setDirty(false)
+        setUndoStack([])
+        setRedoStack([])
+        setActiveMacroId(null)
+        setSelectedNodeId(null)
+        setSummaries(await listVanaheimGraphs())
+        window.setTimeout(() => void reactFlow.fitView({ padding: 0.25, duration: 250 }), 60)
+      } catch {
+        setErrorBanner({ kind: 'error', text: t.vanaheimErrSaveFailed })
+      }
+    },
+    [reactFlow, t.vanaheimErrSaveFailed]
+  )
 
   const handleCreateFromTemplate = async (templateId: VanaheimTemplateMeta['id'], customName?: string) => {
     const tpl = VANAHEIM_TEMPLATES.find((item) => item.id === templateId) ?? VANAHEIM_TEMPLATES[0]
@@ -1213,6 +1285,15 @@ function VanaheimWorkspace({
             <FilePlus2 className="w-3.5 h-3.5" />
             <span>{t.vanaheimNewGraph}</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setImportModalOpen(true)}
+            className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 hover:border-cyan-500/50 text-slate-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5 text-cyan-400" />
+            <span>{t.vanaheim.importBtn}</span>
+          </button>
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -1319,6 +1400,45 @@ function VanaheimWorkspace({
                 <span>
                   {saving ? t.vanaheimSaving : saveMessage ?? (dirty ? t.vanaheimSaveChanges : t.vanaheimSaved)}
                 </span>
+              </button>
+
+              {deployedHaEntity && (
+                <div className="flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900/90 px-1.5 py-1">
+                  <button
+                    type="button"
+                    disabled={haActionBusy || !onCallService}
+                    onClick={() => void handleToggleDeployedHa(deployedHaEntity.entity_id, deployedHaEntity.state !== 'on')}
+                    title={deployedHaEntity.state === 'on' ? t.vanaheim.deployTurnOffHa : t.vanaheim.deployTurnOnHa}
+                    className={`flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer disabled:opacity-50 ${
+                      deployedHaEntity.state === 'on'
+                        ? 'bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+                        : 'bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                    }`}
+                  >
+                    <Power className="w-3 h-3" />
+                    <span>{deployedHaEntity.state === 'on' ? t.vanaheim.deployActivePill : t.vanaheim.deployOffPill}</span>
+                  </button>
+                  {onCallService && (
+                    <button
+                      type="button"
+                      disabled={haActionBusy}
+                      onClick={() => void handleTriggerDeployedHa(deployedHaEntity.entity_id)}
+                      title={t.vanaheim.deployTriggerNow}
+                      className="p-1 rounded-md text-cyan-300 hover:bg-cyan-500/20 cursor-pointer disabled:opacity-50"
+                    >
+                      <Play className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setDeployModalOpen(true)}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border transition cursor-pointer bg-emerald-500/20 border-emerald-400/55 text-emerald-100 hover:bg-emerald-500/30"
+              >
+                <Rocket className="w-3.5 h-3.5 text-emerald-300" />
+                <span>{deployedHaEntity ? t.vanaheim.deployUpdateShort : t.vanaheim.deployBtn}</span>
               </button>
             </>
           )}
@@ -2261,6 +2381,31 @@ function VanaheimWorkspace({
             />
           )}
         </div>
+      )}
+      {deployModalOpen && graph && compiled && (
+        <DeployModal
+          graph={graph}
+          compiled={compiled}
+          dirty={dirty}
+          canDeploy={canDeploy}
+          deployedEntity={deployedHaEntity}
+          onSaveBeforeDeploy={handleSave}
+          onRestoreGraph={(restored) => {
+            pushGraphChange(() => restored, true)
+            setActiveMacroId(null)
+            setSelectedNodeId(null)
+          }}
+          onToggleHaEntity={onCallService ? handleToggleDeployedHa : undefined}
+          onClose={() => setDeployModalOpen(false)}
+        />
+      )}
+
+      {importModalOpen && (
+        <ImportYamlModal
+          existingIds={summaries.map((s) => s.id)}
+          onImport={(imported) => void handleImportGraph(imported)}
+          onClose={() => setImportModalOpen(false)}
+        />
       )}
     </div>
   )

@@ -5,8 +5,10 @@ import { spawn } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import http from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { createVanaheimStorage, isValidGraphId } from './vanaheimStorage.mjs'
+import { buildHaDeployPayload, VANAHEIM_HA_PREFIX } from './vanaheimDeploy.mjs'
 
 function sampleGraph(id, name = 'Demo Graph') {
   return {
@@ -264,6 +266,153 @@ test('HTTP /api/vanaheim endpoints enforce auth, revisions, validation and reset
     })
     assert.equal(okReset.status, 200)
     assert.deepEqual(await (await fetch(base + '/api/vanaheim/graphs')).json(), { graphs: [] })
+  } finally {
+    dev.kill()
+    await once(dev, 'exit')
+  }
+})
+
+test('Vanaheim Phase 4 deploy enforces vanaheim_ prefix, confirm gate, pre-deploy snapshots, and HA Core CRUD', async (t) => {
+  // 1. Unit-check prefix forcing & payload validation
+  const built = buildHaDeployPayload('heater_schedule', {
+    id: 'non_vanaheim_hijack',
+    alias: 'Heater Schedule',
+    triggers: [{ trigger: 'time', at: '19:30:00' }],
+    actions: [{ action: 'climate.set_hvac_mode', target: { entity_id: 'climate.demo_heater' }, data: { hvac_mode: 'off' } }],
+    mode: 'single',
+  })
+  assert.equal(built.ok, true)
+  assert.equal(built.automationId, `${VANAHEIM_HA_PREFIX}heater_schedule`)
+  assert.equal(built.payload.id, `${VANAHEIM_HA_PREFIX}heater_schedule`)
+  assert.equal(buildHaDeployPayload('../evil', { alias: 'x', triggers: [{}], actions: [{}] }).ok, false)
+  assert.equal(buildHaDeployPayload('ok_id', { alias: 'No actions', triggers: [{}], actions: [] }).ok, false)
+
+  // 2. Mock HA Core REST server
+  const haAutomations = new Map()
+  const haServer = http.createServer((req, res) => {
+    if (req.headers.authorization !== 'Bearer mock-ha-token') {
+      res.writeHead(401).end()
+      return
+    }
+    const match = /^\/api\/config\/automation\/config\/([^/]+)$/.exec(req.url ?? '')
+    if (!match) {
+      res.writeHead(404).end()
+      return
+    }
+    const autoId = decodeURIComponent(match[1])
+    if (req.method === 'GET') {
+      if (!haAutomations.has(autoId)) {
+        res.writeHead(404).end()
+        return
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(haAutomations.get(autoId)))
+      return
+    }
+    if (req.method === 'POST') {
+      const chunks = []
+      req.on('data', c => chunks.push(c))
+      req.on('end', () => {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        haAutomations.set(autoId, body)
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ result: 'ok' }))
+      })
+      return
+    }
+    if (req.method === 'DELETE') {
+      if (!haAutomations.has(autoId)) {
+        res.writeHead(404).end()
+        return
+      }
+      haAutomations.delete(autoId)
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ result: 'ok' }))
+      return
+    }
+    res.writeHead(405).end()
+  })
+  await new Promise(resolve => haServer.listen(0, '127.0.0.1', resolve))
+  const haPort = haServer.address().port
+  t.after(() => new Promise(resolve => haServer.close(resolve)))
+
+  const dir = await mkdtemp(join(tmpdir(), 'yggdrasil-vanaheim-deploy-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+
+  const dev = spawn(process.execPath, [fileURLToPath(new URL('./index.mjs', import.meta.url))], {
+    windowsHide: true,
+    env: {
+      ...process.env,
+      HA_URL: `http://127.0.0.1:${haPort}`,
+      HA_TOKEN: 'mock-ha-token',
+      SUPERVISOR_TOKEN: '',
+      NODE_ENV: 'development',
+      PORT: '0',
+      DATA_DIR: dir,
+    },
+  })
+  try {
+    const [msg] = await Promise.race([
+      once(dev.stdout, 'data'),
+      once(dev, 'exit').then(() => { throw new Error('Dev server failed to start') }),
+    ])
+    const port = msg.toString().match(/Listening on port (\d+)/)[1]
+    const base = 'http://127.0.0.1:' + port
+
+    const info = await (await fetch(base + '/api/info')).json()
+    assert.equal(info.canDeploy, true)
+
+    // Save graph first
+    const put = await fetch(base + '/api/vanaheim/graphs/heater_test', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ graph: sampleGraph('heater_test', 'Heater Test'), revision: null }),
+    })
+    assert.equal(put.status, 200)
+
+    // Initially not deployed
+    const before = await (await fetch(base + '/api/vanaheim/deploy/heater_test')).json()
+    assert.equal(before.ok, true)
+    assert.equal(before.deployed, false)
+    assert.equal(before.automationId, 'vanaheim_heater_test')
+
+    // Reject deploy without confirm: true
+    const noConfirm = await fetch(base + '/api/vanaheim/deploy/heater_test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ config: built.payload }),
+    })
+    assert.equal(noConfirm.status, 400)
+
+    // Deploy to HA Core -> creates pre-deploy snapshot & writes ONLY vanaheim_heater_test
+    const deployed = await fetch(base + '/api/vanaheim/deploy/heater_test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirm: true, config: built.payload }),
+    })
+    assert.equal(deployed.status, 200)
+    const deployedBody = await deployed.json()
+    assert.equal(deployedBody.automationId, 'vanaheim_heater_test')
+    assert.ok(haAutomations.has('vanaheim_heater_test'))
+    assert.equal(haAutomations.get('vanaheim_heater_test').id, 'vanaheim_heater_test')
+
+    // Verify GET deploy status now returns deployed: true + config
+    const after = await (await fetch(base + '/api/vanaheim/deploy/heater_test')).json()
+    assert.equal(after.deployed, true)
+    assert.equal(after.config.alias, 'Heater Schedule')
+
+    // Verify pre-deploy snapshot exists and is readable
+    const snapsRes = await (await fetch(base + '/api/vanaheim/graphs/heater_test/snapshots')).json()
+    assert.equal(snapsRes.snapshots.length, 1)
+    assert.equal(snapsRes.snapshots[0].reason, 'pre_deploy')
+    const snapDetail = await (await fetch(base + `/api/vanaheim/graphs/heater_test/snapshots/${snapsRes.snapshots[0].id}`)).json()
+    assert.equal(snapDetail.graph.id, 'heater_test')
+
+    // Undeploy removes vanaheim_heater_test from HA Core
+    const removed = await fetch(base + '/api/vanaheim/deploy/heater_test', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirm: true }),
+    })
+    assert.equal(removed.status, 200)
+    assert.equal(haAutomations.has('vanaheim_heater_test'), false)
   } finally {
     dev.kill()
     await once(dev, 'exit')

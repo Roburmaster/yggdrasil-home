@@ -99,7 +99,7 @@ export function ArchivePanel({ states, start }: {
           </button>)}
       </section>
       <section className="space-y-2 border-t border-slate-700 pt-3">
-        <h3 className="font-semibold text-sm">{a.usage} {status?.bytes && ' · ' + (status.bytes / 1048576).toFixed(1) + ' MB'}</h3>
+        <h3 className="font-semibold text-sm">{a.usage}{status?.bytes != null && status.bytes > 0 ? ' · ' + (status.bytes / 1048576).toFixed(1) + ' MB' : ''}</h3>
         <p className="text-slate-300">{a.retention}</p>
         {status?.collector === 'client_push' && <p className="text-amber-300">{a.inactive}</p>}
         {status?.latest && Date.now() - status.latest > 300000 && <p className="text-amber-300">{a.stale}</p>}
