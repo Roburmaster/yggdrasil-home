@@ -16,20 +16,24 @@ $configFile = Join-Path $root "yggdrasil_home\config.yaml"
 $serverFile = Join-Path $root "yggdrasil_home\server\index.mjs"
 $readmeFile = Join-Path $root "README.md"
 
-Write-Host "1/6 Verifiserer TypeScript + Vite-bygg..." -ForegroundColor Cyan
+Write-Host "1/6 Verifiserer TypeScript, enhetstester + Vite-bygg..." -ForegroundColor Cyan
+npm test --prefix $frontendDir
+if ($LASTEXITCODE -ne 0) {
+  throw "Frontend-tester feilet — avbryter publisering til GitHub."
+}
 npm run build --prefix $frontendDir
 if ($LASTEXITCODE -ne 0) {
   throw "Bygg feilet — avbryter publisering til GitHub."
 }
 
-Write-Host "2/6 Kjører sikkerhets- og TLS-tester (port 8099 må være ledig)..." -ForegroundColor Cyan
+Write-Host "2/6 Kjører sikkerhets-, TLS- og Vanaheim-tester (port 8099 må være ledig)..." -ForegroundColor Cyan
 if (-not $env:OPENSSL) {
   $gitOpenSsl = "C:\Program Files\Git\usr\bin\openssl.exe"
   if (Test-Path $gitOpenSsl) { $env:OPENSSL = $gitOpenSsl }
 }
 Push-Location $root
 try {
-  node --test --test-concurrency=1 yggdrasil_home/server/safety.test.mjs yggdrasil_home/server/tablet.test.mjs
+  node --test --test-concurrency=1 yggdrasil_home/server/safety.test.mjs yggdrasil_home/server/tablet.test.mjs yggdrasil_home/server/vanaheim.test.mjs
   if ($LASTEXITCODE -ne 0) {
     throw "Servertester feilet — avbryter publisering til GitHub."
   }

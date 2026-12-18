@@ -1,6 +1,7 @@
 import { createTablet } from './tablet.mjs'
 import { createAccess } from './access.mjs'
 import { createStorage } from './storage.mjs'
+import { createVanaheimStorage, isValidGraphId } from './vanaheimStorage.mjs'
 import http from 'node:http'
 import fs from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -67,6 +68,7 @@ const supervised = Boolean(SUPERVISOR_TOKEN) || process.env.NODE_ENV === 'produc
 const PORT = Number.parseInt(process.env.PORT ?? (supervised ? '8100' : '8099'), 10)
 const access = createAccess(supervised)
 const storage = createStorage(STATE_FILE)
+const vanaheim = createVanaheimStorage(path.join(DATA_DIR, 'vanaheim'))
 await fs.mkdir(DATA_DIR, { recursive: true })
 
 function sendJson(res, statusCode, payload) {
@@ -210,7 +212,9 @@ async function handleRequest(req, res) {
       return
     }
     try {
+      await vanaheim.verify()
       await storage.reset()
+      await vanaheim.reset()
       access.clearSessions()
       sendJson(res, 200, { ok: true })
     } catch (error) {
@@ -238,6 +242,67 @@ async function handleRequest(req, res) {
       }
     } catch (error) {
       console.error('Storage unavailable:', error.code ?? error.name)
+      sendJson(res, 503, { ok: false })
+    }
+    return
+  }
+
+  if (urlPath === '/api/vanaheim/graphs') {
+    if (req.method !== 'GET') {
+      res.writeHead(405).end()
+      return
+    }
+    try {
+      sendJson(res, 200, { graphs: await vanaheim.list() })
+    } catch (error) {
+      console.error('Vanaheim storage unavailable:', error.code ?? error.name)
+      sendJson(res, 503, { ok: false })
+    }
+    return
+  }
+
+  if (urlPath.startsWith('/api/vanaheim/graphs/')) {
+    const rawId = urlPath.slice('/api/vanaheim/graphs/'.length)
+    let graphId
+    try {
+      graphId = decodeURIComponent(rawId)
+    } catch {
+      sendJson(res, 400, { ok: false })
+      return
+    }
+    if (!isValidGraphId(graphId)) {
+      sendJson(res, 400, { ok: false })
+      return
+    }
+    try {
+      if (req.method === 'GET') {
+        const result = await vanaheim.read(graphId)
+        if (result === null) sendJson(res, 404, { ok: false })
+        else if (typeof result === 'number') sendJson(res, result, { ok: false })
+        else sendJson(res, 200, result)
+      } else if (req.method === 'PUT') {
+        if (!req.headers['content-type']?.startsWith('application/json')) {
+          sendJson(res, 415, { ok: false })
+          return
+        }
+        const body = await readJsonBody(req).catch(() => null)
+        const result = await vanaheim.write(graphId, body)
+        if (typeof result === 'number') sendJson(res, result, { ok: false })
+        else sendJson(res, 200, result)
+      } else if (req.method === 'DELETE') {
+        if (!req.headers['content-type']?.startsWith('application/json')) {
+          sendJson(res, 415, { ok: false })
+          return
+        }
+        const body = await readJsonBody(req).catch(() => null)
+        const result = await vanaheim.remove(graphId, body)
+        if (typeof result === 'number') sendJson(res, result, { ok: false })
+        else sendJson(res, 200, result)
+      } else {
+        res.writeHead(405).end()
+      }
+    } catch (error) {
+      console.error('Vanaheim storage unavailable:', error.code ?? error.name)
       sendJson(res, 503, { ok: false })
     }
     return

@@ -1,5 +1,5 @@
 import { tabletUrl, renewalDue } from './services/serverSync'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import {
   Activity,
   Box,
@@ -22,6 +22,7 @@ import {
   Trash2,
   Wifi,
   WifiOff,
+  Workflow,
   Zap,
 } from 'lucide-react'
 import { AddCardModal } from './components/AddCardModal'
@@ -37,6 +38,8 @@ import { NewViewModal } from './components/NewViewModal'
 import { PowerChart } from './components/PowerChart'
 import { PowerConsumersView } from './components/PowerConsumersView'
 import { WelcomeSetupView } from './components/WelcomeSetupView'
+
+const VanaheimView = lazy(() => import('./vanaheim/VanaheimView'))
 import { EFFEKTVAKT_RULES } from './config/haEntities'
 import { useDashboardLayout } from './hooks/useDashboardLayout'
 import { resetStoredFloorplanPreset, saveFloorplanDirectly } from './hooks/useFloorplan'
@@ -223,6 +226,7 @@ export function App() {
   const activeView = views.find((v) => v.id === activeTab) ?? null
   const isConsumersTab = activeTab === 'consumers'
   const isFloorplanTab = activeTab === 'floorplan'
+  const isVanaheimTab = activeTab === 'vanaheim'
 
   const allCollapsedInActiveView = useMemo(() => {
     if (!activeView || activeView.cards.length === 0) return false
@@ -856,6 +860,23 @@ export function App() {
               <span>{t.navFloorplan}</span>
             </button>
 
+            {/* Egen topp-fane for Vanaheim (Blueprint-automasjon) */}
+            <button
+              type="button"
+              onClick={() => {
+                setEditMode(false)
+                setActiveTab('vanaheim')
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                isVanaheimTab
+                  ? 'bg-gradient-to-r from-violet-500/30 via-fuchsia-500/25 to-cyan-500/25 border-violet-400/60 text-white shadow-[0_0_20px_-6px_rgba(139,92,246,0.65)]'
+                  : 'bg-gradient-to-r from-violet-500/10 to-cyan-500/10 border-violet-500/35 text-violet-200 hover:border-violet-400/60 hover:text-white'
+              }`}
+            >
+              <Workflow className="w-3.5 h-3.5 text-violet-400" />
+              <span>{t.navVanaheim}</span>
+            </button>
+
             {/* + Ny visning */}
             <button
               type="button"
@@ -994,6 +1015,19 @@ export function App() {
             serviceBusy={serviceBusy}
             onCallService={callEntityService}
           />
+        )}
+
+        {/* Visning 3: Vanaheim (Blueprint-automasjon) */}
+        {isVanaheimTab && (
+          <Suspense
+            fallback={
+              <div className="glass-card rounded-2xl p-12 text-center text-sm text-slate-400">
+                {t.vanaheimLoading}
+              </div>
+            }
+          >
+            <VanaheimView states={states} />
+          </Suspense>
         )}
 
         {/* Visning 2: Oversikt eller egendefinert visning */}

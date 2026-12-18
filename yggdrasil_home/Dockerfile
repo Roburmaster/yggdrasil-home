@@ -15,7 +15,7 @@ WORKDIR /app
 COPY server/package.json ./
 RUN npm install --omit=dev
 
-COPY server/index.mjs server/access.mjs server/storage.mjs server/tablet.mjs ./
+COPY server/index.mjs server/access.mjs server/storage.mjs server/tablet.mjs server/vanaheimStorage.mjs ./
 COPY --from=builder /build/dist ./public
 
 ENV NODE_ENV=production
