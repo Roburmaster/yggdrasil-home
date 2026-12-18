@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Check,
@@ -80,11 +80,64 @@ export default function ActivityLogView({
   const [traces, setTraces] = useState<HAAutomationTraceSummary[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(false)
+  const [traceError, setTraceError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
   const [traceDetails, setTraceDetails] = useState<Record<string, HAAutomationTraceDetail | 'loading' | 'error'>>({})
   const [copiedTraceKey, setCopiedTraceKey] = useState<string | null>(null)
   const mountedRef = useRef(true)
+  const statesRef = useRef(states)
+  statesRef.current = states
+
+  const loadTracesWithFallback = useCallback(async (): Promise<HAAutomationTraceSummary[]> => {
+    if (!fetchAutomationTraces) return []
+    let firstErr: string | null = null
+    try {
+      const all = await fetchAutomationTraces()
+      if (all.length > 0) {
+        if (mountedRef.current) setTraceError(null)
+        return all
+      }
+    } catch (err) {
+      firstErr = err instanceof Error ? err.message : String(err)
+    }
+
+    // Fallback: query per-automation item_id (prioritizing Vanaheim + recently triggered automations)
+    const candidates = Object.values(statesRef.current)
+      .filter(s => s.entity_id.startsWith('automation.') && typeof s.attributes?.id === 'string' && s.attributes.id.trim())
+      .map(s => ({
+        itemId: String(s.attributes.id).trim(),
+        isVanaheim: String(s.attributes.id).trim().startsWith('vanaheim_'),
+        lastTriggered: String(s.attributes.last_triggered ?? ''),
+      }))
+      .sort((a, b) => {
+        if (a.isVanaheim !== b.isVanaheim) return a.isVanaheim ? -1 : 1
+        return b.lastTriggered.localeCompare(a.lastTriggered)
+      })
+      .slice(0, 12)
+
+    if (candidates.length === 0) {
+      if (mountedRef.current) setTraceError(firstErr)
+      return []
+    }
+
+    const settled = await Promise.allSettled(candidates.map(c => fetchAutomationTraces(c.itemId)))
+    const combined: HAAutomationTraceSummary[] = []
+    let anyFulfilled = false
+    let fallbackErr: string | null = null
+    for (const r of settled) {
+      if (r.status === 'fulfilled') {
+        anyFulfilled = true
+        combined.push(...r.value)
+      } else if (!fallbackErr) {
+        fallbackErr = r.reason instanceof Error ? r.reason.message : String(r.reason)
+      }
+    }
+    if (mountedRef.current) {
+      setTraceError(anyFulfilled ? null : fallbackErr ?? firstErr)
+    }
+    return combined
+  }, [fetchAutomationTraces])
 
   const loadHistory = async (h: number) => {
     if (demo) {
@@ -92,6 +145,7 @@ export default function ActivityLogView({
       setHistoryEvents(createDemoLogbookEvents(now))
       setTraces(createDemoTraces(now))
       setError(false)
+      setTraceError(null)
       return
     }
     if (!connected) return
@@ -100,7 +154,7 @@ export default function ActivityLogView({
     try {
       const [logRes, traceRes] = await Promise.allSettled([
         fetchLogbook(h),
-        fetchAutomationTraces ? fetchAutomationTraces() : Promise.resolve<HAAutomationTraceSummary[]>([]),
+        loadTracesWithFallback(),
       ])
       if (!mountedRef.current) return
       if (logRes.status === 'fulfilled') {
@@ -124,6 +178,24 @@ export default function ActivityLogView({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hours, demo, connected])
+
+  // Auto-refresh HA automation traces shortly after any live automation activation arrives
+  const latestLiveAutoWhen = useMemo(() => {
+    const autoEv = liveEvents.find(
+      ev => ev.domain === 'automation' || (ev.entity_id ?? '').startsWith('automation.')
+    )
+    return autoEv ? autoEv.when : 0
+  }, [liveEvents])
+
+  useEffect(() => {
+    if (demo || !connected || !latestLiveAutoWhen || !fetchAutomationTraces) return
+    const timer = window.setTimeout(() => {
+      void loadTracesWithFallback().then(list => {
+        if (mountedRef.current && list.length > 0) setTraces(list)
+      })
+    }, 1500)
+    return () => window.clearTimeout(timer)
+  }, [latestLiveAutoWhen, demo, connected, fetchAutomationTraces, loadTracesWithFallback])
 
   const minTimeMs = useMemo(() => Date.now() - hours * 3600 * 1000, [hours, historyEvents, traces])
 
@@ -332,6 +404,11 @@ export default function ActivityLogView({
       </div>
 
       {error && <p className="text-xs text-amber-300">{al.loadError}</p>}
+      {traceError && (
+        <p className="text-xs text-amber-300">
+          {al.traceListError}: <span className="font-mono">{traceError}</span>
+        </p>
+      )}
 
       {/* Monospace readable text log */}
       <div className="rounded-xl border border-slate-800 bg-slate-950/90 overflow-hidden">

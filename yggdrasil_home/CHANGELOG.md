@@ -5,6 +5,13 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## Unreleased
+
+### Improved
+- **Hugin · Activity Log Live Trace Auto-Refresh & Per-Automation Fallback:** Automatically refreshes HA automation traces 1.5s after any live automation activation arrives, falls back to per-automation `item_id` queries (prioritizing Vanaheim automations) if global `trace/list` is empty/unsupported, and surfaces any trace API error directly in **Hugin · Log**.
+
+---
+
 ## v0.1.1-alpha.8 (2026-12-18)
 
 ### Improved
