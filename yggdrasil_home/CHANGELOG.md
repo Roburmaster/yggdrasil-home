@@ -5,7 +5,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.1-alpha.10 (2026-12-19)
 
 ### Improved
 - **Vanaheim Live HA Out-of-Sync Warning & Entity Title Auto-Sync:** Vanaheim now continuously compares the active graph against the deployed Home Assistant automation and highlights an amber **Update in HA now** banner/button whenever local edits have not been pushed to HA Core yet (preventing confusion after clicking Save). Changing `target.entity_id` on an action node now also displays the resolved entity friendly name + live state and automatically updates matching node titles so the canvas label never misleads about which device is controlled.
