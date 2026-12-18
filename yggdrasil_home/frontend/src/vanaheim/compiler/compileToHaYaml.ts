@@ -234,6 +234,14 @@ function evaluateDataNode(
       return { jinja: 'trigger.event.data', isStatic: false }
     }
 
+    if (node.type === 'trigger.virtual_button') {
+      const btnId = String(cfg.buttonId ?? '').trim() || 'custom_button'
+      return {
+        jinja: cfg.mode === 'input_button' ? 'trigger.entity_id' : `trigger.event.data.button_id | default(${escapeJinjaString(btnId)})`,
+        isStatic: false,
+      }
+    }
+
     if (node.type === 'flow.repeat') {
       if (handleId === 'item') return { jinja: 'repeat.item', isStatic: false }
       return { jinja: 'repeat.index', isStatic: false }
@@ -480,6 +488,36 @@ function buildTriggerObject(ctx: CompileContext, node: VanaheimNode, triggerId?:
       })
     } else if (parsedData.ok && Object.keys(parsedData.value).length > 0) {
       base.event_data = parsedData.value
+    }
+  } else if (node.type === 'trigger.virtual_button') {
+    if (cfg.mode === 'input_button') {
+      const entityId = String(cfg.entity_id ?? '').trim()
+      if (!entityId && !node.yamlOverride?.enabled) {
+        ctx.diagnostics.push({
+          severity: 'error',
+          code: 'MISSING_ENTITY',
+          nodeId: node.id,
+          messageNb: `Egen knapp "${node.label || node.id}" mangler input_button/button entity_id.`,
+          messageEn: `Custom Button "${node.label || node.id}" is missing a button/input_button entity_id.`,
+        })
+      }
+      base = { trigger: 'state', entity_id: entityId || 'input_button.example' }
+    } else {
+      const btnId = String(cfg.buttonId ?? '').trim()
+      if (!btnId && !node.yamlOverride?.enabled) {
+        ctx.diagnostics.push({
+          severity: 'error',
+          code: 'MISSING_BUTTON_ID',
+          nodeId: node.id,
+          messageNb: `Egen knapp "${node.label || node.id}" mangler knapp-ID.`,
+          messageEn: `Custom Button "${node.label || node.id}" is missing a button_id.`,
+        })
+      }
+      base = {
+        trigger: 'event',
+        event_type: 'vanaheim_button_press',
+        event_data: { button_id: btnId || 'custom_button' },
+      }
     }
   } else if (node.type === 'raw.yaml') {
     const parsed = validateYamlFragment(String(cfg.raw ?? ''), 'mapping')

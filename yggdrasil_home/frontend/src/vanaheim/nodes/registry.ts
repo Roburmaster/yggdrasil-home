@@ -180,6 +180,24 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
       { id: 'event_data', labelNb: 'Hendelsesdata', labelEn: 'Event Data', type: 'object', direction: 'out' },
     ],
   },
+  {
+    type: 'trigger.virtual_button',
+    category: 'trigger',
+    titleNb: 'Egen knapp',
+    titleEn: 'Custom Button',
+    subtitleNb: 'Lag din egen knapp (HA-hendelse eller input_button)',
+    subtitleEn: 'Create your own custom button (HA event or input_button)',
+    defaultConfig: () => ({
+      buttonName: 'Min knapp',
+      buttonId: 'custom_button_1',
+      mode: 'event',
+      entity_id: '',
+    }),
+    getPins: () => [
+      { id: 'exec_out', labelNb: 'Ved trykk', labelEn: 'On Press', type: 'exec', direction: 'out' },
+      { id: 'button_id', labelNb: 'Knapp-ID', labelEn: 'Button ID', type: 'string', direction: 'out' },
+    ],
+  },
 
   // === FLOW CONTROL ===
   {

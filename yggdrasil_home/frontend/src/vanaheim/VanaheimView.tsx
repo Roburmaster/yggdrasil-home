@@ -9,6 +9,8 @@ import {
   type Connection,
   type Edge,
   type NodeTypes,
+  type OnConnectEnd,
+  type OnConnectStart,
   type OnEdgesChange,
   type OnNodesChange,
   useReactFlow,
@@ -64,6 +66,16 @@ import {
   getNodeDefinition,
   type NodePinContext,
 } from './nodes/registry'
+import {
+  ENTITY_GROUPS,
+  formatEntityLiveBadge,
+  getEntityFriendlyName,
+  getEntityGroup,
+  getEntityPresets,
+  type EntityGroupId,
+  type EntityPresetAction,
+} from './nodes/entityActions'
+import { getPinDropSuggestions, type PinDropSuggestion } from './nodes/pinSuggestions'
 import { VANAHEIM_TEMPLATES, type VanaheimTemplateMeta } from './nodes/templates'
 import {
   VanaheimApiError,
@@ -138,8 +150,38 @@ function VanaheimWorkspace({
   const [showSidebar, setShowSidebar] = useState(true)
   const [bottomDrawer, setBottomDrawer] = useState<'none' | 'yaml' | 'sim' | 'trace'>('yaml')
   const [showLiveValues, setShowLiveValues] = useState(true)
-  const [sidebarTab, setSidebarTab] = useState<'nodes' | 'vars' | 'macros'>('nodes')
+  const [sidebarTab, setSidebarTab] = useState<'entities' | 'nodes' | 'vars' | 'macros'>('entities')
   const [paletteQuery, setPaletteQuery] = useState('')
+  const [entityQuery, setEntityQuery] = useState('')
+  const [entityGroupFilter, setEntityGroupFilter] = useState<'all' | EntityGroupId>('all')
+
+  // Entity drop/click action picker
+  const [entityDropMenu, setEntityDropMenu] = useState<{
+    entity: HAEntityState
+    screenX: number
+    screenY: number
+    flowX: number
+    flowY: number
+  } | null>(null)
+
+  // Context-aware Pin-Drop suggestion menu (drag any pin into empty space)
+  const connectingStartRef = useRef<{
+    nodeId: string
+    handleId: string
+    direction: 'in' | 'out'
+    pinType: PinType
+  } | null>(null)
+  const [pinDropMenu, setPinDropMenu] = useState<{
+    fromNodeId: string
+    fromHandleId: string
+    fromDirection: 'in' | 'out'
+    fromPinType: PinType
+    screenX: number
+    screenY: number
+    flowX: number
+    flowY: number
+    query: string
+  } | null>(null)
 
   // Phase 3: Simulator & HA Trace state
   const [selectedTriggerId, setSelectedTriggerId] = useState('')
@@ -778,6 +820,185 @@ function VanaheimWorkspace({
     [graph, mutateActiveSurface, reactFlow]
   )
 
+  const spawnPreparedNode = useCallback(
+    (
+      created: VanaheimNode,
+      autoConnect?: {
+        fromNodeId: string
+        fromHandleId: string
+        fromDirection: 'in' | 'out'
+        toHandleId: string
+        pinType: PinType
+      }
+    ) => {
+      if (!graph) return
+      const safeNode: VanaheimNode = {
+        ...created,
+        position: {
+          x: Number.isFinite(created.position.x) ? Math.round(created.position.x) : 240,
+          y: Number.isFinite(created.position.y) ? Math.round(created.position.y) : 180,
+        },
+      }
+      mutateActiveSurface((nodes, edges) => {
+        let nextEdges = edges
+        if (autoConnect) {
+          const source = autoConnect.fromDirection === 'out' ? autoConnect.fromNodeId : safeNode.id
+          const sourceHandle = autoConnect.fromDirection === 'out' ? autoConnect.fromHandleId : autoConnect.toHandleId
+          const target = autoConnect.fromDirection === 'out' ? safeNode.id : autoConnect.fromNodeId
+          const targetHandle = autoConnect.fromDirection === 'out' ? autoConnect.toHandleId : autoConnect.fromHandleId
+          const pinType = autoConnect.pinType
+          const newEdge: VanaheimEdge = {
+            id: `e_${source}_${sourceHandle}_${target}_${targetHandle}_${Date.now().toString(36)}`,
+            source,
+            sourceHandle,
+            target,
+            targetHandle,
+            pinType,
+          }
+          nextEdges = edges.filter((e) => {
+            if (pinType === 'exec' && e.source === source && e.sourceHandle === sourceHandle) return false
+            if (pinType !== 'exec' && e.target === target && e.targetHandle === targetHandle) return false
+            return true
+          })
+          nextEdges = [...nextEdges, newEdge]
+        }
+        return { nodes: [...nodes, safeNode], edges: nextEdges }
+      }, true)
+      setSelectedNodeId(safeNode.id)
+      setEntityDropMenu(null)
+      setPinDropMenu(null)
+      setContextMenu(null)
+    },
+    [graph, mutateActiveSurface]
+  )
+
+  const onConnectStart: OnConnectStart = useCallback(
+    (_event, params) => {
+      if (!params.nodeId || !params.handleId || !params.handleType) {
+        connectingStartRef.current = null
+        return
+      }
+      const node = surfaceNodes.find((n) => n.id === params.nodeId)
+      const pin = node ? findPin(node, params.handleId, pinCtx) : undefined
+      if (!pin) {
+        connectingStartRef.current = null
+        return
+      }
+      connectingStartRef.current = {
+        nodeId: params.nodeId,
+        handleId: params.handleId,
+        direction: params.handleType === 'source' ? 'out' : 'in',
+        pinType: pin.type,
+      }
+    },
+    [pinCtx, surfaceNodes]
+  )
+
+  const onConnectEnd: OnConnectEnd = useCallback(
+    (event, connectionState) => {
+      const start = connectingStartRef.current
+      connectingStartRef.current = null
+      if (!start || connectionState.isValid) return
+      const rect = canvasWrapperRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const touch = 'changedTouches' in event ? event.changedTouches[0] : null
+      const clientX = touch ? touch.clientX : 'clientX' in event ? event.clientX : rect.left + rect.width * 0.5
+      const clientY = touch ? touch.clientY : 'clientY' in event ? event.clientY : rect.top + rect.height * 0.5
+      const flowPos = reactFlow.screenToFlowPosition({ x: clientX, y: clientY })
+      setContextMenu(null)
+      setEntityDropMenu(null)
+      setPinDropMenu({
+        fromNodeId: start.nodeId,
+        fromHandleId: start.handleId,
+        fromDirection: start.direction,
+        fromPinType: start.pinType,
+        screenX: Math.max(8, Math.min(clientX - rect.left, rect.width - 295)),
+        screenY: Math.max(8, Math.min(clientY - rect.top, rect.height - 320)),
+        flowX: flowPos.x,
+        flowY: flowPos.y,
+        query: '',
+      })
+    },
+    [reactFlow]
+  )
+
+  const openEntityPicker = useCallback(
+    (entity: HAEntityState, clientPos?: { x: number; y: number }) => {
+      const rect = canvasWrapperRef.current?.getBoundingClientRect()
+      const cx = clientPos?.x ?? (rect ? rect.left + rect.width * 0.45 : 320)
+      const cy = clientPos?.y ?? (rect ? rect.top + rect.height * 0.35 : 220)
+      const flowPos = reactFlow.screenToFlowPosition({ x: cx, y: cy })
+      setContextMenu(null)
+      setPinDropMenu(null)
+      setEntityDropMenu({
+        entity,
+        screenX: rect ? Math.max(8, Math.min(cx - rect.left, rect.width - 285)) : 40,
+        screenY: rect ? Math.max(8, Math.min(cy - rect.top, rect.height - 300)) : 40,
+        flowX: flowPos.x,
+        flowY: flowPos.y,
+      })
+    },
+    [reactFlow]
+  )
+
+  const filteredEntities = useMemo(() => {
+    const q = entityQuery.trim().toLowerCase()
+    return Object.values(states)
+      .filter((e) => {
+        if (entityGroupFilter !== 'all' && getEntityGroup(e.entity_id) !== entityGroupFilter) return false
+        if (!q) return true
+        const hay = `${e.entity_id} ${getEntityFriendlyName(e)} ${e.state}`.toLowerCase()
+        return hay.includes(q)
+      })
+      .sort((a, b) => getEntityFriendlyName(a).localeCompare(getEntityFriendlyName(b)))
+  }, [entityGroupFilter, entityQuery, states])
+
+  const pinDropSuggestions = useMemo(() => {
+    if (!pinDropMenu) return []
+    const all = getPinDropSuggestions({
+      fromDirection: pinDropMenu.fromDirection,
+      fromPinType: pinDropMenu.fromPinType,
+      isMacroCanvas: Boolean(activeMacro),
+      pinCtx,
+      states,
+    })
+    const q = pinDropMenu.query.trim().toLowerCase()
+    if (!q) return all
+    return all.filter((s) =>
+      `${s.titleNb} ${s.titleEn} ${s.subtitleNb} ${s.subtitleEn}`.toLowerCase().includes(q)
+    )
+  }, [activeMacro, pinCtx, pinDropMenu, states])
+
+  const pickEntityPreset = useCallback(
+    (preset: EntityPresetAction) => {
+      if (!entityDropMenu) return
+      const created = preset.buildNode(entityDropMenu.entity, {
+        x: entityDropMenu.flowX,
+        y: entityDropMenu.flowY,
+      })
+      spawnPreparedNode(created)
+    },
+    [entityDropMenu, spawnPreparedNode]
+  )
+
+  const pickPinSuggestion = useCallback(
+    (suggestion: PinDropSuggestion) => {
+      if (!pinDropMenu) return
+      const created = suggestion.createNode({
+        x: pinDropMenu.fromDirection === 'in' ? pinDropMenu.flowX - 240 : pinDropMenu.flowX,
+        y: pinDropMenu.flowY - 30,
+      })
+      spawnPreparedNode(created, {
+        fromNodeId: pinDropMenu.fromNodeId,
+        fromHandleId: pinDropMenu.fromHandleId,
+        fromDirection: pinDropMenu.fromDirection,
+        toHandleId: suggestion.connectHandleId,
+        pinType: pinDropMenu.fromPinType === 'exec' ? 'exec' : suggestion.pinType,
+      })
+    },
+    [pinDropMenu, spawnPreparedNode]
+  )
+
   const updateNode = useCallback(
     (nodeId: string, updater: (node: VanaheimNode) => VanaheimNode) => {
       mutateActiveSurface(
@@ -1317,12 +1538,23 @@ function VanaheimWorkspace({
                   ))}
                 </div>
 
-                {/* Sidebar Mode Tabs: Nodes | Variables | Macros */}
-                <div className="px-2 pt-2 border-b border-slate-800/80 grid grid-cols-3 gap-1">
+                {/* Sidebar Mode Tabs: Entities | Nodes | Variables | Macros */}
+                <div className="px-2 pt-2 border-b border-slate-800/80 grid grid-cols-4 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setSidebarTab('entities')}
+                    className={`py-1.5 rounded-t-lg text-[10px] font-semibold border-b-2 cursor-pointer truncate ${
+                      sidebarTab === 'entities'
+                        ? 'border-emerald-400 text-emerald-200 bg-emerald-500/10'
+                        : 'border-transparent text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {t.vanaheimPaletteEntities}
+                  </button>
                   <button
                     type="button"
                     onClick={() => setSidebarTab('nodes')}
-                    className={`py-1.5 rounded-t-lg text-[11px] font-semibold border-b-2 cursor-pointer ${
+                    className={`py-1.5 rounded-t-lg text-[10px] font-semibold border-b-2 cursor-pointer truncate ${
                       sidebarTab === 'nodes'
                         ? 'border-cyan-400 text-cyan-200 bg-cyan-500/10'
                         : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -1333,7 +1565,7 @@ function VanaheimWorkspace({
                   <button
                     type="button"
                     onClick={() => setSidebarTab('vars')}
-                    className={`py-1.5 rounded-t-lg text-[11px] font-semibold border-b-2 cursor-pointer ${
+                    className={`py-1.5 rounded-t-lg text-[10px] font-semibold border-b-2 cursor-pointer truncate ${
                       sidebarTab === 'vars'
                         ? 'border-fuchsia-400 text-fuchsia-200 bg-fuchsia-500/10'
                         : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -1344,7 +1576,7 @@ function VanaheimWorkspace({
                   <button
                     type="button"
                     onClick={() => setSidebarTab('macros')}
-                    className={`py-1.5 rounded-t-lg text-[11px] font-semibold border-b-2 cursor-pointer ${
+                    className={`py-1.5 rounded-t-lg text-[10px] font-semibold border-b-2 cursor-pointer truncate ${
                       sidebarTab === 'macros'
                         ? 'border-amber-400 text-amber-200 bg-amber-500/10'
                         : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -1353,6 +1585,96 @@ function VanaheimWorkspace({
                     {t.vanaheimMacrosShort} ({(graph.macros ?? []).length})
                   </button>
                 </div>
+
+                {sidebarTab === 'entities' && (
+                  <>
+                    <div className="p-2.5 border-b border-slate-800/80 space-y-2">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2" />
+                        <input
+                          type="text"
+                          value={entityQuery}
+                          onChange={(e) => setEntityQuery(e.target.value)}
+                          placeholder={t.vanaheimSearchEntities}
+                          className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setEntityGroupFilter('all')}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer ${
+                            entityGroupFilter === 'all'
+                              ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/50'
+                              : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200'
+                          }`}
+                        >
+                          {t.vanaheimAllEntities}
+                        </button>
+                        {ENTITY_GROUPS.filter((g) => g.id !== 'other').map((g) => (
+                          <button
+                            key={g.id}
+                            type="button"
+                            onClick={() => setEntityGroupFilter(g.id)}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer ${
+                              entityGroupFilter === g.id
+                                ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/50'
+                                : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200'
+                            }`}
+                          >
+                            {lang === 'nb' ? g.labelNb.split(' ')[0] : g.labelEn.split(' ')[0]}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5">
+                      {filteredEntities.length === 0 ? (
+                        <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-[11px] text-slate-400 leading-relaxed">
+                          {t.vanaheimNoEntitiesFound}
+                        </div>
+                      ) : (
+                        ENTITY_GROUPS.map((grp) => {
+                          const items = filteredEntities.filter((e) => getEntityGroup(e.entity_id) === grp.id)
+                          if (items.length === 0) return null
+                          return (
+                            <div key={grp.id} className="space-y-1">
+                              <div className="px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+                                <span>{lang === 'nb' ? grp.labelNb : grp.labelEn}</span>
+                                <span className="text-slate-600 tabular-nums">{items.length}</span>
+                              </div>
+                              {items.slice(0, 60).map((entity) => (
+                                <button
+                                  key={entity.entity_id}
+                                  type="button"
+                                  draggable
+                                  onDragStart={(e) => {
+                                    e.dataTransfer.setData('application/vanaheim-entity', entity.entity_id)
+                                    e.dataTransfer.effectAllowed = 'move'
+                                  }}
+                                  onClick={() => openEntityPicker(entity)}
+                                  className="w-full text-left px-2.5 py-1.5 rounded-lg bg-slate-900/75 hover:bg-slate-800/90 border border-slate-800/90 hover:border-emerald-500/45 transition cursor-grab active:cursor-grabbing space-y-0.5"
+                                >
+                                  <div className="flex items-center justify-between gap-1.5">
+                                    <span className="text-[11px] font-semibold text-slate-100 truncate">
+                                      {getEntityFriendlyName(entity)}
+                                    </span>
+                                    <span className={`px-1.5 py-0.2 rounded text-[9px] font-mono shrink-0 ${grp.badgeClass}`}>
+                                      {formatEntityLiveBadge(entity)}
+                                    </span>
+                                  </div>
+                                  <div className="text-[9px] font-mono text-slate-500 truncate">
+                                    {entity.entity_id}
+                                  </div>
+                                </button>
+                              ))}
+                            </div>
+                          )
+                        })
+                      )}
+                    </div>
+                  </>
+                )}
 
                 {sidebarTab === 'nodes' && (
                   <>
@@ -1578,6 +1900,11 @@ function VanaheimWorkspace({
               }}
               onDrop={(e) => {
                 e.preventDefault()
+                const entityId = e.dataTransfer.getData('application/vanaheim-entity')
+                if (entityId && states[entityId]) {
+                  openEntityPicker(states[entityId], { x: e.clientX, y: e.clientY })
+                  return
+                }
                 const nodeType = e.dataTransfer.getData('application/vanaheim-node')
                 if (!nodeType) return
                 const pos = reactFlow.screenToFlowPosition({ x: e.clientX, y: e.clientY })
@@ -1591,15 +1918,21 @@ function VanaheimWorkspace({
                 onNodesChange={onNodesChange}
                 onEdgesChange={onEdgesChange}
                 onConnect={onConnect}
+                onConnectStart={onConnectStart}
+                onConnectEnd={onConnectEnd}
                 isValidConnection={isValidConnection}
                 onPaneClick={() => {
                   setSelectedNodeId(null)
                   setContextMenu(null)
+                  setEntityDropMenu(null)
+                  setPinDropMenu(null)
                 }}
                 onPaneContextMenu={(e) => {
                   e.preventDefault()
                   const rect = canvasWrapperRef.current?.getBoundingClientRect()
                   const flowPos = reactFlow.screenToFlowPosition({ x: e.clientX, y: e.clientY })
+                  setEntityDropMenu(null)
+                  setPinDropMenu(null)
                   setContextMenu({
                     screenX: Math.min(e.clientX - (rect?.left ?? 0), (rect?.width ?? 400) - 240),
                     screenY: Math.min(e.clientY - (rect?.top ?? 0), (rect?.height ?? 400) - 260),
@@ -1611,6 +1944,8 @@ function VanaheimWorkspace({
                 onNodeClick={(_, node) => {
                   setSelectedNodeId(node.id)
                   setContextMenu(null)
+                  setEntityDropMenu(null)
+                  setPinDropMenu(null)
                 }}
                 fitView
                 fitViewOptions={FIT_VIEW_OPTIONS}
@@ -1678,6 +2013,159 @@ function VanaheimWorkspace({
                         </span>
                       </button>
                     ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Entity Action Picker (when dropping or clicking an HA entity) */}
+              {entityDropMenu && (
+                <div
+                  style={{ left: entityDropMenu.screenX, top: entityDropMenu.screenY }}
+                  className="absolute z-30 w-[275px] rounded-xl bg-slate-950/95 border border-emerald-500/50 shadow-2xl overflow-hidden backdrop-blur-md"
+                >
+                  <div className="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2 bg-emerald-950/35">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white truncate">
+                        {getEntityFriendlyName(entityDropMenu.entity)}
+                      </div>
+                      <div className="text-[10px] font-mono text-emerald-300/80 truncate">
+                        {entityDropMenu.entity.entity_id} · {formatEntityLiveBadge(entityDropMenu.entity)}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEntityDropMenu(null)}
+                      className="text-slate-400 hover:text-white cursor-pointer shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="max-h-[260px] overflow-y-auto p-1.5 space-y-1">
+                    {getEntityPresets(entityDropMenu.entity).map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => pickEntityPreset(preset)}
+                        className="w-full text-left px-2.5 py-2 rounded-lg bg-slate-900/70 hover:bg-slate-800 border border-slate-800 hover:border-emerald-400/50 transition cursor-pointer space-y-0.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-100 truncate">
+                            {lang === 'nb' ? preset.labelNb : preset.labelEn}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-semibold shrink-0 ${
+                              preset.kind === 'trigger'
+                                ? 'bg-rose-500/20 text-rose-200'
+                                : preset.kind === 'data'
+                                  ? 'bg-emerald-500/20 text-emerald-200'
+                                  : preset.kind === 'wait'
+                                    ? 'bg-indigo-500/20 text-indigo-200'
+                                    : 'bg-cyan-500/20 text-cyan-200'
+                            }`}
+                          >
+                            {preset.kind}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-400 truncate">
+                          {lang === 'nb' ? preset.descNb : preset.descEn}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Context-Aware Pin-Drop Suggestion Menu (drag from any pin -> drop in empty space) */}
+              {pinDropMenu && (
+                <div
+                  style={{ left: pinDropMenu.screenX, top: pinDropMenu.screenY }}
+                  className="absolute z-30 w-[285px] rounded-xl bg-slate-950/95 border border-cyan-500/55 shadow-2xl overflow-hidden backdrop-blur-md"
+                >
+                  <div className="px-3 py-2 border-b border-slate-800 bg-cyan-950/35 flex items-center justify-between gap-2">
+                    <div className="text-[11px] font-semibold text-cyan-100 flex items-center gap-1.5">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ background: PIN_COLORS[pinDropMenu.fromPinType] }}
+                      />
+                      <span>
+                        {pinDropMenu.fromDirection === 'out'
+                          ? t.vanaheimPinDropNextTitle
+                          : t.vanaheimPinDropPrevTitle}{' '}
+                        ({pinDropMenu.fromPinType})
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPinDropMenu(null)}
+                      className="text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="p-2 border-b border-slate-800">
+                    <input
+                      autoFocus
+                      type="text"
+                      value={pinDropMenu.query}
+                      onChange={(e) => setPinDropMenu({ ...pinDropMenu, query: e.target.value })}
+                      placeholder={t.vanaheimPinDropSearch}
+                      className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-cyan-400"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') setPinDropMenu(null)
+                        if (e.key === 'Enter' && pinDropSuggestions[0]) {
+                          pickPinSuggestion(pinDropSuggestions[0])
+                        }
+                      }}
+                    />
+                  </div>
+
+                  <div className="max-h-[260px] overflow-y-auto p-1.5 space-y-2">
+                    {pinDropSuggestions.length === 0 ? (
+                      <div className="p-2 text-[11px] text-slate-400 text-center">
+                        {t.vanaheimPinDropEmpty}
+                      </div>
+                    ) : (
+                      (['recommended', 'entities', 'nodes'] as const).map((grp) => {
+                        const items = pinDropSuggestions.filter((s) => s.group === grp).slice(0, grp === 'entities' ? 12 : 20)
+                        if (items.length === 0) return null
+                        const grpTitle =
+                          grp === 'recommended'
+                            ? t.vanaheimPinDropRecommended
+                            : grp === 'entities'
+                              ? t.vanaheimPinDropYourEntities
+                              : t.vanaheimPinDropOtherNodes
+                        return (
+                          <div key={grp} className="space-y-0.5">
+                            <div className="px-2 text-[9px] font-semibold uppercase tracking-wider text-slate-500">
+                              {grpTitle}
+                            </div>
+                            {items.map((s) => (
+                              <button
+                                key={s.id}
+                                type="button"
+                                onClick={() => pickPinSuggestion(s)}
+                                className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-xs text-slate-100 flex items-center justify-between gap-2 cursor-pointer"
+                              >
+                                <div className="min-w-0">
+                                  <div className="text-[11px] font-semibold truncate">
+                                    {lang === 'nb' ? s.titleNb : s.titleEn}
+                                  </div>
+                                  <div className="text-[9px] text-slate-400 truncate">
+                                    {lang === 'nb' ? s.subtitleNb : s.subtitleEn}
+                                  </div>
+                                </div>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] shrink-0 ${CATEGORY_META[s.category].badge}`}
+                                >
+                                  {s.category}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )
+                      })
+                    )}
                   </div>
                 </div>
               )}

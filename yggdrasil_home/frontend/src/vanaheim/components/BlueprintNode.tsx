@@ -74,6 +74,12 @@ function summarizeNodeConfig(node: VanaheimNode, pinCtx: NodePinContext): string
       return `@ ${String(cfg.at ?? '07:00:00')}`
     case 'trigger.event':
       return String(cfg.event_type ?? '').trim() || 'event'
+    case 'trigger.virtual_button': {
+      const name = String(cfg.buttonName ?? '').trim() || String(cfg.buttonId ?? 'button')
+      return cfg.mode === 'input_button'
+        ? `🔘 ${String(cfg.entity_id ?? '').trim() || name}`
+        : `🔘 ${name} (${String(cfg.buttonId ?? '')})`
+    }
     case 'data.get_state': {
       const entity = String(cfg.entity_id ?? '').trim() || 'entity'
       const attr = String(cfg.attribute ?? '').trim()

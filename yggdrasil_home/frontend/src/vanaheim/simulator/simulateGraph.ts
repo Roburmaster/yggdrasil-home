@@ -221,6 +221,12 @@ function evalDataNode(
       return rt.triggerContext.eventData
     }
 
+    if (node.type === 'trigger.virtual_button') {
+      const val = String(cfg.buttonId ?? 'custom_button')
+      recordNodeValue(rt, scope, node.id, 'button_id', val)
+      return val
+    }
+
     if (node.type === 'flow.repeat') {
       return handleId === 'item' ? rt.repeatContext?.item ?? null : rt.repeatContext?.index ?? 1
     }

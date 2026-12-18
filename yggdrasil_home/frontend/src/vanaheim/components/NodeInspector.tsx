@@ -565,6 +565,73 @@ export function NodeInspector({
               </>
             )}
 
+            {/* Trigger: Custom / Virtual Button */}
+            {selectedNode.type === 'trigger.virtual_button' && (
+              <>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                    {t.vanaheimButtonModeLabel}
+                  </label>
+                  <select
+                    value={String(selectedNode.config.mode ?? 'event')}
+                    onChange={(e) => setConfig({ mode: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100"
+                  >
+                    <option value="event">{t.vanaheimButtonModeEvent}</option>
+                    <option value="input_button">{t.vanaheimButtonModeEntity}</option>
+                  </select>
+                </div>
+                {String(selectedNode.config.mode ?? 'event') === 'input_button' ? (
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                      button / input_button entity_id
+                    </label>
+                    <input
+                      list={entityDatalistId}
+                      value={String(selectedNode.config.entity_id ?? '')}
+                      placeholder="input_button.good_night"
+                      onChange={(e) => setConfig({ entity_id: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                        {t.vanaheimButtonNameLabel}
+                      </label>
+                      <input
+                        value={String(selectedNode.config.buttonName ?? '')}
+                        placeholder="God natt"
+                        onChange={(e) => {
+                          const buttonName = e.target.value
+                          const slug = buttonName
+                            .toLowerCase()
+                            .normalize('NFKD')
+                            .replace(/[\u0300-\u036f]/g, '')
+                            .replace(/[^a-z0-9]+/g, '_')
+                            .replace(/^_+|_+$/g, '')
+                          setConfig({
+                            buttonName,
+                            ...(slug ? { buttonId: slug } : {}),
+                          })
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 text-[11px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-400 mb-1">button_id</label>
+                      <input
+                        value={String(selectedNode.config.buttonId ?? '')}
+                        onChange={(e) => setConfig({ buttonId: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                      />
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+
             {/* Flow: Branch */}
             {selectedNode.type === 'flow.branch' && (
               <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
@@ -1058,65 +1125,162 @@ export function NodeInspector({
               </>
             )}
 
-            {/* Action: Call Service (with continue_on_error + response_variable) */}
-            {selectedNode.type === 'action.call_service' && (
-              <>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-400 mb-1">action</label>
-                  <input
-                    list={serviceDatalistId}
-                    value={String(selectedNode.config.action ?? '')}
-                    placeholder="light.turn_on"
-                    onChange={(e) => setConfig({ action: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-400 mb-1">target.entity_id</label>
-                  <input
-                    list={entityDatalistId}
-                    value={String(selectedNode.config.entity_id ?? '')}
-                    placeholder="light.example"
-                    onChange={(e) => setConfig({ entity_id: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-400 mb-1">data (JSON)</label>
-                  <textarea
-                    rows={3}
-                    value={String(selectedNode.config.dataJson ?? '{}')}
-                    onChange={(e) => setConfig({ dataJson: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
-                  />
-                </div>
-                <div className="pt-2 border-t border-slate-800/80 space-y-2">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    {t.vanaheimErrorHandling}
-                  </div>
-                  <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={selectedNode.config.continueOnError === true}
-                      onChange={(e) => setConfig({ continueOnError: e.target.checked })}
-                      className="accent-emerald-400"
-                    />
-                    <span>continue_on_error</span>
-                  </label>
+            {/* Action: Call Service (with quick visual controls + continue_on_error + response_variable) */}
+            {selectedNode.type === 'action.call_service' && (() => {
+              const actionName = String(selectedNode.config.action ?? '').trim()
+              let parsedData: Record<string, unknown> = {}
+              try {
+                const p = JSON.parse(String(selectedNode.config.dataJson ?? '{}'))
+                if (p && typeof p === 'object' && !Array.isArray(p)) parsedData = p as Record<string, unknown>
+              } catch {
+                parsedData = {}
+              }
+              const patchServiceData = (patch: Record<string, unknown>) => {
+                setConfig({ dataJson: JSON.stringify({ ...parsedData, ...patch }) })
+              }
+              return (
+                <>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                      response_variable
-                    </label>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">action</label>
                     <input
-                      value={String(selectedNode.config.responseVariable ?? '')}
-                      placeholder="service_result"
-                      onChange={(e) => setConfig({ responseVariable: e.target.value })}
+                      list={serviceDatalistId}
+                      value={String(selectedNode.config.action ?? '')}
+                      placeholder="light.turn_on"
+                      onChange={(e) => setConfig({ action: e.target.value })}
                       className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
                     />
                   </div>
-                </div>
-              </>
-            )}
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">target.entity_id</label>
+                    <input
+                      list={entityDatalistId}
+                      value={String(selectedNode.config.entity_id ?? '')}
+                      placeholder="light.example"
+                      onChange={(e) => setConfig({ entity_id: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                    />
+                  </div>
+
+                  {/* Quick visual editor for Climate temperature */}
+                  {actionName === 'climate.set_temperature' && (
+                    <div className="p-2.5 rounded-xl bg-orange-950/30 border border-orange-500/35 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold text-orange-200">
+                          {t.vanaheimQuickTempLabel}
+                        </span>
+                        <input
+                          type="number"
+                          step={0.5}
+                          min={5}
+                          max={35}
+                          value={typeof parsedData.temperature === 'number' ? parsedData.temperature : 21}
+                          onChange={(e) => {
+                            const val = Number(e.target.value)
+                            if (Number.isFinite(val)) patchServiceData({ temperature: val })
+                          }}
+                          className="w-20 px-2 py-1 rounded bg-slate-950 border border-orange-400/40 text-right font-mono text-orange-100"
+                        />
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {[10, 16, 19, 21, 23].map((deg) => (
+                          <button
+                            key={deg}
+                            type="button"
+                            onClick={() => patchServiceData({ temperature: deg })}
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                              parsedData.temperature === deg
+                                ? 'bg-orange-500 text-slate-950'
+                                : 'bg-slate-900 border border-slate-700 text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {deg}°C
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Quick visual editor for Climate HVAC mode */}
+                  {actionName === 'climate.set_hvac_mode' && (
+                    <div className="p-2.5 rounded-xl bg-orange-950/30 border border-orange-500/35 space-y-1.5">
+                      <div className="text-[11px] font-semibold text-orange-200">{t.vanaheimQuickHvacLabel}</div>
+                      <div className="grid grid-cols-4 gap-1">
+                        {(['heat', 'off', 'auto', 'cool'] as const).map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => patchServiceData({ hvac_mode: m })}
+                            className={`py-1 rounded text-[10px] font-semibold cursor-pointer ${
+                              parsedData.hvac_mode === m
+                                ? 'bg-orange-500 text-slate-950'
+                                : 'bg-slate-900 border border-slate-700 text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {m}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Quick visual editor for Light brightness */}
+                  {actionName === 'light.turn_on' && (
+                    <div className="p-2.5 rounded-xl bg-amber-950/30 border border-amber-500/35 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-amber-200">
+                        <span>{t.vanaheimQuickBrightnessLabel}</span>
+                        <span className="font-mono tabular-nums">
+                          {typeof parsedData.brightness_pct === 'number' ? `${parsedData.brightness_pct}%` : '—'}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={5}
+                        max={100}
+                        step={5}
+                        value={typeof parsedData.brightness_pct === 'number' ? parsedData.brightness_pct : 80}
+                        onChange={(e) => patchServiceData({ brightness_pct: Number(e.target.value) })}
+                        className="w-full accent-amber-400"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">data (JSON)</label>
+                    <textarea
+                      rows={3}
+                      value={String(selectedNode.config.dataJson ?? '{}')}
+                      onChange={(e) => setConfig({ dataJson: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                    />
+                  </div>
+                  <div className="pt-2 border-t border-slate-800/80 space-y-2">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      {t.vanaheimErrorHandling}
+                    </div>
+                    <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={selectedNode.config.continueOnError === true}
+                        onChange={(e) => setConfig({ continueOnError: e.target.checked })}
+                        className="accent-emerald-400"
+                      />
+                      <span>continue_on_error</span>
+                    </label>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                        response_variable
+                      </label>
+                      <input
+                        value={String(selectedNode.config.responseVariable ?? '')}
+                        placeholder="service_result"
+                        onChange={(e) => setConfig({ responseVariable: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                      />
+                    </div>
+                  </div>
+                </>
+              )
+            })()}
 
             {/* Action: Delay */}
             {selectedNode.type === 'action.delay' && (
