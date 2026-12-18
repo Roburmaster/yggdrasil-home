@@ -1,0 +1,125 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { openHistory } from './history.mjs'
+import { createRecovery, recoverProject } from './recovery.mjs'
+import { createStorage } from './storage.mjs'
+import { createVanaheimStorage } from './vanaheimStorage.mjs'
+
+const hour = 3600000
+const day = 24 * hour
+const initial = Date.UTC(2026,0,1)
+const bindings = { totalPower: 'sensor.demo_power', totalEnergyKwh: 'sensor.demo_energy' }
+
+async function fixture(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'yggdrasil-history-'))
+  let time = initial
+  const now = () => time
+  const history = await openHistory(dir, now)
+  t.after(async () => { history.close(); await rm(dir, { recursive: true, force: true }) })
+  assert.equal(history.status().healthy, true)
+  return { history, dir, now, advance: ms => { time += ms } }
+}
+
+test('power intervals split at boundaries, retain zero and flag outages without inventing usage', async t => {
+  const { history, advance, now } = await fixture(t)
+  const sample = watts => history.sample(bindings.totalPower, watts, now())
+  sample(0)
+  advance(60000)
+  sample(3600)
+  advance(75000)
+  sample(500)
+  advance(180000)
+  sample(900)
+  history.flush()
+  const rows = history.query(initial,now(),60000,bindings)
+  assert.deepEqual(rows.map(r => r.kwh), [0,0.06,0.015])
+  assert.equal(rows[0].quality, 'estimated')
+  assert.equal(rows[2].quality, 'partial')
+  assert.equal(rows[2].coverageMs, 15000)
+  assert.ok(history.status().events.some(e => e.code === 'gap'))
+  assert.equal(history.query(initial,now(),hour,bindings)[0].peakW,3600)
+})
+
+test('restart, source isolation, corrections and retention preserve separate hourly series', async t => {
+  const { history, advance, now, dir } = await fixture(t)
+  for (let i = 0; i <= 60; i++) {
+    history.sample(bindings.totalPower,4900,now())
+    advance(60000)
+  }
+  history.recorder(bindings.totalEnergyKwh, 'Wh', [{ start: initial, change: 5000 }])
+  history.recorder(bindings.totalEnergyKwh, 'kWh', [{ start: initial, change: 4.95 }])
+  history.event('connected')
+  history.event('connected')
+  history.event('private text')
+  history.close()
+  const db = await openHistory(dir, now)
+  try {
+    const rows = db.query(initial,now(),hour,bindings)
+    assert.deepEqual(rows.map(r => r.kwh), [4.9,4.95])
+    assert.equal(rows[0].quality,'estimated')
+    assert.ok(db.query(initial,now(),hour,{}).every(r => !r.current))
+    assert.equal(db.status().events.length,1)
+    assert.equal(db.status().events[0].count,2)
+    advance(31*day)
+    db.maintain()
+    assert.equal(db.status().events.length,0)
+    assert.equal(db.query(initial,now(),10000,bindings).length,0)
+    assert.equal(db.query(initial,now(),60000,bindings).length,60)
+    advance(1827*day)
+    db.maintain()
+    assert.equal(db.query(initial,now(),60000,bindings).length,0)
+    assert.equal(db.query(initial,now(),hour,bindings).length,2)
+  } finally { db.close() }
+})
+
+test('corrupt history stays untouched, independent snapshots still work', async t => {
+  const { history, dir } = await fixture(t)
+  history.close()
+  const file = join(dir, 'history','usage.sqlite')
+  await writeFile(file,'broken database content')
+  const db = await openHistory(dir)
+  assert.equal(db.status().healthy,false)
+  db.sample(bindings.totalPower,1,Date.now())
+  assert.throws(() => db.query(initial,initial+hour,hour,bindings))
+  assert.equal(await readFile(file,'utf8'),'broken database content')
+  const store = createStorage(join(dir,'state.json'))
+  await store.write({ lang:'en', revisions:{lang:null} })
+  const recovery = createRecovery(dir,store,createVanaheimStorage(join(dir,'graphs')),db)
+  assert.ok(await recovery.save('daily'))
+})
+
+test('daily rotation, checksum and offline recovery with fresh revisions, no overwritten files', async t => {
+  const { history, dir, now, advance } = await fixture(t)
+  const storage = createStorage(join(dir,'state.json'))
+  const graphs = createVanaheimStorage(join(dir,'graphs'))
+  const rec = createRecovery(dir,storage,graphs,history,now)
+  assert.equal(await rec.save('daily'),null)
+  const saved = await storage.write({lang:'en',revisions:{lang:null}})
+  const graph = { id:'sample', schemaVersion:1, name:'Sample', enabled:true, nodes:[],edges:[],
+    automation:{alias:'Sample',mode:'single'},variables:[] }
+  assert.ok((await graphs.write(graph.id,{ revision:null,graph })).ok)
+  for (let i = 0; i < 9; i++) {
+    await Promise.all([rec.run(() => rec.save('daily')),rec.run(() => rec.save('daily'))])
+    advance(day)
+  }
+  assert.equal((await rec.list()).length,7)
+  const name = await rec.save('reset')
+  const copy = await rec.read(name)
+  assert.equal(copy.data.graphs.length,1)
+  const target = await recoverProject(copy,dir)
+  const restored = await createStorage(join(target,'yggdrasil-state.json')).read()
+  assert.equal(restored.lang,'en')
+  assert.notEqual(restored.revisions.lang,saved.revisions.lang)
+  assert.equal((await createVanaheimStorage(join(target,'vanaheim')).list()).length,1)
+  copy.data.fields.lang = 'nb'
+  await assert.rejects(recoverProject(copy,dir))
+  assert.equal((await storage.read()).lang,'en')
+  await writeFile(join(dir,'recovery',name),JSON.stringify(copy))
+  await assert.rejects(rec.read(name))
+  await writeFile(join(dir,'state.json'),'{')
+  await assert.rejects(rec.save('reset'))
+  assert.equal((await rec.list()).length,8)
+})

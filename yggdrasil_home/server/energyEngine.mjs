@@ -429,6 +429,7 @@ export function createHaEnergyCollector({
   reconnectBaseMs = 2_000,
   maxReconnectMs = 30_000,
   logger = console,
+  history,
 }) {
   let running = false
   let connected = false
@@ -439,6 +440,29 @@ export function createHaEnergyCollector({
   let nextMsgId = 1
   let pendingStatesReqId = null
   let sourceEntityId = ''
+  let energyId = ''
+  let energyUnit
+  let recorderRequest
+  let lastRequest = 0
+
+  function refreshRecorder() {
+    if (!history || !connected || !energyId || !['Wh','kWh'].includes(energyUnit)) return
+    const now = Date.now()
+    if (now - lastRequest < 15 * 60_000) return
+    const start = Math.floor(now / 3600000) * 3600000 - (lastRequest ? 49 : 769) * 3600000
+    lastRequest = now
+    recorderRequest = { id: nextMsgId++, entity: energyId, unit: energyUnit }
+    send({ id: recorderRequest.id, type: 'recorder/statistics_during_period',
+      start_time: new Date(start).toISOString(), end_time: new Date(now).toISOString(),
+      statistic_ids: [energyId], period: 'hour', types: ['change','sum'] })
+  }
+
+  function observeBackup(state) {
+    if (state?.entity_id !== 'event.backup_automatic_backup') return
+    const type = state.attributes?.event_type
+    if (type === 'completed' || type === 'failed') history?.event('backup_' + type)
+  }
+
   let lastKnownPowerW = null
   let lastKnownTsMs = null
 
@@ -460,7 +484,7 @@ export function createHaEnergyCollector({
   }
 
   function requestInitialStates() {
-    if (!connected || !sourceEntityId) return
+    if (!connected || (!sourceEntityId && !energyId)) return
     pendingStatesReqId = nextMsgId++
     send({ id: pendingStatesReqId, type: 'get_states' })
   }
@@ -468,10 +492,12 @@ export function createHaEnergyCollector({
   async function handlePowerEntityState(entityState) {
     if (!sourceEntityId || entityState?.entity_id !== sourceEntityId) return
     const watts = parseHaPowerWatts(entityState)
-    if (watts === null) return
+    if (watts === null) { history?.interrupt(); lastKnownPowerW = null; return }
     const parsedTs = Date.parse(entityState.last_updated ?? '')
     const now = Date.now()
     const ts = Number.isFinite(parsedTs) && parsedTs <= now + 60_000 && parsedTs >= now - 60_000 ? parsedTs : now
+    if (Number.isFinite(parsedTs)) history?.sample(sourceEntityId, watts, parsedTs)
+    else history?.interrupt()
     lastKnownPowerW = watts
     lastKnownTsMs = ts
     try {
@@ -519,6 +545,8 @@ export function createHaEnergyCollector({
 
       if (msg.type === 'auth_ok') {
         connected = true
+        history?.event("connected")
+        lastRequest = 0
         reconnectAttempt = 0
         const subId = nextMsgId++
         send({ id: subId, type: 'subscribe_events', event_type: 'state_changed' })
@@ -532,8 +560,18 @@ export function createHaEnergyCollector({
         return
       }
 
+      if (msg.type === 'result' && recorderRequest && msg.id === recorderRequest.id) {
+        const { entity, unit } = recorderRequest
+        recorderRequest = undefined
+        if (entity === energyId && msg.success && Array.isArray(msg.result?.[entity])) {
+          history?.recorder(entity, unit, msg.result[entity])
+        } else history?.event('recorder_error')
+        return
+      }
       if (msg.type === 'result' && msg.id === pendingStatesReqId && Array.isArray(msg.result)) {
         pendingStatesReqId = null
+        energyUnit = msg.result.find(item => item?.entity_id === energyId)?.attributes?.unit_of_measurement
+        refreshRecorder()
         const found = msg.result.find(item => item?.entity_id === sourceEntityId)
         if (found) void handlePowerEntityState(found)
         return
@@ -541,6 +579,12 @@ export function createHaEnergyCollector({
 
       if (msg.type === 'event' && msg.event?.event_type === 'state_changed') {
         const nextState = msg.event?.data?.new_state
+        observeBackup(nextState)
+        if (nextState?.entity_id === energyId) {
+          energyUnit = nextState.attributes?.unit_of_measurement
+          refreshRecorder()
+        }
+        if (!nextState && msg.event?.data?.entity_id === sourceEntityId) history?.interrupt()
         if (nextState?.entity_id === sourceEntityId) {
           void handlePowerEntityState(nextState)
         }
@@ -548,6 +592,9 @@ export function createHaEnergyCollector({
     })
 
     ws.on('close', () => {
+      history?.interrupt()
+      history?.event('disconnected')
+      lastKnownPowerW = null
       connected = false
       ws = null
       scheduleReconnect()
@@ -561,8 +608,7 @@ export function createHaEnergyCollector({
   async function loadBindingsFromStorage() {
     try {
       const state = await storage.read()
-      const totalPower = typeof state?.bindings?.totalPower === 'string' ? state.bindings.totalPower.trim() : ''
-      sourceEntityId = isValidPowerEntityId(totalPower) ? totalPower : ''
+      syncBindings(state.bindings)
     } catch {
       sourceEntityId = ''
     }
@@ -575,6 +621,7 @@ export function createHaEnergyCollector({
     await loadBindingsFromStorage()
     connect()
     tickTimer = setInterval(() => {
+      refreshRecorder()
       if (!connected || !sourceEntityId || lastKnownPowerW === null || lastKnownTsMs === null) return
       const now = Date.now()
       // Only synthesize a hold sample when a clock-hour boundary rolled over while power stayed flat
@@ -591,11 +638,17 @@ export function createHaEnergyCollector({
   function syncBindings(bindings) {
     const raw = typeof bindings?.totalPower === 'string' ? bindings.totalPower.trim() : ''
     const nextEntity = isValidPowerEntityId(raw) ? raw : ''
-    if (nextEntity === sourceEntityId) return
+    const nextEnergy = isValidPowerEntityId(bindings?.totalEnergyKwh) ? bindings.totalEnergyKwh : ''
+    if (nextEntity === sourceEntityId && nextEnergy === energyId) return
+    history?.interrupt()
+    energyId = nextEnergy
+    energyUnit = undefined
+    recorderRequest = undefined
+    lastRequest = 0
     sourceEntityId = nextEntity
     lastKnownPowerW = null
     lastKnownTsMs = null
-    if (connected && sourceEntityId) {
+    if (connected && (sourceEntityId || energyId)) {
       requestInitialStates()
     }
   }

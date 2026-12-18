@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@xyflow/react": "^13.1.0",
+    "@zip.js/zip.js": "^2.27.0",
     "lucide-react": "^0.511.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.1.0",

@@ -39,7 +39,7 @@ if (-not $env:OPENSSL) {
 }
 Push-Location $root
 try {
-  node --test --test-concurrency=1 yggdrasil_home/server/safety.test.mjs yggdrasil_home/server/tablet.test.mjs yggdrasil_home/server/vanaheim.test.mjs yggdrasil_home/server/energyEngine.test.mjs yggdrasil_home/server/energyAudit.test.mjs
+  node --test --test-concurrency=1 yggdrasil_home/server/safety.test.mjs yggdrasil_home/server/tablet.test.mjs yggdrasil_home/server/vanaheim.test.mjs yggdrasil_home/server/energyEngine.test.mjs yggdrasil_home/server/energyAudit.test.mjs yggdrasil_home/server/archive.test.mjs
   if ($LASTEXITCODE -ne 0) {
     throw "Servertester feilet — avbryter publisering til GitHub."
   }

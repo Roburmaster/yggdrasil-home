@@ -113,7 +113,7 @@ test('live loopback server with isolated data and no HA credentials', async t =>
       const base = 'http://127.0.0.1:' + port
       const status = mode === 'development' ? 200 : 401
       assert.equal((await fetch(base + '/')).status, status)
-      for (const path of ['/api/info', '/api/storage']) {
+      for (const path of ['/api/info', '/api/storage', '/api/archive/status']) {
         assert.equal((await fetch(base + path)).status, status)
       }
       if (mode === 'production') {
@@ -130,6 +130,15 @@ test('live loopback server with isolated data and no HA credentials', async t =>
       })
       assert.equal((await save()).status, 200)
       assert.equal((await save()).status, 409)
+      const post = () => fetch(base + '/api/archive/project', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({confirm:true}),
+      })
+      const { name } = await (await post()).json()
+      const saved = await fetch(base + '/api/archive/project?name=' + name)
+      assert.equal(saved.headers.get('cache-control'), 'no-store')
+      assert.equal((await saved.json()).data.fields.lang, 'en')
+      assert.equal((await fetch(base + '/api/archive/project?name=../yggdrasil-state.json')).status, 503)
+      assert.equal((await fetch(base + '/api/archive/history?span=10000&from=1&until=999999999')).status, 400)
       assert.equal((await fetch(base + '/api/storage/reset', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
@@ -139,6 +148,9 @@ test('live loopback server with isolated data and no HA credentials', async t =>
         body: JSON.stringify({ confirm: true }),
       })).status, 200)
       assert.deepEqual(await (await fetch(base + '/api/storage')).json(), { updatedAt: null, revisions: {} })
+      const statusAfterReset = await (await fetch(base + '/api/archive/status')).json()
+      assert.ok(statusAfterReset.snapshots.some(s => s.kind === 'reset'))
+      assert.ok(statusAfterReset.events.some(e => e.code === 'conflict'))
       await writeFile(file, '{')
       assert.equal((await fetch(base + '/api/storage')).status, 503)
       assert.equal((await save()).status, 503)

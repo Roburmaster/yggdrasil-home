@@ -1,3 +1,4 @@
+import { historyRows, selectArchive } from '../services/archive'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   autoDetectEntityBindings,
@@ -640,6 +641,32 @@ export function useHomeAssistant(historyHours: number) {
     history,
     historyLoading,
     capacitySummary,
+    startHaBackup: async () => {
+      if (!serverInfo.canPair || config.mode !== 'live' || !clientRef.current || config.token.trim()) throw Error()
+      await clientRef.current.callService('backup', 'create_automatic', {})
+    },
+    loadAuditHours: async (from: number, until: number) => {
+      if (config.mode !== 'live') return null
+      const id = activeBindings.totalEnergyKwh
+      const unit = statesRef.current[id]?.attributes.unit_of_measurement
+      const client = clientRef.current
+      const within = (row: { startMs: number; endMs: number }) =>
+        row.startMs >= from && row.endMs <= Math.min(until, Date.now())
+      if (id && client && (unit === 'Wh' || unit === 'kWh')) {
+        const rows = await client.fetchMonthlyHourlyEnergy(id, unit === 'Wh', { from, until }).catch(() => [])
+        if (client !== clientRef.current || liveBindingsRef.current.totalEnergyKwh !== id) throw Error()
+        if (rows.some(within)) return { rows: rows.filter(within), estimated: false }
+      }
+      if (serverInfo.canReset) {
+        const archived = await historyRows(from, until, 3600000).catch(() => [])
+        const available = selectArchive(archived)
+        if (available) return available
+        if (archived.some(row => row.current)) return null
+      }
+      if (!engineHourlyReady) return null
+      const rows = energySnapshot.hourlyHistory.filter(within)
+      return rows.length ? { rows, estimated: true } : null
+    },
     energySnapshot,
     resetEnergyCounters,
     serviceBusy,

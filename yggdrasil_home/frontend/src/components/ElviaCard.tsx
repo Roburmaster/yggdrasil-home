@@ -1,18 +1,21 @@
+import { EFFEKTVAKT_RULES } from '../config/haEntities'
+import { AuditPanel, type LoadHours } from './AuditPanel'
 import { Award, TrendingUp } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { ElviaMonthlySummary } from '../types/ha'
 import { formatNumberNb } from '../utils/format'
 
 interface ElviaCardProps {
+  load: LoadHours
   summary: ElviaMonthlySummary
 }
 
-export function ElviaCard({ summary }: ElviaCardProps) {
+export function ElviaCard({ summary, load }: ElviaCardProps) {
   const { t, locale } = useLanguage()
-  const isOverGoal = summary.averageKw !== null && summary.averageKw > 5.0
+  const isOverGoal = summary.averageKw !== null && summary.averageKw > EFFEKTVAKT_RULES.targetTierLimitKw
   const progressPct =
     summary.averageKw !== null ? Math.min(100, Math.max(0, (summary.averageKw / 8.0) * 100)) : 0
-  const limitPct = (5.0 / 8.0) * 100
+  const limitPct = (EFFEKTVAKT_RULES.targetTierLimitKw / 8.0) * 100
 
   return (
     <section className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-4 flex-1">
@@ -57,7 +60,7 @@ export function ElviaCard({ summary }: ElviaCardProps) {
               <div className="text-[11px] uppercase tracking-wider text-slate-400">{t.calcPowerBase}</div>
               <div className="flex items-baseline gap-1.5 mt-0.5">
                 <span className="text-3xl font-bold text-white tabular-nums">
-                  {formatNumberNb(summary.averageKw, 2, locale)}
+                  {formatNumberNb(summary.averageKw, 3, locale)}
                 </span>
                 <span className="text-sm font-semibold text-slate-400">kW</span>
               </div>
@@ -72,17 +75,17 @@ export function ElviaCard({ summary }: ElviaCardProps) {
                   </div>
                 </>
               ) : (
-                <div className="text-xs text-slate-400">{summary.tierLabel}</div>
+                <div className="text-xs text-slate-400">{summary.peaks.length < 3 ? t.audit.provisional : summary.tier === null ? t.audit.limit : t.goalLabel}</div>
               )}
-              {summary.marginTo5Kw !== null && (
+              {summary.targetMarginKw !== null && (
                 <div
                   className={`text-[11px] font-medium tabular-nums mt-0.5 ${
-                    summary.marginTo5Kw >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                    summary.targetMarginKw >= 0 ? 'text-emerald-400' : 'text-rose-400'
                   }`}
                 >
-                  {summary.marginTo5Kw >= 0
-                    ? t.underTier2Limit(formatNumberNb(summary.marginTo5Kw, 2, locale))
-                    : t.overTier2Limit(formatNumberNb(Math.abs(summary.marginTo5Kw), 2, locale))}
+                  {summary.targetMarginKw >= 0
+                    ? t.underTier2Limit(formatNumberNb(summary.targetMarginKw, 2, locale))
+                    : t.overTier2Limit(formatNumberNb(Math.abs(summary.targetMarginKw), 2, locale))}
                 </div>
               )}
             </div>
@@ -127,7 +130,7 @@ export function ElviaCard({ summary }: ElviaCardProps) {
                 </div>
                 <span
                   className={`font-semibold tabular-nums ${
-                    peak.kwh > 5.0 ? 'text-rose-400' : 'text-emerald-400'
+                    peak.kwh > EFFEKTVAKT_RULES.targetTierLimitKw ? 'text-rose-400' : 'text-emerald-400'
                   }`}
                 >
                   {formatNumberNb(peak.kwh, 2, locale)} kWh
@@ -148,6 +151,7 @@ export function ElviaCard({ summary }: ElviaCardProps) {
           </div>
         </>
       )}
+      <AuditPanel load={load} />
     </section>
   )
 }

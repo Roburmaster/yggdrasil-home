@@ -1,25 +1,25 @@
 # Energy history, exports and recovery
 
-Design proposal for HAOS, based on alpha.7. No collection, retention or backup settings change until implemented and configured.
+Design notes and future options. See [current behavior and recovery instructions](yggdrasil_home/DOCS.md#logs-and-backups) for the implemented scope. HA owns full backups and destination selection.
 
 ## Where the data belongs
 
 | Data | Location | Proposed default |
 | --- | --- | --- |
 | Raw sensor changes | Home Assistant Recorder | Keep the user's existing retention |
-| Energy and power summaries | `/data/history/energy.sqlite` | 5 minutes for 90 days, hourly for 5 years |
-| Operational events | `/data/history/events.sqlite` | 30 days or 10,000 entries, whichever comes first |
+| Energy and power summaries | `/data/history/usage.sqlite` | 10 seconds for 30 days, minutes for 5 years, hours for 20 years |
+| Operational events | `/data/history/usage.sqlite` | 30 days or 10,000 entries, whichever comes first |
 | Temporary troubleshooting | App stdout | Errors and state transitions, verbose mode expires after 15 minutes |
 | Dashboard and graphs | Existing `/data/yggdrasil-state.json` and `/data/vanaheim/` | Preserve existing writers and revisions |
-| Project recovery points | `/data/recovery/` | Last 7 daily snapshots and one before a migration or reset |
+| Project recovery points | `/data/recovery/` | 7 daily snapshots, latest manual and pre-reset copies |
 | Disaster recovery | HA encrypted backup including the app, copied off the HA host | Daily, retain 7 local and 30 external copies where supported |
 
-Use paths relative to DATA_DIR in code. Keep history outside static assets, browser storage, Git and dashboard sync. SQLite supports indexed range queries and transactional updates with no additional service. Verify SQLite support on all shipped Node images before choosing a driver. One household series produces 25,920 five-minute rows and about 43,800 hourly rows at steady state. Measure actual disk and backup size before expanding to individual devices. A separate time-series server adds maintenance for little benefit at this scale.
+Use paths relative to DATA_DIR in code. Keep history outside static assets, browser storage, Git and dashboard sync. SQLite supports indexed range queries and transactional updates with no additional service. The server uses node:sqlite. One continuously reporting household can produce roughly 2.6 million minute rows over five years. Measure actual disk and backup size before expanding to individual devices. A separate time-series server adds maintenance for little benefit at this scale.
 
 ## Collection and download
 
 1. Start with a date-range CSV export from [Recorder](https://www.home-assistant.io/integrations/recorder/) using the existing statistics call in `haWebSocket.ts`. Replace browser-local month boundaries with the HA time zone. Explain when no statistics are available.
-2. Reuse the background collector in the concurrent energyEngine.mjs work once integrated. Keep yggdrasil-energy.json as its private checkpoint. Its current limit of 1,080 hourly entries is useful for recent history. Reuse those entries for the first export, flag missing hours and add SQLite only when longer retention or finer resolution is needed. Never start a second collector. Use the saved live bindings only. Prefer a validated cumulative import meter and its hourly statistics. Reconcile completed hours on startup and after reconnect using an overlapping query and unique source, interval and UTC start keys. Replace provisional estimates when authoritative data arrives. Never add both together. Keep meter changes separate.
+2. Reuse the energyEngine.mjs collector. Keep yggdrasil-energy.json as its private checkpoint. Its current limit of 1,080 hourly entries is useful for recent history. Maintain the longer SQLite history independently of this checkpoint. Never start a second collector. Use the saved live bindings only. Prefer a validated cumulative import meter and its hourly statistics. Reconcile completed hours on startup and after reconnect using an overlapping query and unique source, interval and UTC start keys. Replace provisional estimates when authoritative data arrives. Never add both together. Keep meter changes separate.
 3. For power-only homes, integrate the previous watts multiplied by elapsed seconds divided by 3,600,000. Split at interval boundaries. Subscribe to live readings and verify freshness. Stop integration across unavailable states, restarts and stale readings. Use a configurable gap limit matched to the sensor's reporting cadence. Flag resets, gaps and partial hours. Never count unknown consumption as zero or assume negative power is import.
 4. Store UTC boundaries and calculate local days using HA's time zone, including 23- and 25-hour days. Keep energy in kWh and time-weighted mean and observed peak power in W. Derive daily and monthly totals from hours. Mark aggregates incomplete if any required interval is missing. Commit rollups before pruning details.
 5. Offer date range, resolution and preview in Energy, in English and Norwegian. Stream UTF-8 CSV for spreadsheets and versioned JSON for reuse. Include UTC start/end, local time with offset, kWh, mean W, peak W, source method, coverage and quality. Use blank values for missing measurements. Use fixed headers and validated numeric or enumerated fields. Generate downloads on demand with bounded ranges, relative URLs, existing authentication and no caching. Keep bulk exports Ingress-only by default.
@@ -30,7 +30,7 @@ Keep an independent record of imported energy for each metering point and interv
 
 Use [Elhub's monthly CSV](https://elhub.no/artikler/veiledning-til-mine-strommalere) as a reference after validating the file format, units, metering point and timezone. Archive the original privately with its checksum. Keep each corrected version. Store the applicable grid operator, tariff version, effective dates, time bands, energy rates, capacity thresholds and monthly charges separately from the power supply contract. Retain the invoiced tier and charges for comparison. Show differences in kWh and whether they change the monthly tier.
 
-The standalone Node utility accepts **normalized JSON**, pending a verified raw CSV adapter. Run from the repository root with a private input file outside Git.
+The [dashboard audit](yggdrasil_home/DOCS.md#electricity-audit) reads CSV and hourly XLSX files in the browser. The standalone Node utility accepts **normalized JSON**. Both share the same reconciliation code. Run from the repository root with a private input file outside Git.
 
 ```sh
 node yggdrasil_home/server/energyAudit.mjs input.json
@@ -70,7 +70,7 @@ Project snapshots and retained logs travel inside the encrypted app backup. CSV 
 - Start with [cold app backups](https://contributors.home-assistant.io/apps/reference/configuration/#backups) for consistent database files. Expect a short dashboard and collector outage. Reconcile from HA on restart and report any unrecoverable gaps. If interruption is unacceptable, test hot backups using consistent SQLite snapshots and coordinated project writes before excluding live files. Never copy an active SQLite file alone.
 - Use the [Backup integration](https://www.home-assistant.io/integrations/backup/) for last success, next run and failure notification in HA, even when Yggdrasil is down. Mirror status in Yggdrasil and warn after 36 hours without success on a daily schedule. Report unknown status separately. Verify external delivery independently. No extra Supervisor privileges required for the proposed status view.
 - For quick project rollback, coordinate existing writers to snapshot dashboard settings, bindings, language and graphs together with schema version, app version and checksums. Exclude credentials, TLS material, previous snapshots and history. Keep history through dashboard reset and offer separate explicit deletion. Explain retained snapshots before reset. Keep source releases in Git and independently back up unpublished development work on the development machine.
-- Restore a project through Ingress with validation, a change preview and explicit confirmation. Save the current state first, block concurrent writes, recover interrupted restores, issue fresh revisions and reload clients. For host loss, restore the encrypted HA backup on an isolated system with automations disabled. Verify graphs, energy totals, gaps, certificate continuity and the next scheduled backup before reconnecting devices.
+- Future option: restore a project through Ingress with validation, a change preview and explicit confirmation. Save the current state first, block concurrent writes, recover interrupted restores, issue fresh revisions and reload clients. For host loss, restore the encrypted HA backup on an isolated system with automations disabled. Verify graphs, energy totals, gaps, certificate continuity and the next scheduled backup before reconnecting devices.
 
 ## Acceptance checks
 

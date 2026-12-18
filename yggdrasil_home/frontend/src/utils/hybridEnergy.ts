@@ -47,7 +47,7 @@ export function computeRemainingHourBudgetKwh(
   if (hourlyEnergyKwh === null || !Number.isFinite(hourlyEnergyKwh)) {
     return { remainingKwh: null, exceeded: false, tone: 'slate' }
   }
-  const remainingKwh = limitKwh - hourlyEnergyKwh
+  const remainingKwh = Number((limitKwh - hourlyEnergyKwh).toFixed(9))
   const exceeded = remainingKwh <= 0
   const tone: RemainingBudgetStatus['tone'] =
     remainingKwh > 1.5 ? 'emerald' : remainingKwh > 0.5 ? 'amber' : 'rose'

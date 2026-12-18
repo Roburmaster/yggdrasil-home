@@ -34,7 +34,7 @@ export interface ElviaMonthlySummary {
   price2027Nok: number | null
   distinctDaysWithData: number
   daysAbove5Kw: number
-  marginTo5Kw: number | null
+  targetMarginKw: number | null
   source: 'ha_statistics' | 'hybrid_engine' | 'demo' | 'insufficient_data'
 }
 
