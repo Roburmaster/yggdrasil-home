@@ -5,10 +5,10 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.1-alpha.6 (2026-12-18)
 
 ### Fixed
-- **Vanaheim Deploy Diff Clarity:** Normalized HA Core default empty fields (`description: ""`, empty `conditions: []`) and key ordering in the Vanaheim deploy diff viewer so freshly deployed automations immediately show **Saved & synced in HA** instead of a false `- description: ""` change.
+- **Vanaheim Deploy Diff Clarity & Time Format Normalization:** Normalized HA Core default empty fields (`description: ""`, empty `conditions: []`), key ordering, and `HH:MM` → `HH:MM:00` time strings across Vanaheim time nodes (`trigger.time`, `trigger.schedule`, `flow.wait_until_time`, `data.time_condition`) so freshly deployed automations immediately show **Saved & synced in HA** instead of false diff lines that could tempt a duplicate deploy.
 
 ---
 

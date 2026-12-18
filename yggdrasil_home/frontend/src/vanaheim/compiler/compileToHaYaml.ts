@@ -57,10 +57,17 @@ function normalizeWeekdays(raw: unknown): string[] {
   return filtered.length > 0 ? filtered : [...VALID_WEEKDAYS]
 }
 
+function normalizeTimeString(raw: unknown, fallback = ''): string {
+  const s = String(raw ?? '').trim()
+  if (!s) return fallback
+  if (/^\d{2}:\d{2}$/.test(s)) return `${s}:00`
+  return s
+}
+
 function buildTimeConditionObject(cfg: Record<string, unknown>): Record<string, unknown> {
   const obj: Record<string, unknown> = { condition: 'time' }
-  const after = String(cfg.after ?? '').trim()
-  const before = String(cfg.before ?? '').trim()
+  const after = normalizeTimeString(cfg.after)
+  const before = normalizeTimeString(cfg.before)
   if (after) obj.after = after
   if (before) obj.before = before
   const weekdays = normalizeWeekdays(cfg.weekdays)
@@ -489,7 +496,7 @@ function buildTriggerObject(ctx: CompileContext, node: VanaheimNode, triggerId?:
     if (below) base.below = Number.isFinite(Number(below)) ? Number(below) : below
     if (String(cfg.forDuration ?? '').trim()) base.for = String(cfg.forDuration).trim()
   } else if (node.type === 'trigger.time') {
-    const at = String(cfg.at ?? '').trim()
+    const at = normalizeTimeString(cfg.at)
     if (!at && !node.yamlOverride?.enabled) {
       ctx.diagnostics.push({
         severity: 'error',
@@ -1229,7 +1236,7 @@ function compileExecChain(
     // 6b. Wait Until Clock Time (In -> Next)
     if (node.type === 'flow.wait_until_time') {
       const cfg = node.config
-      const at = String(cfg.at ?? '').trim() || '21:00:00'
+      const at = normalizeTimeString(cfg.at, '21:00:00')
       const timeout = String(cfg.timeout ?? '').trim()
       const step: Record<string, unknown> = {
         wait_for_trigger: [{ trigger: 'time', at }],
@@ -1350,7 +1357,7 @@ function buildPerNodeYamlForRemainingNodes(ctx: CompileContext) {
     }
 
     if (node.type === 'flow.wait_until_time') {
-      const at = String(node.config.at ?? '').trim() || '21:00:00'
+      const at = normalizeTimeString(node.config.at, '21:00:00')
       const generatedYaml = formatYaml({ wait_for_trigger: [{ trigger: 'time', at }] })
       recordNodeYaml(ctx, node, 'action', generatedYaml, 'mapping')
       continue
@@ -1363,8 +1370,8 @@ function buildPerNodeYamlForRemainingNodes(ctx: CompileContext) {
     }
 
     if (node.type === 'trigger.schedule') {
-      const startAt = String(node.config.startAt ?? '19:00:00').trim() || '19:00:00'
-      const endAt = String(node.config.endAt ?? '07:00:00').trim() || '07:00:00'
+      const startAt = normalizeTimeString(node.config.startAt, '19:00:00')
+      const endAt = normalizeTimeString(node.config.endAt, '07:00:00')
       const generatedYaml = formatYaml([
         { trigger: 'time', at: startAt, id: `trg_${node.id}_start` },
         { trigger: 'time', at: endAt, id: `trg_${node.id}_end` },
@@ -1518,8 +1525,8 @@ export function compileVanaheimGraph(graph: VanaheimGraph): CompiledGraphResult 
     for (const t of activeTriggers) {
       const safeId = t.id.replace(/[^a-z0-9_]/gi, '_')
       if (t.type === 'trigger.schedule') {
-        const startAt = String(t.config.startAt ?? '').trim() || '19:00:00'
-        const endAt = String(t.config.endAt ?? '').trim() || '07:00:00'
+        const startAt = normalizeTimeString(t.config.startAt, '19:00:00')
+        const endAt = normalizeTimeString(t.config.endAt, '07:00:00')
         const weekdays = normalizeWeekdays(t.config.weekdays)
         const weekdayCond = weekdays.length < 7 ? [{ condition: 'time', weekday: weekdays }] : undefined
         const startId = `trg_${safeId}_start`
