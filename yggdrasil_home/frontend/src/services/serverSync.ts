@@ -41,6 +41,8 @@ interface SharedServerState {
   layout?: unknown
   bindings?: unknown
   lang?: 'nb' | 'en'
+  /** Ratatosk inbox: when new devices were last acknowledged. */
+  ratatosk?: unknown
 }
 
 type Key = keyof SharedServerState

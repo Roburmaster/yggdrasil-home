@@ -24,6 +24,7 @@ import {
   WifiOff,
   Archive,
   ScrollText,
+  Radio,
   ShieldCheck,
   Workflow,
   Zap,
@@ -45,6 +46,7 @@ import { WelcomeSetupView } from './components/WelcomeSetupView'
 const ActivityLogView = lazy(() => import('./components/ActivityLogView'))
 const ArchivePanel = lazy(() => import('./components/ArchivePanel'))
 const Heimdall = lazy(() => import('./components/Heimdall'))
+const RatatoskView = lazy(() => import('./ratatosk/RatatoskView'))
 const VanaheimView = lazy(() => import('./vanaheim/VanaheimView'))
 const LoadWizard = lazy(() => import('./components/LoadWizard'))
 const PeakGuardPackageModal = lazy(() => import('./components/PeakGuardPackageModal'))
@@ -103,6 +105,7 @@ export function App() {
     haBackup,
     loadAuditHours,
     fetchHaStructure,
+    ratatosk,
     fetchAutomationTraces,
     fetchAutomationTraceDetail,
     liveLogEvents,
@@ -268,6 +271,7 @@ export function App() {
   const isActivityTab = activeTab === 'activity'
   const backupConnected = config.mode === 'live' && status === 'connected' && snapshotReady
   const isHeimdallTab = activeTab === 'heimdall'
+  const isRatatoskTab = activeTab === 'ratatosk'
 
   const allCollapsedInActiveView = useMemo(() => {
     if (!activeView || activeView.cards.length === 0) return false
@@ -940,6 +944,24 @@ export function App() {
               <span>Heimdall</span>
             </button>
 
+            {/* Ratatosk · Enheter og Zigbee-nett (ikke på sammenkoblede nettbrett) */}
+            {serverInfo.canEdit !== false && (
+              <button
+                type="button"
+                aria-pressed={isRatatoskTab}
+                title={t.ratatosk.title}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                  isRatatoskTab
+                    ? 'bg-gradient-to-r from-lime-500/30 via-green-500/20 to-emerald-500/25 border-lime-400/60 text-white shadow-[0_0_20px_-6px_rgba(163,230,53,0.6)]'
+                    : 'bg-gradient-to-r from-lime-500/10 to-emerald-500/10 border-lime-500/35 text-lime-200 hover:border-lime-400/60 hover:text-white'
+                }`}
+                onClick={() => { setEditMode(false); setActiveTab('ratatosk') }}
+              >
+                <Radio className="w-3.5 h-3.5 text-lime-300" />
+                <span>{t.ratatosk.tab}</span>
+              </button>
+            )}
+
             {/* Hugin · Logg (Aktivitetslogg) */}
             <button
               type="button"
@@ -1193,6 +1215,23 @@ export function App() {
                 {t.heimdall.waiting}
               </div>
             )}
+          </Suspense>
+        )}
+
+        {isRatatoskTab && (
+          <Suspense
+            fallback={
+              <div className="glass-card rounded-2xl p-12 text-center text-sm text-slate-400">
+                {t.ratatosk.waiting}
+              </div>
+            }
+          >
+            <RatatoskView
+              key={config.mode}
+              api={ratatosk}
+              states={states}
+              connecting={config.mode === 'live' && status !== 'connected' && status !== 'error'}
+            />
           </Suspense>
         )}
 

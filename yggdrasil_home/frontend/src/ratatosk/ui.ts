@@ -1,0 +1,1 @@
+export const ratatoskButton = 'rounded-xl border border-slate-700 px-3 py-2 text-xs font-semibold hover:border-cyan-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2 transition'

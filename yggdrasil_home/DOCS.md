@@ -29,6 +29,16 @@ In live mode, **Check Vanaheim and HA traces** reads saved graphs and the latest
 
 **Download all findings** saves a local JSON snapshot including names and IDs, even when filters are active. Keep reports private.
 
+## Ratatosk · Devices and Zigbee mesh
+
+**Ratatosk** is available in Home Assistant Ingress and with your own access token. It is hidden on paired tablets, and the tablet bridge rejects its commands.
+
+- **New devices:** Ratatosk follows the Home Assistant device and entity registries live. Devices added since you last pressed **Acknowledge all** appear in the inbox. There you can set a name and area, open the device in Home Assistant, or dismiss it. The first visit shows devices added in the last 7 days. Only the acknowledgement time and dismissed device IDs are stored. The inbox needs a Home Assistant version that reports when devices were added.
+- **Network map (ZHA only):** shows the coordinator, routers and end devices, with device LQI/RSSI and each neighbour link coloured by the weaker direction (good ≥ 170, fair 100–169, weak < 100). Dashed lines are router-to-router links. The map uses the last neighbour scan that ZHA stored. **Scan now** asks ZHA for a new scan, which adds traffic and can slow the Zigbee network for up to a couple of minutes.
+- **Add device (ZHA only):** **Permit joining** opens the Zigbee network for 60–254 seconds, either through the whole network or through one chosen router (**Pair through this** on the map). Join progress is shown live. Any nearby Zigbee device can join while the network is open. **Stop joining** and leaving Ratatosk close the network again.
+
+Zigbee2MQTT and Z-Wave JS networks are not shown yet. Ratatosk keeps network data in memory only.
+
 ## Features in Alpha 0.1
 - **Interactive 3D House & 2D Floorplan:** Stack multiple floors in 3D, click any floor to lift upper levels and inspect/control devices, choose customizable 3D roof types (Gable, Sloped, Flat, Hip), draw custom polygon room shapes with live `m²` & `W/m²`, or import your own floorplan image.
 - **Universal Custom Views & Cards:** Create unlimited custom views and add built-in modules or **any Home Assistant entity** (thermostats, switches, lights, sensors, gauges), with per-card and global minimize controls.

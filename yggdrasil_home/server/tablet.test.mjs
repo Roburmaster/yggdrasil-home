@@ -245,6 +245,12 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   const blocked = [
     { type: 'subscribe_events' },
     { type: 'subscribe_events', event_type: 'call_service' },
+    // Ratatosk (device discovery, ZHA map and pairing) is Ingress-only.
+    { type: 'subscribe_events', event_type: 'device_registry_updated' },
+    { type: 'zha/devices' },
+    { type: 'zha/topology/update' },
+    { type: 'zha/devices/permit', duration: 254 },
+    { type: 'config/device_registry/update', device_id: 'x', name_by_user: 'y' },
     { type: 'config/auth/create', name: 'x', group_ids: ['system-admin'] },
     { type: 'config/auth_provider/homeassistant/create', user_id: 'x', username: 'x', password: 'x' },
     { type: 'auth/long_lived_access_token', client_name: 'x', lifespan: 3650 },

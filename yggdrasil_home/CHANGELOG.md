@@ -7,6 +7,13 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ## Unreleased
 
+### Added
+- **Ratatosk · Devices and Zigbee mesh:** a new module, available in Ingress and with your own token but not on paired tablets. It has three parts:
+  - **New devices inbox:** follows the Home Assistant device and entity registries live and lists devices added since your last acknowledgement. You can set name and area, open the device in HA, or dismiss it. The acknowledgement survives restarts in add-on storage.
+  - **ZHA network map:** shows coordinator, routers and end devices with LQI/RSSI and neighbour links coloured by link quality, with filters, zoom, device details and an on-demand **Scan now**.
+  - **ZHA pairing:** **Permit joining** for 60–254 seconds through the whole network or one chosen router, with live join progress.
+  Demo mode includes an anonymous sample network. Paired tablets are blocked from the registry subscriptions, ZHA commands and device updates Ratatosk uses.
+
 ### Security
 - **Paired tablets no longer get full Home Assistant admin access through the WebSocket bridge:** `/api/ha-ws` previously forwarded every command from paired tablets (port `8099`) to Home Assistant using the add-on's admin token. Tablets are now limited to a server-side allowlist: reading states, registries, history, statistics and logbook, `state_changed` subscriptions, automation traces, and simple control of `light`, `switch`, `fan`, `input_boolean`, `humidifier`, `climate` and `cover` entities that are part of the Yggdrasil project (bindings, layout or floorplan). Everything else, including user/config changes, scripts, templates, backups, locks and alarm panels, is rejected. Messages are re-serialized before forwarding; batched, binary and non-JSON frames from tablets are dropped. Ingress (Home Assistant admins) is unchanged.
 - **Tablets are read-only for the shared project:** paired tablets can no longer change layout, floorplan, bindings or Vanaheim graphs and snapshots (`403`); they can still change their own UI language. The tablet settings show a short notice explaining this.

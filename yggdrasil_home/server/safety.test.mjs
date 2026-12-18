@@ -66,6 +66,24 @@ test('independent updates merge and stale revisions never replace newer edits', 
   assert.deepEqual((await store.read()).bindings, { totalPower: '' })
 })
 
+test('Ratatosk inbox state is validated before it is stored', async t => {
+  const { store } = await fixture(t)
+  const ok = await store.write({ ratatosk: { acknowledgedAt: 1700000000.5, dismissed: ['abc'] }, revisions: { ratatosk: null } })
+  assert.ok(ok.ok)
+  for (const bad of [
+    { acknowledgedAt: -1, dismissed: [] },
+    { acknowledgedAt: 'now', dismissed: [] },
+    { acknowledgedAt: 1, dismissed: [42] },
+    { acknowledgedAt: 1, dismissed: Array(501).fill('x') },
+    { acknowledgedAt: 1, dismissed: ['x'.repeat(129)] },
+    { acknowledgedAt: 1, dismissed: [], extra: true },
+    { acknowledgedAt: 1 },
+  ]) {
+    assert.equal(await store.write({ ratatosk: bad, revisions: { ratatosk: ok.revisions.ratatosk } }), 400, JSON.stringify(bad).slice(0, 80))
+  }
+  assert.deepEqual((await store.read()).ratatosk, { acknowledgedAt: 1700000000.5, dismissed: ['abc'] })
+})
+
 test('read failures block writes and the queue recovers after repair', async t => {
   const { store, file } = await fixture(t)
   const patch = { lang: 'en', revisions: { lang: null } }
