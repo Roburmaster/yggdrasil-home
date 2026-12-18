@@ -6,6 +6,7 @@ import { createStorage } from './storage.mjs'
 import { createVanaheimStorage, isValidGraphId } from './vanaheimStorage.mjs'
 import { createVanaheimDeployer } from './vanaheimDeploy.mjs'
 import { createEnergyEngine, createHaEnergyCollector } from './energyEngine.mjs'
+import { checkTabletMessage, projectEntities } from './wsPolicy.mjs'
 import http from 'node:http'
 import fs from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -19,6 +20,8 @@ const DATA_DIR = process.env.DATA_DIR ?? path.resolve(__dirname, '..', 'data')
 const STATE_FILE = path.join(DATA_DIR, 'yggdrasil-state.json')
 const ENERGY_FILE = path.join(DATA_DIR, 'yggdrasil-energy.json')
 const MAX_BODY_BYTES = 16 * 1024 * 1024 // 16 MB (støtter opplastede plantegningsbilder)
+const MAX_PAIR_BODY_BYTES = 4096 // pairing is unauthenticated: keep it tiny
+const MAX_WS_CLIENT_PAYLOAD = 256 * 1024
 
 // Statisk frontend-mappe: ./public inne i Docker, ellers ../frontend/dist ved lokal kjøring
 const PUBLIC_DIR = existsSync(path.join(__dirname, 'public'))
@@ -103,13 +106,13 @@ function sendJson(res, statusCode, payload) {
   res.end(body)
 }
 
-function readJsonBody(req) {
+function readJsonBody(req, limit = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     let size = 0
     const chunks = []
     req.on('data', (chunk) => {
       size += chunk.length
-      if (size > MAX_BODY_BYTES) {
+      if (size > limit) {
         reject(new Error('Body too large'))
         req.destroy()
         return
@@ -174,6 +177,22 @@ async function serveStaticFile(reqPath, res) {
   }
 }
 
+// Paired tablets (port 8099) may read the shared project but never change it,
+// except for their own UI language. Ingress (Home Assistant admins) may edit.
+function tabletReadOnly(req) {
+  return supervised && !access.trusted(req)
+}
+
+// Open /api/ha-ws bridges that belong to paired tablets, so revoking sessions
+// also cuts live connections instead of waiting for the 24 h expiry timer.
+const tabletSockets = new Set()
+
+function revokeTablets() {
+  access.clearSessions()
+  for (const ws of tabletSockets) ws.terminate()
+  tabletSockets.clear()
+}
+
 async function handleRequest(req, res) {
   if (supervised && !req.socket.encrypted && !access.trusted(req)) {
     res.writeHead(401).end()
@@ -183,7 +202,7 @@ async function handleRequest(req, res) {
 
   if (urlPath === '/api/pair' && req.method === 'POST' && supervised && req.socket.encrypted && access.sameOrigin(req)) {
     try {
-      const session = access.redeem((await readJsonBody(req)).code)
+      const session = access.redeem((await readJsonBody(req, MAX_PAIR_BODY_BYTES)).code)
       sendJson(res, session ? 200 : 401, { session })
     } catch {
       sendJson(res, 400, { ok: false })
@@ -198,6 +217,30 @@ async function handleRequest(req, res) {
 
   if (urlPath === '/api/pair-code' && req.method === 'POST' && supervised && access.trusted(req) && tablet.status().state === 'ready') {
     sendJson(res, 200, { code: access.issue() })
+    return
+  }
+
+  if (urlPath === '/api/tablet-sessions/revoke') {
+    if (req.method !== 'POST') {
+      res.writeHead(405).end()
+      return
+    }
+    if (!supervised || !access.trusted(req)) {
+      sendJson(res, 403, { ok: false })
+      return
+    }
+    if (!req.headers['content-type']?.startsWith('application/json')) {
+      sendJson(res, 415, { ok: false })
+      return
+    }
+    const body = await readJsonBody(req).catch(() => null)
+    if (body?.confirm !== true) {
+      sendJson(res, 400, { ok: false })
+      return
+    }
+    revokeTablets()
+    history.event('tablets_revoked')
+    sendJson(res, 200, { ok: true })
     return
   }
 
@@ -225,6 +268,7 @@ async function handleRequest(req, res) {
       canPair: supervised && access.trusted(req),
       canReset: !supervised || access.trusted(req),
       canDeploy: access.trusted(req) && Boolean(upstream),
+      canEdit: !tabletReadOnly(req),
       tablet: supervised ? tablet.status() : undefined,
       haosManaged: Boolean(upstream),
       managedBy: upstream?.managedBy ?? 'browser_direct',
@@ -310,7 +354,7 @@ async function handleRequest(req, res) {
         await vanaheim.reset()
         await energy.reset()
         energyCollector.syncBindings({})
-        access.clearSessions()
+        revokeTablets()
         history.event('project_reset')
       })
       sendJson(res, 200, { ok: true })
@@ -332,6 +376,11 @@ async function handleRequest(req, res) {
           return
         }
         const body = await readJsonBody(req).catch(() => null)
+        if (tabletReadOnly(req) && body && typeof body === 'object' &&
+            Object.keys(body).some(key => key !== 'lang' && key !== 'revisions')) {
+          sendJson(res, 403, { ok: false })
+          return
+        }
         const result = await recovery.run(() => storage.write(body))
         if (result === 409) history.event('conflict')
         if (typeof result === 'number') sendJson(res, result, { ok: false })
@@ -527,6 +576,10 @@ async function handleRequest(req, res) {
             return
           }
           if (req.method === 'POST') {
+            if (tabletReadOnly(req)) {
+              sendJson(res, 403, { ok: false })
+              return
+            }
             if (!req.headers['content-type']?.startsWith('application/json')) {
               sendJson(res, 415, { ok: false })
               return
@@ -565,6 +618,10 @@ async function handleRequest(req, res) {
 
     if (parts.length !== 1) {
       sendJson(res, 404, { ok: false })
+      return
+    }
+    if ((req.method === 'PUT' || req.method === 'DELETE') && tabletReadOnly(req)) {
+      sendJson(res, 403, { ok: false })
       return
     }
     try {
@@ -622,7 +679,7 @@ async function handleRequest(req, res) {
 }
 
 // WebSocket-bro for automatisk HAOS-tilkobling uten manuelt token i nettleser/nettbrett
-const wss = new WebSocketServer({ noServer: true })
+const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_CLIENT_PAYLOAD })
 
 function handleUpgrade(req, socket, head) {
   const urlPath = (req.url ?? '').split('?')[0]
@@ -642,8 +699,16 @@ function handleUpgrade(req, socket, head) {
     return
   }
 
+  // Ingress users are HA admins (panel_admin). Everything else that got this far
+  // is a paired tablet and is limited by the command allowlist in wsPolicy.mjs.
+  const isTablet = supervised && !access.trusted(req)
+
   wss.handleUpgrade(req, socket, head, (clientWs) => {
     const upstreamWs = new WebSocket(upstreamCfg.wsUrl)
+    if (isTablet) {
+      tabletSockets.add(clientWs)
+      clientWs.once('close', () => tabletSockets.delete(clientWs))
+    }
 
     const closeBoth = () => {
       if (clientWs.readyState === WebSocket.OPEN || clientWs.readyState === WebSocket.CONNECTING) {
@@ -676,8 +741,24 @@ function handleUpgrade(req, socket, head) {
       }
     })
 
-    clientWs.on('message', (data) => {
+    // Tablet checks may read storage, so chain them to keep message order intact.
+    let tabletQueue = Promise.resolve()
+    const loadEntities = async () => projectEntities(await storage.read())
+
+    clientWs.on('message', (data, isBinary) => {
       const text = data.toString()
+      if (isTablet) {
+        tabletQueue = tabletQueue.then(async () => {
+          const verdict = await checkTabletMessage(text, isBinary, loadEntities)
+            .catch(() => ({ reject: null }))
+          if (verdict.forward !== undefined) {
+            if (upstreamWs.readyState === WebSocket.OPEN) upstreamWs.send(verdict.forward)
+          } else if (verdict.reject && clientWs.readyState === WebSocket.OPEN) {
+            clientWs.send(JSON.stringify(verdict.reject))
+          }
+        })
+        return
+      }
       try {
         const msg = JSON.parse(text)
         // Ignorer eventuell auth-melding fra klienten siden serveren allerede autentiserer
@@ -692,7 +773,8 @@ function handleUpgrade(req, socket, head) {
 
     upstreamWs.on('error', (err) => {
       if (clientWs.readyState === WebSocket.OPEN) {
-        clientWs.send(JSON.stringify({ type: 'auth_invalid', message: `HAOS upstream-feil: ${err.message}` }))
+        clientWs.send(JSON.stringify({ type: 'auth_invalid', message: 'Home Assistant upstream unavailable' }))
+        console.error('HA WebSocket upstream error:', err.code ?? err.name)
       }
       closeBoth()
     })

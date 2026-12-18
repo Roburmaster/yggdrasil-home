@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { ChevronDown, ChevronRight, ExternalLink, QrCode, ShieldCheck } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
-import { renewalDue, tabletUrl, type TabletStatus } from '../services/serverSync'
+import { renewalDue, revokeTabletSessions, serverInfo, tabletUrl, type TabletStatus } from '../services/serverSync'
 import { PairingCode } from './SyncGate'
 
 const QR = lazy(() => import('qrcode.react').then((module) => ({ default: module.QRCodeSVG })))
@@ -116,6 +116,56 @@ function CertificateWizard({ tablet }: { tablet: Ready }) {
   )
 }
 
+function RevokeTablets() {
+  const { t } = useLanguage()
+  const [state, setState] = useState<'idle' | 'confirm' | 'busy' | 'done' | 'failed'>('idle')
+  const revoke = async () => {
+    setState('busy')
+    try {
+      await revokeTabletSessions()
+      setState('done')
+    } catch {
+      setState('failed')
+    }
+  }
+  return (
+    <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
+      <p className="text-[11px] text-slate-400">{t.tls.revokeDesc}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {state === 'confirm' ? (
+          <>
+            <button
+              type="button"
+              onClick={() => void revoke()}
+              className="rounded-lg bg-rose-600 hover:bg-rose-500 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+            >
+              {t.tls.revokeConfirm}
+            </button>
+            <button
+              type="button"
+              onClick={() => setState('idle')}
+              className="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-200 cursor-pointer"
+            >
+              {t.tls.revokeCancel}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            disabled={state === 'busy'}
+            onClick={() => setState('confirm')}
+            className="rounded-lg bg-slate-800 hover:bg-slate-700 border border-rose-500/40 px-2.5 py-1.5 text-[11px] font-medium text-rose-200 cursor-pointer disabled:opacity-50"
+          >
+            {t.tls.revokeAll}
+          </button>
+        )}
+        {state === 'done' && <span className="text-[11px] text-emerald-300">{t.tls.revokeDone}</span>}
+        {state === 'failed' && <span className="text-[11px] text-amber-300">{t.tls.revokeFailed}</span>}
+      </div>
+    </div>
+  )
+}
+
 export function TabletSetup({ tablet, canPair }: { tablet: TabletStatus; canPair?: boolean }) {
   const { t, locale } = useLanguage()
   return (
@@ -127,6 +177,12 @@ export function TabletSetup({ tablet, canPair }: { tablet: TabletStatus; canPair
         </h3>
         <p className="text-[11px] text-slate-400">{t.tls.whyHttps}</p>
       </div>
+
+      {serverInfo()?.canEdit === false && (
+        <p className="rounded-lg bg-slate-950/75 border border-slate-700 px-2.5 py-2 text-[11px] text-slate-300">
+          {t.tls.readOnly}
+        </p>
+      )}
 
       {canPair && location.protocol !== 'https:' && (
         <p className="rounded-lg bg-amber-950/35 border border-amber-500/30 px-2.5 py-2 text-[11px] text-amber-200">
@@ -159,6 +215,8 @@ export function TabletSetup({ tablet, canPair }: { tablet: TabletStatus; canPair
                 <PairingCode />
               </div>
             )}
+
+            {canPair && <RevokeTablets />}
 
             <div className="text-[11px] text-slate-400 flex flex-wrap gap-x-3 gap-y-0.5 pt-1 border-t border-slate-800/60">
               <span className={renewalDue(tablet) ? 'text-amber-300' : ''}>
