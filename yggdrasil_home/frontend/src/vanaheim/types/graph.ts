@@ -8,7 +8,7 @@ export type PinType =
   | 'object'
   | 'any'
 
-export type NodeCategory = 'trigger' | 'flow' | 'data' | 'action' | 'raw'
+export type NodeCategory = 'trigger' | 'flow' | 'data' | 'variable' | 'action' | 'macro' | 'raw'
 
 export type AutomationMode = 'single' | 'restart' | 'queued' | 'parallel'
 
@@ -48,7 +48,17 @@ export interface VanaheimEdge {
 export interface VanaheimVariable {
   name: string
   type: Exclude<PinType, 'exec'>
-  initialValue: unknown
+  initialValue: string
+}
+
+export interface VanaheimMacro {
+  id: string
+  name: string
+  description?: string
+  inputs: PinDefinition[]
+  outputs: PinDefinition[]
+  nodes: VanaheimNode[]
+  edges: VanaheimEdge[]
 }
 
 export interface VanaheimGraph {
@@ -68,6 +78,7 @@ export interface VanaheimGraph {
   nodes: VanaheimNode[]
   edges: VanaheimEdge[]
   variables: VanaheimVariable[]
+  macros?: VanaheimMacro[]
 }
 
 export interface VanaheimGraphSummary {
@@ -93,7 +104,7 @@ export interface DiagnosticItem {
 
 export interface NodeYamlResult {
   nodeId: string
-  section: 'trigger' | 'condition' | 'action' | 'variable' | 'raw'
+  section: 'trigger' | 'condition' | 'action' | 'variable' | 'macro' | 'raw'
   generatedYaml: string
   effectiveYaml: string
   isOverridden: boolean

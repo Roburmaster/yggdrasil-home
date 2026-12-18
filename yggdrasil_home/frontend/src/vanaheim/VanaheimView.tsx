@@ -16,6 +16,8 @@ import {
 import '@xyflow/react/dist/style.css'
 import {
   AlertTriangle,
+  ArrowLeft,
+  Boxes,
   CheckCircle2,
   Code2,
   Download,
@@ -30,8 +32,11 @@ import {
   Save,
   Search,
   Sparkles,
+  Trash2,
   Undo2,
+  Variable,
   Workflow,
+  X,
 } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { HAEntityState } from '../types/ha'
@@ -44,12 +49,13 @@ import {
   NODE_REGISTRY,
   PIN_COLORS,
   arePinTypesCompatible,
+  createNewMacro,
   createNodeInstance,
-  createStarterGraph,
   findPin,
   getNodeDefinition,
-  slugifyGraphId,
+  type NodePinContext,
 } from './nodes/registry'
+import { VANAHEIM_TEMPLATES, type VanaheimTemplateMeta } from './nodes/templates'
 import {
   VanaheimApiError,
   deleteVanaheimGraph,
@@ -63,7 +69,9 @@ import type {
   VanaheimEdge,
   VanaheimGraph,
   VanaheimGraphSummary,
+  VanaheimMacro,
   VanaheimNode,
+  VanaheimVariable,
 } from './types/graph'
 
 export interface VanaheimViewProps {
@@ -74,22 +82,8 @@ const NODE_TYPES: NodeTypes = {
   blueprint: BlueprintNode,
 }
 
-const CATEGORIES: NodeCategory[] = ['trigger', 'flow', 'data', 'action', 'raw']
+const CATEGORIES: NodeCategory[] = ['trigger', 'flow', 'data', 'variable', 'action', 'macro', 'raw']
 const MAX_HISTORY = 40
-
-function createEmptyGraph(name: string): VanaheimGraph {
-  return {
-    schemaVersion: 1,
-    id: slugifyGraphId(name),
-    name,
-    description: '',
-    enabled: true,
-    automation: { alias: name, description: '', mode: 'single' },
-    nodes: [],
-    edges: [],
-    variables: [],
-  }
-}
 
 function downloadJson(filename: string, data: unknown) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' })
@@ -115,13 +109,26 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
   const [saveMessage, setSaveMessage] = useState<string | null>(null)
   const [errorBanner, setErrorBanner] = useState<{ kind: 'conflict' | 'error'; text: string } | null>(null)
 
+  const [activeMacroId, setActiveMacroId] = useState<string | null>(null)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
   const [hoveredYamlNodeId, setHoveredYamlNodeId] = useState<string | null>(null)
   const [showSidebar, setShowSidebar] = useState(true)
   const [showFullYaml, setShowFullYaml] = useState(true)
+  const [sidebarTab, setSidebarTab] = useState<'nodes' | 'vars' | 'macros'>('nodes')
   const [paletteQuery, setPaletteQuery] = useState('')
+
+  // New graph creator
   const [newGraphName, setNewGraphName] = useState('')
+  const [newGraphTemplate, setNewGraphTemplate] = useState<VanaheimTemplateMeta['id']>('motion_light')
   const [creatingGraph, setCreatingGraph] = useState(false)
+
+  // New variable / macro inputs
+  const [newVarName, setNewVarName] = useState('')
+  const [newVarType, setNewVarType] = useState<VanaheimVariable['type']>('number')
+  const [newVarInit, setNewVarInit] = useState('0')
+  const [newMacroName, setNewMacroName] = useState('')
+  const [newParamName, setNewParamName] = useState('')
+  const [newParamType, setNewParamType] = useState<Exclude<PinType, 'exec'>>('entity')
 
   // Right-click canvas spawn menu
   const [contextMenu, setContextMenu] = useState<{
@@ -132,7 +139,6 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
     query: string
   } | null>(null)
 
-  // Undo / Redo stacks
   const [undoStack, setUndoStack] = useState<VanaheimGraph[]>([])
   const [redoStack, setRedoStack] = useState<VanaheimGraph[]>([])
 
@@ -145,16 +151,18 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
       const targetId = preferredId ?? list[0]?.id
       if (targetId) {
         const loaded = await loadVanaheimGraph(targetId)
-        setGraph(loaded.graph)
+        setGraph({ ...loaded.graph, macros: loaded.graph.macros ?? [] })
         setRevision(loaded.revision)
         setDirty(false)
         setUndoStack([])
         setRedoStack([])
+        setActiveMacroId(null)
         setSelectedNodeId(null)
       } else {
         setGraph(null)
         setRevision(null)
         setDirty(false)
+        setActiveMacroId(null)
       }
     } catch (err) {
       const code = err instanceof VanaheimApiError ? err.code : 'unavailable'
@@ -179,11 +187,12 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
     setErrorBanner(null)
     try {
       const loaded = await loadVanaheimGraph(id)
-      setGraph(loaded.graph)
+      setGraph({ ...loaded.graph, macros: loaded.graph.macros ?? [] })
       setRevision(loaded.revision)
       setDirty(false)
       setUndoStack([])
       setRedoStack([])
+      setActiveMacroId(null)
       setSelectedNodeId(null)
       window.setTimeout(() => void reactFlow.fitView({ padding: 0.2, duration: 250 }), 40)
     } catch {
@@ -253,9 +262,9 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
     }
   }, [graph, revision, saving, t.vanaheimConflictMessage, t.vanaheimErrSaveFailed, t.vanaheimSaved])
 
-  const handleCreateGraph = async (mode: 'starter' | 'blank', customName?: string) => {
-    const name = (customName ?? newGraphName).trim() || (mode === 'starter' ? t.vanaheimStarterName : t.vanaheimUntitledGraph)
-    const fresh = mode === 'starter' ? createStarterGraph(name) : createEmptyGraph(name)
+  const handleCreateFromTemplate = async (templateId: VanaheimTemplateMeta['id'], customName?: string) => {
+    const tpl = VANAHEIM_TEMPLATES.find((item) => item.id === templateId) ?? VANAHEIM_TEMPLATES[0]
+    const fresh = tpl.build(customName ?? newGraphName)
     setSaving(true)
     setErrorBanner(null)
     try {
@@ -265,6 +274,7 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
       setDirty(false)
       setUndoStack([])
       setRedoStack([])
+      setActiveMacroId(null)
       setSelectedNodeId(null)
       setNewGraphName('')
       setCreatingGraph(false)
@@ -296,7 +306,7 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
     }
   }
 
-  // Keyboard shortcuts (Ctrl+S, Ctrl+Z, Ctrl+Y)
+  // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
@@ -323,13 +333,58 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [handleRedo, handleSave, handleUndo])
 
-  // Live compilation of current graph
+  const activeMacro: VanaheimMacro | null = useMemo(
+    () => (graph && activeMacroId ? (graph.macros ?? []).find((m) => m.id === activeMacroId) ?? null : null),
+    [activeMacroId, graph]
+  )
+
+  const pinCtx: NodePinContext = useMemo(
+    () => ({
+      variables: graph?.variables ?? [],
+      macros: graph?.macros ?? [],
+      activeMacro,
+    }),
+    [activeMacro, graph?.macros, graph?.variables]
+  )
+
+  // Active editing surface (main graph or active macro subgraph)
+  const surfaceNodes = activeMacro ? activeMacro.nodes : graph?.nodes ?? []
+  const surfaceEdges = activeMacro ? activeMacro.edges : graph?.edges ?? []
+
+  const mutateActiveSurface = useCallback(
+    (updater: (nodes: VanaheimNode[], edges: VanaheimEdge[]) => { nodes: VanaheimNode[]; edges: VanaheimEdge[] }, recordUndo = true) => {
+      pushGraphChange((prev) => {
+        if (activeMacroId) {
+          const macros = (prev.macros ?? []).map((m) => {
+            if (m.id !== activeMacroId) return m
+            const next = updater(m.nodes, m.edges)
+            return { ...m, nodes: next.nodes, edges: next.edges }
+          })
+          return { ...prev, macros }
+        }
+        const next = updater(prev.nodes, prev.edges)
+        return { ...prev, nodes: next.nodes, edges: next.edges }
+      }, recordUndo)
+    },
+    [activeMacroId, pushGraphChange]
+  )
+
+  // Live compilation of main graph (including inlined macros)
   const compiled = useMemo(() => (graph ? compileVanaheimGraph(graph) : null), [graph])
 
-  // Convert VanaheimGraph nodes -> ReactFlow nodes
+  // Live per-node YAML preview when editing inside a macro subgraph
+  const macroCompiled = useMemo(() => {
+    if (!graph || !activeMacro) return null
+    return compileVanaheimGraph({
+      ...graph,
+      nodes: activeMacro.nodes,
+      edges: activeMacro.edges,
+    })
+  }, [activeMacro, graph])
+
   const flowNodes: BlueprintFlowNode[] = useMemo(() => {
     if (!graph || !compiled) return []
-    return graph.nodes.map((node) => ({
+    return surfaceNodes.map((node) => ({
       id: node.id,
       type: 'blueprint',
       position: node.position,
@@ -337,17 +392,16 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
       data: {
         vanaheimNode: node,
         lang,
-        diagnostics: compiled.diagnostics.filter((d) => d.nodeId === node.id),
-        highlightedFromYaml: hoveredYamlNodeId === node.id,
+        pinCtx,
+        diagnostics: activeMacro ? [] : compiled.diagnostics.filter((d) => d.nodeId === node.id),
+        highlightedFromYaml: !activeMacro && hoveredYamlNodeId === node.id,
         isYamlOverridden: Boolean(node.yamlOverride?.enabled),
       },
     }))
-  }, [compiled, graph, hoveredYamlNodeId, lang, selectedNodeId])
+  }, [activeMacro, compiled, graph, hoveredYamlNodeId, lang, pinCtx, selectedNodeId, surfaceNodes])
 
-  // Convert VanaheimGraph edges -> ReactFlow edges
   const flowEdges: Edge[] = useMemo(() => {
-    if (!graph) return []
-    return graph.edges.map((edge) => {
+    return surfaceEdges.map((edge) => {
       const isExec = edge.pinType === 'exec'
       const color = PIN_COLORS[edge.pinType] ?? '#94a3b8'
       return {
@@ -365,31 +419,37 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
         },
       }
     })
-  }, [graph])
+  }, [surfaceEdges])
 
   const onNodesChange: OnNodesChange<BlueprintFlowNode> = useCallback(
     (changeset) => {
       if (!graph) return
       const changes = changeset.toArray()
-      const hasStructural = changes.some((c) => c.type === 'remove')
+      // Never delete macro.input / macro.output boundary nodes
+      const hasStructural = changes.some((c) => {
+        if (c.type !== 'remove') return false
+        const target = surfaceNodes.find((n) => n.id === c.id)
+        return target && target.type !== 'macro.input' && target.type !== 'macro.output'
+      })
       const hasPosition = changes.some((c) => c.type === 'position')
       const hasPositionEnd = changes.some((c) => c.type === 'position' && c.dragging === false)
 
       for (const ch of changes) {
-        if (ch.type === 'select' && ch.selected) {
-          setSelectedNodeId(ch.id)
-        }
+        if (ch.type === 'select' && ch.selected) setSelectedNodeId(ch.id)
       }
 
       if (hasStructural || hasPosition) {
         const nextFlowNodes = changeset.applyTo(flowNodes)
         const nextById = new Map(nextFlowNodes.map((n) => [n.id, n]))
         const remainingIds = new Set(nextFlowNodes.map((n) => n.id))
+        // Keep macro boundary nodes protected
+        for (const n of surfaceNodes) {
+          if (n.type === 'macro.input' || n.type === 'macro.output') remainingIds.add(n.id)
+        }
 
-        pushGraphChange(
-          (prev) => ({
-            ...prev,
-            nodes: prev.nodes
+        mutateActiveSurface(
+          (nodes, edges) => ({
+            nodes: nodes
               .filter((n) => remainingIds.has(n.id))
               .map((n) => {
                 const moved = nextById.get(n.id)
@@ -397,16 +457,14 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
                   ? { ...n, position: { x: Math.round(moved.position.x), y: Math.round(moved.position.y) } }
                   : n
               }),
-            edges: prev.edges.filter((e) => remainingIds.has(e.source) && remainingIds.has(e.target)),
+            edges: edges.filter((e) => remainingIds.has(e.source) && remainingIds.has(e.target)),
           }),
           hasStructural || hasPositionEnd
         )
-        if (selectedNodeId && !remainingIds.has(selectedNodeId)) {
-          setSelectedNodeId(null)
-        }
+        if (selectedNodeId && !remainingIds.has(selectedNodeId)) setSelectedNodeId(null)
       }
     },
-    [flowNodes, graph, pushGraphChange, selectedNodeId]
+    [flowNodes, graph, mutateActiveSurface, selectedNodeId, surfaceNodes]
   )
 
   const onEdgesChange: OnEdgesChange<Edge> = useCallback(
@@ -416,15 +474,9 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
       if (!hasRemove) return
       const nextFlowEdges = changeset.applyTo(flowEdges)
       const keepIds = new Set(nextFlowEdges.map((e) => e.id))
-      pushGraphChange(
-        (prev) => ({
-          ...prev,
-          edges: prev.edges.filter((e) => keepIds.has(e.id)),
-        }),
-        true
-      )
+      mutateActiveSurface((nodes, edges) => ({ nodes, edges: edges.filter((e) => keepIds.has(e.id)) }), true)
     },
-    [flowEdges, graph, pushGraphChange]
+    [flowEdges, graph, mutateActiveSurface]
   )
 
   const isValidConnection = useCallback(
@@ -434,23 +486,24 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
         return false
       }
       if (connection.source === connection.target) return false
-      const srcNode = graph.nodes.find((n) => n.id === connection.source)
-      const dstNode = graph.nodes.find((n) => n.id === connection.target)
+      const srcNode = surfaceNodes.find((n) => n.id === connection.source)
+      const dstNode = surfaceNodes.find((n) => n.id === connection.target)
       if (!srcNode || !dstNode) return false
-      const srcPin = findPin(srcNode, connection.sourceHandle)
-      const dstPin = findPin(dstNode, connection.targetHandle)
+      const srcPin = findPin(srcNode, connection.sourceHandle, pinCtx)
+      const dstPin = findPin(dstNode, connection.targetHandle, pinCtx)
       if (!srcPin || !dstPin) return false
       if (srcPin.direction !== 'out' || dstPin.direction !== 'in') return false
       return arePinTypesCompatible(srcPin.type, dstPin.type)
     },
-    [graph]
+    [graph, pinCtx, surfaceNodes]
   )
 
   const onConnect = useCallback(
     (connection: Connection) => {
       if (!graph || !isValidConnection(connection)) return
-      const srcNode = graph.nodes.find((n) => n.id === connection.source)
-      const srcPin = srcNode && connection.sourceHandle ? findPin(srcNode, connection.sourceHandle) : undefined
+      const srcNode = surfaceNodes.find((n) => n.id === connection.source)
+      const srcPin =
+        srcNode && connection.sourceHandle ? findPin(srcNode, connection.sourceHandle, pinCtx) : undefined
       const pinType: PinType = srcPin?.type ?? 'any'
 
       const newEdge: VanaheimEdge = {
@@ -462,9 +515,8 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
         pinType,
       }
 
-      pushGraphChange((prev) => {
-        // Exec outputs have at most 1 outgoing wire; data inputs have at most 1 incoming wire
-        const filtered = prev.edges.filter((e) => {
+      mutateActiveSurface((nodes, edges) => {
+        const filtered = edges.filter((e) => {
           if (pinType === 'exec' && e.source === newEdge.source && e.sourceHandle === newEdge.sourceHandle) {
             return false
           }
@@ -473,97 +525,199 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
           }
           return true
         })
-        return { ...prev, edges: [...filtered, newEdge] }
+        return { nodes, edges: [...filtered, newEdge] }
       }, true)
     },
-    [graph, isValidConnection, pushGraphChange]
+    [graph, isValidConnection, mutateActiveSurface, pinCtx, surfaceNodes]
   )
 
   const spawnNode = useCallback(
-    (type: string, position?: { x: number; y: number }) => {
+    (type: string, position?: { x: number; y: number }, configPatch?: Record<string, unknown>) => {
       if (!graph) return
       const pos =
         position ??
         (() => {
           const rect = canvasWrapperRef.current?.getBoundingClientRect()
           if (rect) {
-            const center = reactFlow.screenToFlowPosition({
+            return reactFlow.screenToFlowPosition({
               x: rect.left + rect.width * 0.45 + (Math.random() * 60 - 30),
               y: rect.top + rect.height * 0.4 + (Math.random() * 60 - 30),
             })
-            return center
           }
           return { x: 240, y: 180 }
         })()
       const created = createNodeInstance(type, pos)
-      pushGraphChange((prev) => ({ ...prev, nodes: [...prev.nodes, created] }), true)
+      if (configPatch) created.config = { ...created.config, ...configPatch }
+      mutateActiveSurface((nodes, edges) => ({ nodes: [...nodes, created], edges }), true)
       setSelectedNodeId(created.id)
       setContextMenu(null)
     },
-    [graph, pushGraphChange, reactFlow]
+    [graph, mutateActiveSurface, reactFlow]
   )
 
   const updateNode = useCallback(
     (nodeId: string, updater: (node: VanaheimNode) => VanaheimNode) => {
-      pushGraphChange(
-        (prev) => ({
-          ...prev,
-          nodes: prev.nodes.map((n) => (n.id === nodeId ? updater(n) : n)),
+      mutateActiveSurface(
+        (nodes, edges) => ({
+          nodes: nodes.map((n) => (n.id === nodeId ? updater(n) : n)),
+          edges,
         }),
         true
       )
     },
-    [pushGraphChange]
+    [mutateActiveSurface]
   )
 
   const deleteNode = useCallback(
     (nodeId: string) => {
-      pushGraphChange(
-        (prev) => ({
-          ...prev,
-          nodes: prev.nodes.filter((n) => n.id !== nodeId),
-          edges: prev.edges.filter((e) => e.source !== nodeId && e.target !== nodeId),
+      const target = surfaceNodes.find((n) => n.id === nodeId)
+      if (target && (target.type === 'macro.input' || target.type === 'macro.output')) return
+      mutateActiveSurface(
+        (nodes, edges) => ({
+          nodes: nodes.filter((n) => n.id !== nodeId),
+          edges: edges.filter((e) => e.source !== nodeId && e.target !== nodeId),
         }),
         true
       )
       setSelectedNodeId((cur) => (cur === nodeId ? null : cur))
     },
-    [pushGraphChange]
+    [mutateActiveSurface, surfaceNodes]
   )
 
   const focusNode = useCallback(
     (nodeId: string) => {
+      setActiveMacroId(null)
       setSelectedNodeId(nodeId)
       const target = graph?.nodes.find((n) => n.id === nodeId)
       if (target) {
-        void reactFlow.setCenter(target.position.x + 120, target.position.y + 60, { zoom: 1, duration: 250 })
+        window.setTimeout(() => {
+          void reactFlow.setCenter(target.position.x + 120, target.position.y + 60, { zoom: 1, duration: 250 })
+        }, 30)
       }
     },
     [graph, reactFlow]
   )
 
+  const addVariable = () => {
+    const clean = newVarName.trim().replace(/[^a-zA-Z0-9_]/g, '_')
+    if (!clean || !graph) return
+    if (graph.variables.some((v) => v.name === clean)) return
+    pushGraphChange(
+      (prev) => ({
+        ...prev,
+        variables: [...prev.variables, { name: clean, type: newVarType, initialValue: newVarInit }],
+      }),
+      true
+    )
+    setNewVarName('')
+  }
+
+  const removeVariable = (name: string) => {
+    pushGraphChange(
+      (prev) => ({ ...prev, variables: prev.variables.filter((v) => v.name !== name) }),
+      true
+    )
+  }
+
+  const addMacro = () => {
+    const name = newMacroName.trim() || `Macro ${(graph?.macros?.length ?? 0) + 1}`
+    const created = createNewMacro(name)
+    pushGraphChange((prev) => ({ ...prev, macros: [...(prev.macros ?? []), created] }), true)
+    setNewMacroName('')
+    setActiveMacroId(created.id)
+    setSelectedNodeId(null)
+    window.setTimeout(() => void reactFlow.fitView({ padding: 0.25, duration: 220 }), 40)
+  }
+
+  const deleteMacro = (macroId: string) => {
+    pushGraphChange(
+      (prev) => ({
+        ...prev,
+        macros: (prev.macros ?? []).filter((m) => m.id !== macroId),
+      }),
+      true
+    )
+    if (activeMacroId === macroId) {
+      setActiveMacroId(null)
+      setSelectedNodeId(null)
+    }
+  }
+
+  const addActiveMacroInputParam = () => {
+    if (!activeMacro) return
+    const id = newParamName.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_')
+    if (!id || activeMacro.inputs.some((p) => p.id === id)) return
+    pushGraphChange(
+      (prev) => ({
+        ...prev,
+        macros: (prev.macros ?? []).map((m) =>
+          m.id === activeMacro.id
+            ? {
+                ...m,
+                inputs: [
+                  ...m.inputs,
+                  { id, labelNb: id, labelEn: id, type: newParamType, direction: 'in' as const },
+                ],
+              }
+            : m
+        ),
+      }),
+      true
+    )
+    setNewParamName('')
+  }
+
+  const removeActiveMacroInputParam = (pinId: string) => {
+    if (!activeMacro) return
+    pushGraphChange(
+      (prev) => ({
+        ...prev,
+        macros: (prev.macros ?? []).map((m) =>
+          m.id === activeMacro.id
+            ? {
+                ...m,
+                inputs: m.inputs.filter((p) => p.id !== pinId),
+                edges: m.edges.filter((e) => !(e.source === 'm_in' && e.sourceHandle === pinId)),
+              }
+            : m
+        ),
+      }),
+      true
+    )
+  }
+
   const selectedNode = useMemo(
-    () => (graph && selectedNodeId ? graph.nodes.find((n) => n.id === selectedNodeId) ?? null : null),
-    [graph, selectedNodeId]
+    () => (selectedNodeId ? surfaceNodes.find((n) => n.id === selectedNodeId) ?? null : null),
+    [selectedNodeId, surfaceNodes]
+  )
+
+  const availableRegistry = useMemo(
+    () =>
+      NODE_REGISTRY.filter((def) => {
+        if (def.macroOnly) return false
+        if (activeMacro && def.category === 'trigger') return false
+        return true
+      }),
+    [activeMacro]
   )
 
   const filteredRegistry = useMemo(() => {
     const q = paletteQuery.trim().toLowerCase()
-    if (!q) return NODE_REGISTRY
-    return NODE_REGISTRY.filter((def) => {
+    if (!q) return availableRegistry
+    return availableRegistry.filter((def) => {
       const hay = `${def.type} ${def.titleNb} ${def.titleEn} ${def.subtitleNb} ${def.subtitleEn}`.toLowerCase()
       return hay.includes(q)
     })
-  }, [paletteQuery])
+  }, [availableRegistry, paletteQuery])
 
   const contextMenuMatches = useMemo(() => {
     if (!contextMenu) return []
     const q = contextMenu.query.trim().toLowerCase()
-    if (!q) return NODE_REGISTRY
-    return NODE_REGISTRY.filter((def) =>
+    if (!q) return availableRegistry
+    return availableRegistry.filter((def) =>
       `${def.type} ${def.titleNb} ${def.titleEn}`.toLowerCase().includes(q)
     )
-  }, [contextMenu])
+  }, [availableRegistry, contextMenu])
 
   const errorCount = compiled ? compiled.diagnostics.filter((d) => d.severity === 'error').length : 0
 
@@ -687,7 +841,7 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
         </div>
       </div>
 
-      {/* Inline New Graph Creator */}
+      {/* Inline New Graph Creator with Template Library */}
       {creatingGraph && (
         <div className="px-4 py-2.5 bg-violet-950/35 border-b border-violet-500/30 flex flex-wrap items-center gap-2 text-xs">
           <input
@@ -695,25 +849,29 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
             value={newGraphName}
             onChange={(e) => setNewGraphName(e.target.value)}
             placeholder={t.vanaheimNewGraphPlaceholder}
-            className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 focus:outline-none focus:border-violet-400"
+            className="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 focus:outline-none focus:border-violet-400"
             onKeyDown={(e) => {
-              if (e.key === 'Enter') void handleCreateGraph('starter')
+              if (e.key === 'Enter') void handleCreateFromTemplate(newGraphTemplate)
             }}
           />
+          <select
+            value={newGraphTemplate}
+            onChange={(e) => setNewGraphTemplate(e.target.value as VanaheimTemplateMeta['id'])}
+            className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100"
+          >
+            {VANAHEIM_TEMPLATES.map((tpl) => (
+              <option key={tpl.id} value={tpl.id}>
+                {lang === 'nb' ? tpl.nameNb : tpl.nameEn}
+              </option>
+            ))}
+          </select>
           <button
             type="button"
-            onClick={() => void handleCreateGraph('starter')}
+            onClick={() => void handleCreateFromTemplate(newGraphTemplate)}
             className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-semibold flex items-center gap-1.5 cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>{t.vanaheimCreateStarter}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleCreateGraph('blank')}
-            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium cursor-pointer"
-          >
-            {t.vanaheimCreateBlank}
+            <span>{t.vanaheimCreateFromTemplate}</span>
           </button>
           <button
             type="button"
@@ -725,7 +883,76 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
         </div>
       )}
 
-      {/* Conflict / Error Banner (fail-closed, never silently overwrites) */}
+      {/* Active Macro Subgraph Editing Banner */}
+      {activeMacro && (
+        <div className="px-4 py-2 bg-amber-950/45 border-b border-amber-500/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveMacroId(null)
+                setSelectedNodeId(null)
+                window.setTimeout(() => void reactFlow.fitView({ padding: 0.25, duration: 220 }), 40)
+              }}
+              className="px-2.5 py-1 rounded-lg bg-slate-900 border border-amber-400/50 text-amber-200 hover:bg-slate-800 font-semibold flex items-center gap-1.5 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>{t.vanaheimBackToMainGraph}</span>
+            </button>
+            <span className="font-semibold text-amber-100 flex items-center gap-1.5">
+              <Boxes className="w-4 h-4 text-amber-400" />
+              {t.vanaheimEditingMacro}: {activeMacro.name}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {activeMacro.inputs
+              .filter((p) => p.type !== 'exec')
+              .map((pin) => (
+                <span
+                  key={pin.id}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900/90 border border-slate-700 text-[11px] text-slate-200 font-mono"
+                >
+                  {pin.id}:{pin.type}
+                  <button
+                    type="button"
+                    onClick={() => removeActiveMacroInputParam(pin.id)}
+                    className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              ))}
+            <input
+              type="text"
+              value={newParamName}
+              onChange={(e) => setNewParamName(e.target.value)}
+              placeholder={t.vanaheimNewParamPlaceholder}
+              className="w-28 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-100 font-mono"
+            />
+            <select
+              value={newParamType}
+              onChange={(e) => setNewParamType(e.target.value as Exclude<PinType, 'exec'>)}
+              className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-100"
+            >
+              <option value="entity">entity</option>
+              <option value="number">number</option>
+              <option value="string">string</option>
+              <option value="boolean">boolean</option>
+              <option value="duration">duration</option>
+            </select>
+            <button
+              type="button"
+              onClick={addActiveMacroInputParam}
+              className="px-2 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-100 text-[11px] font-semibold cursor-pointer"
+            >
+              + Pin
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Conflict / Error Banner */}
       {errorBanner && (
         <div
           className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs ${
@@ -767,42 +994,43 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
           {t.vanaheimLoading}
         </div>
       ) : !graph ? (
-        /* Empty welcome screen */
-        <div className="flex-1 flex items-center justify-center p-6">
-          <div className="max-w-lg w-full p-6 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-4">
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-violet-500/25 to-cyan-500/25 border border-violet-400/40 flex items-center justify-center">
-              <Workflow className="w-6 h-6 text-violet-300" />
+        <div className="flex-1 flex items-center justify-center p-6 overflow-y-auto">
+          <div className="max-w-2xl w-full p-6 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-5">
+            <div className="text-center space-y-2">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-violet-500/25 to-cyan-500/25 border border-violet-400/40 flex items-center justify-center">
+                <Workflow className="w-6 h-6 text-violet-300" />
+              </div>
+              <h2 className="text-lg font-bold text-white">{t.vanaheimEmptyTitle}</h2>
+              <p className="text-xs text-slate-400 leading-relaxed max-w-lg mx-auto">{t.vanaheimEmptyDesc}</p>
             </div>
-            <h2 className="text-lg font-bold text-white">{t.vanaheimEmptyTitle}</h2>
-            <p className="text-xs text-slate-400 leading-relaxed">{t.vanaheimEmptyDesc}</p>
-            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => void handleCreateGraph('starter')}
-                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-600 hover:brightness-110 text-white text-xs font-semibold flex items-center gap-2 shadow-lg cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>{t.vanaheimCreateStarter}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleCreateGraph('blank')}
-                className="px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 hover:border-slate-500 text-slate-200 text-xs font-semibold flex items-center gap-2 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{t.vanaheimCreateBlank}</span>
-              </button>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {VANAHEIM_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => void handleCreateFromTemplate(tpl.id)}
+                  className="text-left p-3.5 rounded-xl bg-slate-900/80 hover:bg-slate-800/90 border border-slate-800 hover:border-violet-400/50 transition cursor-pointer space-y-1"
+                >
+                  <div className="text-xs font-semibold text-white flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                    <span>{lang === 'nb' ? tpl.nameNb : tpl.nameEn}</span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    {lang === 'nb' ? tpl.descNb : tpl.descEn}
+                  </p>
+                </button>
+              ))}
             </div>
           </div>
         </div>
       ) : (
         <div className="flex-1 min-h-0 flex flex-col">
           <div className="flex-1 min-h-0 flex">
-            {/* Left Sidebar: Saved Graphs + Node Palette */}
+            {/* Left Sidebar: Saved Graphs + Tabs (Nodes / Variables / Macros) */}
             {showSidebar && (
-              <aside className="w-[248px] shrink-0 bg-slate-950/85 border-r border-slate-800/90 flex flex-col min-h-0">
-                {/* Saved graphs section */}
-                <div className="p-2.5 border-b border-slate-800/90 space-y-1.5 max-h-[170px] overflow-y-auto">
+              <aside className="w-[260px] shrink-0 bg-slate-950/85 border-r border-slate-800/90 flex flex-col min-h-0">
+                <div className="p-2.5 border-b border-slate-800/90 space-y-1.5 max-h-[140px] overflow-y-auto">
                   <div className="px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                     <FolderOpen className="w-3 h-3" />
                     <span>
@@ -826,54 +1054,254 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
                   ))}
                 </div>
 
-                {/* Node palette */}
-                <div className="p-2.5 border-b border-slate-800/80">
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2" />
-                    <input
-                      type="text"
-                      value={paletteQuery}
-                      onChange={(e) => setPaletteQuery(e.target.value)}
-                      placeholder={t.vanaheimSearchNodes}
-                      className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500"
-                    />
-                  </div>
+                {/* Sidebar Mode Tabs: Nodes | Variables | Macros */}
+                <div className="px-2 pt-2 border-b border-slate-800/80 grid grid-cols-3 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setSidebarTab('nodes')}
+                    className={`py-1.5 rounded-t-lg text-[11px] font-semibold border-b-2 cursor-pointer ${
+                      sidebarTab === 'nodes'
+                        ? 'border-cyan-400 text-cyan-200 bg-cyan-500/10'
+                        : 'border-transparent text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {t.vanaheimPaletteNodes}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSidebarTab('vars')}
+                    className={`py-1.5 rounded-t-lg text-[11px] font-semibold border-b-2 cursor-pointer ${
+                      sidebarTab === 'vars'
+                        ? 'border-fuchsia-400 text-fuchsia-200 bg-fuchsia-500/10'
+                        : 'border-transparent text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {t.vanaheimVariablesShort} ({graph.variables.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSidebarTab('macros')}
+                    className={`py-1.5 rounded-t-lg text-[11px] font-semibold border-b-2 cursor-pointer ${
+                      sidebarTab === 'macros'
+                        ? 'border-amber-400 text-amber-200 bg-amber-500/10'
+                        : 'border-transparent text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {t.vanaheimMacrosShort} ({(graph.macros ?? []).length})
+                  </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
-                  {CATEGORIES.map((cat) => {
-                    const items = filteredRegistry.filter((def) => def.category === cat)
-                    if (items.length === 0) return null
-                    const meta = CATEGORY_META[cat]
-                    return (
-                      <div key={cat} className="space-y-1">
-                        <div className="px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                          {lang === 'nb' ? meta.labelNb : meta.labelEn}
-                        </div>
-                        {items.map((def) => (
-                          <button
-                            key={def.type}
-                            type="button"
-                            draggable
-                            onDragStart={(e) => {
-                              e.dataTransfer.setData('application/vanaheim-node', def.type)
-                              e.dataTransfer.effectAllowed = 'move'
-                            }}
-                            onClick={() => spawnNode(def.type)}
-                            className="w-full text-left px-2.5 py-1.5 rounded-lg bg-slate-900/70 hover:bg-slate-800/90 border border-slate-800/90 hover:border-slate-600 transition cursor-grab active:cursor-grabbing"
-                          >
-                            <div className="text-[11px] font-semibold text-slate-100">
-                              {lang === 'nb' ? def.titleNb : def.titleEn}
-                            </div>
-                            <div className="text-[10px] text-slate-500 truncate">
-                              {lang === 'nb' ? def.subtitleNb : def.subtitleEn}
-                            </div>
-                          </button>
-                        ))}
+                {sidebarTab === 'nodes' && (
+                  <>
+                    <div className="p-2.5 border-b border-slate-800/80">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2" />
+                        <input
+                          type="text"
+                          value={paletteQuery}
+                          onChange={(e) => setPaletteQuery(e.target.value)}
+                          placeholder={t.vanaheimSearchNodes}
+                          className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500"
+                        />
                       </div>
-                    )
-                  })}
-                </div>
+                    </div>
+                    <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
+                      {CATEGORIES.map((cat) => {
+                        const items = filteredRegistry.filter((def) => def.category === cat)
+                        if (items.length === 0) return null
+                        const meta = CATEGORY_META[cat]
+                        return (
+                          <div key={cat} className="space-y-1">
+                            <div className="px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                              {lang === 'nb' ? meta.labelNb : meta.labelEn}
+                            </div>
+                            {items.map((def) => (
+                              <button
+                                key={def.type}
+                                type="button"
+                                draggable
+                                onDragStart={(e) => {
+                                  e.dataTransfer.setData('application/vanaheim-node', def.type)
+                                  e.dataTransfer.effectAllowed = 'move'
+                                }}
+                                onClick={() => spawnNode(def.type)}
+                                className="w-full text-left px-2.5 py-1.5 rounded-lg bg-slate-900/70 hover:bg-slate-800/90 border border-slate-800/90 hover:border-slate-600 transition cursor-grab active:cursor-grabbing"
+                              >
+                                <div className="text-[11px] font-semibold text-slate-100">
+                                  {lang === 'nb' ? def.titleNb : def.titleEn}
+                                </div>
+                                <div className="text-[10px] text-slate-500 truncate">
+                                  {lang === 'nb' ? def.subtitleNb : def.subtitleEn}
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </>
+                )}
+
+                {sidebarTab === 'vars' && (
+                  <div className="flex-1 overflow-y-auto p-2.5 space-y-3 text-xs">
+                    <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-fuchsia-300 flex items-center gap-1.5">
+                        <Variable className="w-3.5 h-3.5" />
+                        <span>{t.vanaheimAddVariable}</span>
+                      </div>
+                      <input
+                        type="text"
+                        value={newVarName}
+                        onChange={(e) => setNewVarName(e.target.value)}
+                        placeholder="my_variable"
+                        className="w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-[11px] font-mono text-slate-100"
+                      />
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <select
+                          value={newVarType}
+                          onChange={(e) => setNewVarType(e.target.value as VanaheimVariable['type'])}
+                          className="px-2 py-1 rounded bg-slate-950 border border-slate-700 text-[11px] text-slate-100"
+                        >
+                          <option value="number">number</option>
+                          <option value="string">string</option>
+                          <option value="boolean">boolean</option>
+                          <option value="entity">entity</option>
+                          <option value="duration">duration</option>
+                        </select>
+                        <input
+                          type="text"
+                          value={newVarInit}
+                          onChange={(e) => setNewVarInit(e.target.value)}
+                          placeholder="init"
+                          className="px-2 py-1 rounded bg-slate-950 border border-slate-700 text-[11px] font-mono text-slate-100"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={addVariable}
+                        className="w-full py-1.5 rounded-lg bg-fuchsia-600/30 border border-fuchsia-400/50 hover:bg-fuchsia-600/45 text-fuchsia-100 font-semibold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>{t.vanaheimAddVariable}</span>
+                      </button>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {graph.variables.map((v) => (
+                        <div
+                          key={v.name}
+                          className="p-2 rounded-lg bg-slate-900/70 border border-slate-800 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-mono text-[11px] text-fuchsia-200 truncate">{v.name}</span>
+                            <div className="flex items-center gap-1">
+                              <span className="text-[10px] text-slate-500">{v.type}</span>
+                              <button
+                                type="button"
+                                onClick={() => removeVariable(v.name)}
+                                className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+                          <div className="flex gap-1">
+                            <button
+                              type="button"
+                              onClick={() => spawnNode('var.get', undefined, { varName: v.name })}
+                              className="flex-1 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold text-emerald-300 cursor-pointer"
+                            >
+                              + Get
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => spawnNode('var.set', undefined, { varName: v.name, fallbackValue: v.initialValue })}
+                              className="flex-1 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold text-fuchsia-300 cursor-pointer"
+                            >
+                              + Set
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {sidebarTab === 'macros' && (
+                  <div className="flex-1 overflow-y-auto p-2.5 space-y-3 text-xs">
+                    <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                        <Boxes className="w-3.5 h-3.5" />
+                        <span>{t.vanaheimNewMacro}</span>
+                      </div>
+                      <input
+                        type="text"
+                        value={newMacroName}
+                        onChange={(e) => setNewMacroName(e.target.value)}
+                        placeholder={t.vanaheimMacroNamePlaceholder}
+                        className="w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-[11px] text-slate-100"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') addMacro()
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={addMacro}
+                        className="w-full py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/50 hover:bg-amber-500/35 text-amber-100 font-semibold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>{t.vanaheimNewMacro}</span>
+                      </button>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {(graph.macros ?? []).map((m) => (
+                        <div
+                          key={m.id}
+                          className={`p-2 rounded-lg border space-y-1.5 ${
+                            activeMacroId === m.id
+                              ? 'bg-amber-500/15 border-amber-400/50'
+                              : 'bg-slate-900/70 border-slate-800'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[11px] font-semibold text-amber-100 truncate">{m.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => deleteMacro(m.id)}
+                              className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                          <div className="flex gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveMacroId(m.id)
+                                setSelectedNodeId(null)
+                                window.setTimeout(() => void reactFlow.fitView({ padding: 0.25, duration: 220 }), 40)
+                              }}
+                              className="flex-1 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold text-amber-200 cursor-pointer"
+                            >
+                              {t.vanaheimEditMacroBtn}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveMacroId(null)
+                                spawnNode('macro.call', undefined, { macroId: m.id, paramValues: {} })
+                              }}
+                              className="flex-1 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold text-cyan-300 cursor-pointer"
+                            >
+                              + {t.vanaheimInsertMacroCall}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </aside>
             )}
 
@@ -938,6 +1366,8 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
                     if (cat === 'trigger') return '#f43f5e'
                     if (cat === 'flow') return '#6366f1'
                     if (cat === 'data') return '#10b981'
+                    if (cat === 'variable') return '#d946ef'
+                    if (cat === 'macro') return '#f59e0b'
                     if (cat === 'raw') return '#f59e0b'
                     return '#22d3ee'
                   }}
@@ -945,11 +1375,10 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
                 <Controls showInteractive={false} />
               </ReactFlow>
 
-              {/* Right-click Quick Spawn Menu */}
               {contextMenu && (
                 <div
                   style={{ left: Math.max(8, contextMenu.screenX), top: Math.max(8, contextMenu.screenY) }}
-                  className="absolute z-30 w-[230px] rounded-xl bg-slate-950/95 border border-slate-700 shadow-2xl overflow-hidden backdrop-blur-md"
+                  className="absolute z-30 w-[235px] rounded-xl bg-slate-950/95 border border-slate-700 shadow-2xl overflow-hidden backdrop-blur-md"
                 >
                   <div className="p-2 border-b border-slate-800">
                     <input
@@ -970,7 +1399,7 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
                       }}
                     />
                   </div>
-                  <div className="max-h-[220px] overflow-y-auto p-1 space-y-0.5">
+                  <div className="max-h-[240px] overflow-y-auto p-1 space-y-0.5">
                     {contextMenuMatches.map((def) => (
                       <button
                         key={def.type}
@@ -990,34 +1419,47 @@ function VanaheimWorkspace({ states }: VanaheimViewProps) {
                 </div>
               )}
 
-              {/* Subtle bottom-left canvas hint */}
               <div className="pointer-events-none absolute left-3 bottom-3 px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-800/80 text-[10px] text-slate-400">
                 {t.vanaheimCanvasHint}
               </div>
             </div>
 
             {/* Right Panel: Node Inspector (Properties + Per-node YAML Tab) */}
-            <div className="w-[320px] shrink-0 min-h-0">
+            <div className="w-[325px] shrink-0 min-h-0">
               <NodeInspector
                 graph={graph}
                 selectedNode={selectedNode}
-                nodeYaml={selectedNode && compiled ? compiled.nodeYamlById[selectedNode.id] : undefined}
-                diagnostics={compiled?.diagnostics ?? []}
+                nodeYaml={
+                  selectedNode
+                    ? activeMacro
+                      ? macroCompiled?.nodeYamlById[selectedNode.id]
+                      : compiled?.nodeYamlById[selectedNode.id]
+                    : undefined
+                }
+                diagnostics={
+                  activeMacro
+                    ? macroCompiled?.diagnostics.filter((d) => d.nodeId === selectedNode?.id) ?? []
+                    : compiled?.diagnostics ?? []
+                }
                 states={states}
                 onUpdateNode={updateNode}
                 onDeleteNode={deleteNode}
                 onUpdateGraphMeta={(updater) => pushGraphChange(updater, true)}
                 onDeleteGraph={() => void handleDeleteGraph()}
+                onOpenMacroEditor={(id) => {
+                  setActiveMacroId(id)
+                  setSelectedNodeId(null)
+                  window.setTimeout(() => void reactFlow.fitView({ padding: 0.25, duration: 220 }), 40)
+                }}
               />
             </div>
           </div>
 
-          {/* Dockable Full Compiled HA Automation YAML Panel */}
           {showFullYaml && compiled && (
             <FullYamlPanel
               graphId={graph.id}
               compiled={compiled}
-              selectedNodeId={selectedNodeId}
+              selectedNodeId={activeMacro ? null : selectedNodeId}
               onSelectNodeFromYaml={focusNode}
               onHoverNodeFromYaml={setHoveredYamlNodeId}
               onClose={() => setShowFullYaml(false)}

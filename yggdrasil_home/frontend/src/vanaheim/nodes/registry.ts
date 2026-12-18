@@ -3,8 +3,16 @@ import type {
   PinDefinition,
   PinType,
   VanaheimGraph,
+  VanaheimMacro,
   VanaheimNode,
+  VanaheimVariable,
 } from '../types/graph'
+
+export interface NodePinContext {
+  variables?: VanaheimVariable[]
+  macros?: VanaheimMacro[]
+  activeMacro?: VanaheimMacro | null
+}
 
 export interface NodeTypeDefinition {
   type: string
@@ -13,8 +21,10 @@ export interface NodeTypeDefinition {
   titleEn: string
   subtitleNb: string
   subtitleEn: string
+  /** Hide boundary nodes from main graph palette unless editing a macro */
+  macroOnly?: boolean
   defaultConfig: () => Record<string, unknown>
-  getPins: (config: Record<string, unknown>) => PinDefinition[]
+  getPins: (config: Record<string, unknown>, ctx?: NodePinContext) => PinDefinition[]
 }
 
 export const PIN_COLORS: Record<PinType, string> = {
@@ -53,12 +63,26 @@ export const CATEGORY_META: Record<
     border: 'border-emerald-500/45',
     badge: 'bg-emerald-500/20 text-emerald-200',
   },
+  variable: {
+    labelNb: 'Variabler & Hjelpere',
+    labelEn: 'Variables & Helpers',
+    headerBg: 'from-fuchsia-600/90 to-violet-700/80',
+    border: 'border-fuchsia-500/45',
+    badge: 'bg-fuchsia-500/20 text-fuchsia-200',
+  },
   action: {
     labelNb: 'Handlinger',
     labelEn: 'Actions',
     headerBg: 'from-cyan-600/90 to-blue-700/80',
     border: 'border-cyan-500/45',
     badge: 'bg-cyan-500/20 text-cyan-200',
+  },
+  macro: {
+    labelNb: 'Makroer / Undergrafer',
+    labelEn: 'Macros / Subgraphs',
+    headerBg: 'from-amber-600/90 to-orange-700/80',
+    border: 'border-amber-400/50',
+    badge: 'bg-amber-500/20 text-amber-200',
   },
   raw: {
     labelNb: 'Rå YAML',
@@ -79,6 +103,27 @@ export function arePinTypesCompatible(sourceType: PinType, targetType: PinType):
     return true
   }
   return false
+}
+
+export interface SwitchCaseConfig {
+  label: string
+  matchValue: string
+}
+
+export function normalizeSwitchCases(raw: unknown): SwitchCaseConfig[] {
+  if (Array.isArray(raw) && raw.length >= 2) {
+    return raw.slice(0, 6).map((item, idx) => {
+      const rec = item && typeof item === 'object' ? (item as Record<string, unknown>) : {}
+      return {
+        label: String(rec.label ?? `Case ${idx + 1}`),
+        matchValue: String(rec.matchValue ?? ''),
+      }
+    })
+  }
+  return [
+    { label: 'Case 1', matchValue: 'on' },
+    { label: 'Case 2', matchValue: 'off' },
+  ]
 }
 
 export const NODE_REGISTRY: NodeTypeDefinition[] = [
@@ -153,6 +198,39 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
     ],
   },
   {
+    type: 'flow.switch',
+    category: 'flow',
+    titleNb: 'Switch / Choose',
+    titleEn: 'Switch / Choose',
+    subtitleNb: 'Velger gren basert på flere verdier + standard',
+    subtitleEn: 'Multi-way branch by matching values + default',
+    defaultConfig: () => ({
+      fallbackValue: '',
+      cases: [
+        { label: 'Case 1', matchValue: 'on' },
+        { label: 'Case 2', matchValue: 'off' },
+      ],
+    }),
+    getPins: (config) => {
+      const cases = normalizeSwitchCases(config.cases)
+      const pins: PinDefinition[] = [
+        { id: 'exec_in', labelNb: 'Inn', labelEn: 'In', type: 'exec', direction: 'in' },
+        { id: 'value', labelNb: 'Verdi', labelEn: 'Value', type: 'any', direction: 'in' },
+      ]
+      cases.forEach((c, idx) => {
+        pins.push({
+          id: `case_${idx}`,
+          labelNb: c.label || `Case ${idx + 1}`,
+          labelEn: c.label || `Case ${idx + 1}`,
+          type: 'exec',
+          direction: 'out',
+        })
+      })
+      pins.push({ id: 'default_out', labelNb: 'Standard', labelEn: 'Default', type: 'exec', direction: 'out' })
+      return pins
+    },
+  },
+  {
     type: 'flow.sequence',
     category: 'flow',
     titleNb: 'Sekvens',
@@ -177,6 +255,98 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
       }
       return pins
     },
+  },
+  {
+    type: 'flow.parallel',
+    category: 'flow',
+    titleNb: 'Parallell kjøring',
+    titleEn: 'Parallel',
+    subtitleNb: 'Kjører flere grener samtidig i HA',
+    subtitleEn: 'Runs multiple branches concurrently in HA',
+    defaultConfig: () => ({ branchCount: 2 }),
+    getPins: (config) => {
+      const rawCount = Number(config.branchCount ?? 2)
+      const count = Number.isFinite(rawCount) ? Math.max(2, Math.min(4, Math.round(rawCount))) : 2
+      const pins: PinDefinition[] = [
+        { id: 'exec_in', labelNb: 'Inn', labelEn: 'In', type: 'exec', direction: 'in' },
+      ]
+      for (let i = 0; i < count; i++) {
+        pins.push({
+          id: `branch_${i}`,
+          labelNb: `Gren ${i + 1}`,
+          labelEn: `Branch ${i + 1}`,
+          type: 'exec',
+          direction: 'out',
+        })
+      }
+      pins.push({ id: 'after_out', labelNb: 'Etterpå', labelEn: 'After', type: 'exec', direction: 'out' })
+      return pins
+    },
+  },
+  {
+    type: 'flow.repeat',
+    category: 'flow',
+    titleNb: 'Løkke (Repeat)',
+    titleEn: 'Repeat Loop',
+    subtitleNb: 'Gjenta antall ganger, mens/til betingelse, eller for hver',
+    subtitleEn: 'Repeat count, while/until condition, or for-each items',
+    defaultConfig: () => ({
+      mode: 'count',
+      count: 3,
+      itemsJson: '["item_1", "item_2"]',
+    }),
+    getPins: (config) => {
+      const mode = String(config.mode ?? 'count')
+      const pins: PinDefinition[] = [
+        { id: 'exec_in', labelNb: 'Inn', labelEn: 'In', type: 'exec', direction: 'in' },
+      ]
+      if (mode === 'count') {
+        pins.push({ id: 'count_in', labelNb: 'Antall', labelEn: 'Count', type: 'number', direction: 'in' })
+      } else if (mode === 'while' || mode === 'until') {
+        pins.push({
+          id: 'condition',
+          labelNb: 'Betingelse',
+          labelEn: 'Condition',
+          type: 'boolean',
+          direction: 'in',
+          required: true,
+        })
+      } else if (mode === 'for_each') {
+        pins.push({ id: 'items_in', labelNb: 'Liste', labelEn: 'Items', type: 'any', direction: 'in' })
+      }
+      pins.push(
+        { id: 'loop_body', labelNb: 'Løkke', labelEn: 'Loop Body', type: 'exec', direction: 'out' },
+        { id: 'completed', labelNb: 'Ferdig', labelEn: 'Completed', type: 'exec', direction: 'out' },
+        { id: 'index', labelNb: 'Indeks', labelEn: 'Index', type: 'number', direction: 'out' }
+      )
+      if (mode === 'for_each') {
+        pins.push({ id: 'item', labelNb: 'Element', labelEn: 'Item', type: 'any', direction: 'out' })
+      }
+      return pins
+    },
+  },
+  {
+    type: 'flow.wait_for_trigger',
+    category: 'flow',
+    titleNb: 'Vent på hendelse / Timeout',
+    titleEn: 'Wait for Trigger / Timeout',
+    subtitleNb: 'Venter på tilstand eller mal med egen timeout-gren',
+    subtitleEn: 'Waits for state or template with dedicated timeout branch',
+    defaultConfig: () => ({
+      waitKind: 'state',
+      entity_id: '',
+      to: 'off',
+      forDuration: '',
+      template: '',
+      timeout: '00:05:00',
+      continueOnTimeout: true,
+    }),
+    getPins: () => [
+      { id: 'exec_in', labelNb: 'Inn', labelEn: 'In', type: 'exec', direction: 'in' },
+      { id: 'timeout_in', labelNb: 'Timeout', labelEn: 'Timeout', type: 'duration', direction: 'in' },
+      { id: 'triggered_out', labelNb: 'Utløst', labelEn: 'Triggered', type: 'exec', direction: 'out' },
+      { id: 'timeout_out', labelNb: 'Tidsavbrudd', labelEn: 'Timed Out', type: 'exec', direction: 'out' },
+    ],
   },
 
   // === PURE DATA / LOGIC ===
@@ -264,15 +434,89 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
     },
   },
 
+  // === VARIABLES & HA HELPERS ===
+  {
+    type: 'var.get',
+    category: 'variable',
+    titleNb: 'Hent variabel',
+    titleEn: 'Get Variable',
+    subtitleNb: 'Leser en graf-variabel definert i Blueprinten',
+    subtitleEn: 'Reads a graph-scoped Blueprint variable',
+    defaultConfig: () => ({ varName: '' }),
+    getPins: (config, ctx) => {
+      const name = String(config.varName ?? '').trim()
+      const found = ctx?.variables?.find((v) => v.name === name)
+      return [
+        {
+          id: 'value',
+          labelNb: name || 'Verdi',
+          labelEn: name || 'Value',
+          type: found?.type ?? 'any',
+          direction: 'out',
+        },
+      ]
+    },
+  },
+  {
+    type: 'var.set',
+    category: 'variable',
+    titleNb: 'Sett variabel',
+    titleEn: 'Set Variable',
+    subtitleNb: 'Oppdaterer en graf-variabel i kjøreflyten',
+    subtitleEn: 'Assigns a graph variable in execution flow',
+    defaultConfig: () => ({ varName: '', fallbackValue: '' }),
+    getPins: (config, ctx) => {
+      const name = String(config.varName ?? '').trim()
+      const found = ctx?.variables?.find((v) => v.name === name)
+      return [
+        { id: 'exec_in', labelNb: 'Inn', labelEn: 'In', type: 'exec', direction: 'in' },
+        { id: 'value', labelNb: 'Verdi', labelEn: 'Value', type: found?.type ?? 'any', direction: 'in' },
+        { id: 'exec_out', labelNb: 'Neste', labelEn: 'Next', type: 'exec', direction: 'out' },
+        { id: 'value_out', labelNb: name || 'Verdi', labelEn: name || 'Value', type: found?.type ?? 'any', direction: 'out' },
+      ]
+    },
+  },
+  {
+    type: 'ha.helper_set',
+    category: 'variable',
+    titleNb: 'Oppdater HA-hjelper',
+    titleEn: 'Set HA Helper',
+    subtitleNb: 'Skriver til input_boolean, input_number, input_text m.fl.',
+    subtitleEn: 'Updates input_boolean, input_number, input_text, etc.',
+    defaultConfig: () => ({
+      helperDomain: 'input_boolean',
+      entity_id: '',
+      value: 'on',
+      continueOnError: false,
+    }),
+    getPins: (config) => {
+      const domain = String(config.helperDomain ?? 'input_boolean')
+      const valueType: PinType =
+        domain === 'input_number' ? 'number' : domain === 'input_boolean' ? 'boolean' : 'string'
+      return [
+        { id: 'exec_in', labelNb: 'Inn', labelEn: 'In', type: 'exec', direction: 'in' },
+        { id: 'entity_in', labelNb: 'Entitet', labelEn: 'Entity', type: 'entity', direction: 'in' },
+        { id: 'value_in', labelNb: 'Verdi', labelEn: 'Value', type: valueType, direction: 'in' },
+        { id: 'exec_out', labelNb: 'Neste', labelEn: 'Next', type: 'exec', direction: 'out' },
+      ]
+    },
+  },
+
   // === ACTIONS ===
   {
     type: 'action.call_service',
     category: 'action',
     titleNb: 'Kall HA-tjeneste',
     titleEn: 'Call HA Service',
-    subtitleNb: 'Utfører en Home Assistant-handling',
-    subtitleEn: 'Executes a Home Assistant action/service',
-    defaultConfig: () => ({ action: 'light.turn_on', entity_id: '', dataJson: '{}' }),
+    subtitleNb: 'Utfører en Home Assistant-handling (støtter feilhåndtering)',
+    subtitleEn: 'Executes a Home Assistant action (with error handling)',
+    defaultConfig: () => ({
+      action: 'light.turn_on',
+      entity_id: '',
+      dataJson: '{}',
+      continueOnError: false,
+      responseVariable: '',
+    }),
     getPins: () => [
       { id: 'exec_in', labelNb: 'Inn', labelEn: 'In', type: 'exec', direction: 'in' },
       { id: 'entity_in', labelNb: 'Entitet', labelEn: 'Entity', type: 'entity', direction: 'in' },
@@ -292,6 +536,75 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
       { id: 'exec_in', labelNb: 'Inn', labelEn: 'In', type: 'exec', direction: 'in' },
       { id: 'duration_in', labelNb: 'Varighet', labelEn: 'Duration', type: 'duration', direction: 'in' },
       { id: 'exec_out', labelNb: 'Neste', labelEn: 'Next', type: 'exec', direction: 'out' },
+    ],
+  },
+  {
+    type: 'action.stop',
+    category: 'action',
+    titleNb: 'Stopp automasjon',
+    titleEn: 'Stop Automation',
+    subtitleNb: 'Avslutter kjøring rent eller med feilmelding',
+    subtitleEn: 'Terminates run cleanly or flags an error',
+    defaultConfig: () => ({ reason: 'Stopped by Vanaheim', isError: false }),
+    getPins: () => [
+      { id: 'exec_in', labelNb: 'Inn', labelEn: 'In', type: 'exec', direction: 'in' },
+    ],
+  },
+
+  // === MACROS / SUBGRAPHS ===
+  {
+    type: 'macro.call',
+    category: 'macro',
+    titleNb: 'Kjør makro',
+    titleEn: 'Call Macro',
+    subtitleNb: 'Gjenbrukbar undergraf inlinet i HA-YAML',
+    subtitleEn: 'Reusable subgraph inlined into HA YAML',
+    defaultConfig: () => ({ macroId: '', paramValues: {} }),
+    getPins: (config, ctx) => {
+      const macro = ctx?.macros?.find((m) => m.id === String(config.macroId ?? ''))
+      if (!macro) {
+        return [
+          { id: 'exec_in', labelNb: 'Inn', labelEn: 'In', type: 'exec', direction: 'in' },
+          { id: 'exec_out', labelNb: 'Neste', labelEn: 'Next', type: 'exec', direction: 'out' },
+        ]
+      }
+      return [
+        { id: 'exec_in', labelNb: 'Inn', labelEn: 'In', type: 'exec', direction: 'in' },
+        ...macro.inputs.filter((p) => p.type !== 'exec').map((p) => ({ ...p, direction: 'in' as const })),
+        { id: 'exec_out', labelNb: 'Neste', labelEn: 'Next', type: 'exec', direction: 'out' },
+      ]
+    },
+  },
+  {
+    type: 'macro.input',
+    category: 'macro',
+    macroOnly: true,
+    titleNb: 'Makro-inngang',
+    titleEn: 'Macro Input',
+    subtitleNb: 'Startpunkt og inn-parametere for undergrafen',
+    subtitleEn: 'Entry point and input parameters for this subgraph',
+    defaultConfig: () => ({}),
+    getPins: (_config, ctx) => {
+      const paramPins = (ctx?.activeMacro?.inputs ?? [])
+        .filter((p) => p.type !== 'exec')
+        .map((p) => ({ ...p, direction: 'out' as const }))
+      return [
+        { id: 'exec_out', labelNb: 'Start', labelEn: 'Start', type: 'exec', direction: 'out' },
+        ...paramPins,
+      ]
+    },
+  },
+  {
+    type: 'macro.output',
+    category: 'macro',
+    macroOnly: true,
+    titleNb: 'Makro-utgang',
+    titleEn: 'Macro Output',
+    subtitleNb: 'Returnerer flyten til hovedgrafen',
+    subtitleEn: 'Returns execution back to the caller graph',
+    defaultConfig: () => ({}),
+    getPins: () => [
+      { id: 'exec_in', labelNb: 'Ferdig', labelEn: 'Done', type: 'exec', direction: 'in' },
     ],
   },
 
@@ -331,13 +644,20 @@ export function getNodeDefinition(type: string): NodeTypeDefinition | undefined 
   return REGISTRY_MAP.get(type)
 }
 
-export function getNodePins(node: Pick<VanaheimNode, 'type' | 'config'>): PinDefinition[] {
+export function getNodePins(
+  node: Pick<VanaheimNode, 'type' | 'config'>,
+  ctx?: NodePinContext
+): PinDefinition[] {
   const def = REGISTRY_MAP.get(node.type)
-  return def ? def.getPins(node.config) : []
+  return def ? def.getPins(node.config, ctx) : []
 }
 
-export function findPin(node: Pick<VanaheimNode, 'type' | 'config'>, pinId: string): PinDefinition | undefined {
-  return getNodePins(node).find((pin) => pin.id === pinId)
+export function findPin(
+  node: Pick<VanaheimNode, 'type' | 'config'>,
+  pinId: string,
+  ctx?: NodePinContext
+): PinDefinition | undefined {
+  return getNodePins(node, ctx).find((pin) => pin.id === pinId)
 }
 
 export function createNodeInstance(type: string, position: { x: number; y: number }): VanaheimNode {
@@ -361,6 +681,44 @@ export function slugifyGraphId(name: string): string {
     .slice(0, 48)
   const suffix = Math.random().toString(36).slice(2, 6)
   return `${base || 'automation'}_${suffix}`
+}
+
+export function createNewMacro(name: string): VanaheimMacro {
+  const id = `macro_${slugifyGraphId(name).slice(0, 32)}`
+  return {
+    id,
+    name,
+    description: '',
+    inputs: [
+      { id: 'target_entity', labelNb: 'Entitet', labelEn: 'Entity', type: 'entity', direction: 'in' },
+    ],
+    outputs: [],
+    nodes: [
+      {
+        id: 'm_in',
+        type: 'macro.input',
+        position: { x: 60, y: 120 },
+        config: {},
+      },
+      {
+        id: 'm_act',
+        type: 'action.call_service',
+        position: { x: 350, y: 120 },
+        config: { action: 'light.turn_on', entity_id: '', dataJson: '{}', continueOnError: false, responseVariable: '' },
+      },
+      {
+        id: 'm_out',
+        type: 'macro.output',
+        position: { x: 650, y: 120 },
+        config: {},
+      },
+    ],
+    edges: [
+      { id: 'me_1', source: 'm_in', sourceHandle: 'exec_out', target: 'm_act', targetHandle: 'exec_in', pinType: 'exec' },
+      { id: 'me_2', source: 'm_in', sourceHandle: 'target_entity', target: 'm_act', targetHandle: 'entity_in', pinType: 'entity' },
+      { id: 'me_3', source: 'm_act', sourceHandle: 'exec_out', target: 'm_out', targetHandle: 'exec_in', pinType: 'exec' },
+    ],
+  }
 }
 
 export function createStarterGraph(name: string, id?: string): VanaheimGraph {
@@ -405,7 +763,13 @@ export function createStarterGraph(name: string, id?: string): VanaheimGraph {
         id: 'act_light_1',
         type: 'action.call_service',
         position: { x: 700, y: 80 },
-        config: { action: 'light.turn_on', entity_id: 'light.demo_hallway', dataJson: '{"brightness_pct": 80}' },
+        config: {
+          action: 'light.turn_on',
+          entity_id: 'light.demo_hallway',
+          dataJson: '{"brightness_pct": 80}',
+          continueOnError: false,
+          responseVariable: '',
+        },
       },
     ],
     edges: [
@@ -443,5 +807,6 @@ export function createStarterGraph(name: string, id?: string): VanaheimGraph {
       },
     ],
     variables: [],
+    macros: [],
   }
 }

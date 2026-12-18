@@ -108,6 +108,33 @@ test('per-graph revisions isolate independent graphs and reject stale writes', a
   assert.equal(listed.length, 1)
   assert.equal(listed[0].id, 'graph_b')
   assert.equal(listed[0].revision, b1.revision)
+
+  // Phase 2 macros payload is validated and persisted cleanly
+  const withMacro = {
+    ...sampleGraph('graph_b', 'Beta Macros'),
+    variables: [{ name: 'target_level', type: 'number', initialValue: '50' }],
+    macros: [
+      {
+        id: 'macro_demo',
+        name: 'Demo Macro',
+        inputs: [{ id: 'target_entity', labelNb: 'Entitet', labelEn: 'Entity', type: 'entity', direction: 'in' }],
+        outputs: [],
+        nodes: [{ id: 'm_in', type: 'macro.input', position: { x: 0, y: 0 }, config: {} }],
+        edges: [],
+      },
+    ],
+  }
+  const b2 = await store.write('graph_b', { graph: withMacro, revision: b1.revision })
+  assert.equal(b2.ok, true)
+  const loadedB = await store.read('graph_b')
+  assert.equal(loadedB.graph.macros.length, 1)
+  assert.equal(loadedB.graph.macros[0].id, 'macro_demo')
+
+  // Malformed macro rejected with 400
+  assert.equal(
+    await store.write('graph_b', { graph: { ...withMacro, macros: [{ bad: true }] }, revision: b2.revision }),
+    400
+  )
 })
 
 test('corrupt or unexpectedly deleted Vanaheim graph fails closed', async t => {

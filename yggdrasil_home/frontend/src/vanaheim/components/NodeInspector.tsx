@@ -1,17 +1,20 @@
 import { useMemo, useState } from 'react'
 import {
   AlertTriangle,
+  Boxes,
   Check,
   Code2,
   Copy,
+  Plus,
   Power,
   RotateCcw,
   SlidersHorizontal,
   Trash2,
+  X,
 } from 'lucide-react'
 import type { HAEntityState } from '../../types/ha'
 import { useLanguage } from '../../i18n/LanguageContext'
-import { getNodeDefinition } from '../nodes/registry'
+import { getNodeDefinition, normalizeSwitchCases } from '../nodes/registry'
 import type {
   AutomationMode,
   DiagnosticItem,
@@ -30,6 +33,7 @@ interface NodeInspectorProps {
   onDeleteNode: (nodeId: string) => void
   onUpdateGraphMeta: (updater: (graph: VanaheimGraph) => VanaheimGraph) => void
   onDeleteGraph: () => void
+  onOpenMacroEditor?: (macroId: string) => void
 }
 
 const COMMON_SERVICES = [
@@ -63,6 +67,7 @@ export function NodeInspector({
   onDeleteNode,
   onUpdateGraphMeta,
   onDeleteGraph,
+  onOpenMacroEditor,
 }: NodeInspectorProps) {
   const { lang, t } = useLanguage()
   const [activeTab, setActiveTab] = useState<'props' | 'yaml'>('props')
@@ -214,6 +219,14 @@ export function NodeInspector({
               <span>{t.vanaheimConnectionsCount}</span>
               <span className="text-slate-200 font-semibold tabular-nums">{graph.edges.length}</span>
             </div>
+            <div className="flex justify-between">
+              <span>{t.vanaheimVariablesTitle}</span>
+              <span className="text-slate-200 font-semibold tabular-nums">{graph.variables.length}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>{t.vanaheimMacrosTitle}</span>
+              <span className="text-slate-200 font-semibold tabular-nums">{(graph.macros ?? []).length}</span>
+            </div>
           </div>
 
           <p className="text-[11px] text-slate-500 leading-relaxed">{t.vanaheimSelectNodeHint}</p>
@@ -259,6 +272,7 @@ export function NodeInspector({
   }
 
   const def = getNodeDefinition(selectedNode.type)
+  const isBoundaryMacroNode = selectedNode.type === 'macro.input' || selectedNode.type === 'macro.output'
   const setConfig = (patch: Record<string, unknown>) => {
     onUpdateNode(selectedNode.id, (n) => ({
       ...n,
@@ -306,30 +320,32 @@ export function NodeInspector({
           </div>
           <div className="text-[10px] font-mono text-slate-500 truncate">{selectedNode.id}</div>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() =>
-              onUpdateNode(selectedNode.id, (n) => ({ ...n, disabled: !n.disabled }))
-            }
-            title={selectedNode.disabled ? t.vanaheimEnableNode : t.vanaheimDisableNode}
-            className={`p-1.5 rounded-lg border transition cursor-pointer ${
-              selectedNode.disabled
-                ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
-                : 'bg-slate-900 border-slate-700/80 text-slate-400 hover:text-white'
-            }`}
-          >
-            <Power className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onDeleteNode(selectedNode.id)}
-            title={t.vanaheimDeleteNode}
-            className="p-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-rose-400 hover:bg-rose-500/15 hover:border-rose-500/40 transition cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        {!isBoundaryMacroNode && (
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateNode(selectedNode.id, (n) => ({ ...n, disabled: !n.disabled }))
+              }
+              title={selectedNode.disabled ? t.vanaheimEnableNode : t.vanaheimDisableNode}
+              className={`p-1.5 rounded-lg border transition cursor-pointer ${
+                selectedNode.disabled
+                  ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
+                  : 'bg-slate-900 border-slate-700/80 text-slate-400 hover:text-white'
+              }`}
+            >
+              <Power className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onDeleteNode(selectedNode.id)}
+              title={t.vanaheimDeleteNode}
+              className="p-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-rose-400 hover:bg-rose-500/15 hover:border-rose-500/40 transition cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Tabs: Properties | YAML (every node has its own YAML tab) */}
@@ -365,7 +381,6 @@ export function NodeInspector({
 
       {/* Tab Body */}
       <div className="p-3.5 overflow-y-auto flex-1 space-y-3 text-xs">
-        {/* Node diagnostics */}
         {nodeDiagnostics.length > 0 && (
           <div className="space-y-1.5">
             {nodeDiagnostics.map((d, idx) => (
@@ -430,7 +445,7 @@ export function NodeInspector({
                     value={String(selectedNode.config.entity_id ?? '')}
                     placeholder="binary_sensor.example"
                     onChange={(e) => setConfig({ entity_id: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px] focus:outline-none focus:border-cyan-500"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
@@ -438,7 +453,6 @@ export function NodeInspector({
                     <label className="block text-[11px] font-medium text-slate-400 mb-1">from</label>
                     <input
                       value={String(selectedNode.config.from ?? '')}
-                      placeholder="(valgfri)"
                       onChange={(e) => setConfig({ from: e.target.value })}
                       className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
                     />
@@ -447,16 +461,13 @@ export function NodeInspector({
                     <label className="block text-[11px] font-medium text-slate-400 mb-1">to</label>
                     <input
                       value={String(selectedNode.config.to ?? '')}
-                      placeholder="on"
                       onChange={(e) => setConfig({ to: e.target.value })}
                       className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
                     />
                   </div>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                    for (HH:MM:SS)
-                  </label>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">for (HH:MM:SS)</label>
                   <input
                     value={String(selectedNode.config.forDuration ?? '')}
                     placeholder="00:02:00"
@@ -567,6 +578,76 @@ export function NodeInspector({
               </label>
             )}
 
+            {/* Flow: Switch / Choose */}
+            {selectedNode.type === 'flow.switch' && (() => {
+              const cases = normalizeSwitchCases(selectedNode.config.cases)
+              return (
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                      {t.vanaheimSwitchFallback}
+                    </label>
+                    <input
+                      value={String(selectedNode.config.fallbackValue ?? '')}
+                      onChange={(e) => setConfig({ fallbackValue: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-medium text-slate-400">Cases ({cases.length}/6)</span>
+                      {cases.length < 6 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfig({
+                              cases: [...cases, { label: `Case ${cases.length + 1}`, matchValue: '' }],
+                            })
+                          }
+                          className="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-200 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" /> Case
+                        </button>
+                      )}
+                    </div>
+                    {cases.map((c, idx) => (
+                      <div key={idx} className="grid grid-cols-[1fr_1fr_auto] gap-1.5 items-center">
+                        <input
+                          value={c.label}
+                          placeholder="Label"
+                          onChange={(e) => {
+                            const next = cases.map((item, i) => (i === idx ? { ...item, label: e.target.value } : item))
+                            setConfig({ cases: next })
+                          }}
+                          className="px-2 py-1 rounded bg-slate-900 border border-slate-700/80 text-slate-100 text-[11px]"
+                        />
+                        <input
+                          value={c.matchValue}
+                          placeholder="Match"
+                          onChange={(e) => {
+                            const next = cases.map((item, i) =>
+                              i === idx ? { ...item, matchValue: e.target.value } : item
+                            )
+                            setConfig({ cases: next })
+                          }}
+                          className="px-2 py-1 rounded bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                        />
+                        {cases.length > 2 && (
+                          <button
+                            type="button"
+                            onClick={() => setConfig({ cases: cases.filter((_, i) => i !== idx) })}
+                            className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )
+            })()}
+
             {/* Flow: Sequence */}
             {selectedNode.type === 'flow.sequence' && (
               <div>
@@ -587,6 +668,228 @@ export function NodeInspector({
               </div>
             )}
 
+            {/* Flow: Parallel */}
+            {selectedNode.type === 'flow.parallel' && (
+              <div>
+                <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                  {t.vanaheimParallelBranches} (2–4)
+                </label>
+                <input
+                  type="number"
+                  min={2}
+                  max={4}
+                  value={Number(selectedNode.config.branchCount ?? 2)}
+                  onChange={(e) => {
+                    const v = Math.max(2, Math.min(4, Number.parseInt(e.target.value, 10) || 2))
+                    setConfig({ branchCount: v })
+                  }}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100"
+                />
+              </div>
+            )}
+
+            {/* Flow: Repeat */}
+            {selectedNode.type === 'flow.repeat' && (
+              <>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">Repeat Mode</label>
+                  <select
+                    value={String(selectedNode.config.mode ?? 'count')}
+                    onChange={(e) => setConfig({ mode: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100"
+                  >
+                    <option value="count">count</option>
+                    <option value="while">while (condition)</option>
+                    <option value="until">until (condition)</option>
+                    <option value="for_each">for_each (list)</option>
+                  </select>
+                </div>
+                {String(selectedNode.config.mode ?? 'count') === 'count' && (
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">Count</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={1000}
+                      value={Number(selectedNode.config.count ?? 3)}
+                      onChange={(e) => setConfig({ count: Math.max(1, Number.parseInt(e.target.value, 10) || 1) })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100"
+                    />
+                  </div>
+                )}
+                {String(selectedNode.config.mode ?? 'count') === 'for_each' && (
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">for_each (JSON array)</label>
+                    <textarea
+                      rows={3}
+                      value={String(selectedNode.config.itemsJson ?? '[]')}
+                      onChange={(e) => setConfig({ itemsJson: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                    />
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* Flow: Wait for Trigger / Template */}
+            {selectedNode.type === 'flow.wait_for_trigger' && (
+              <>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">Wait Type</label>
+                  <select
+                    value={String(selectedNode.config.waitKind ?? 'state')}
+                    onChange={(e) => setConfig({ waitKind: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100"
+                  >
+                    <option value="state">wait_for_trigger (state)</option>
+                    <option value="template">wait_template</option>
+                  </select>
+                </div>
+                {String(selectedNode.config.waitKind ?? 'state') === 'template' ? (
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">wait_template</label>
+                    <textarea
+                      rows={3}
+                      value={String(selectedNode.config.template ?? '')}
+                      placeholder="{{ is_state('binary_sensor.example', 'off') }}"
+                      onChange={(e) => setConfig({ template: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-400 mb-1">entity_id</label>
+                      <input
+                        list={entityDatalistId}
+                        value={String(selectedNode.config.entity_id ?? '')}
+                        onChange={(e) => setConfig({ entity_id: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-400 mb-1">to</label>
+                        <input
+                          value={String(selectedNode.config.to ?? '')}
+                          onChange={(e) => setConfig({ to: e.target.value })}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-400 mb-1">for</label>
+                        <input
+                          value={String(selectedNode.config.forDuration ?? '')}
+                          placeholder="00:02:00"
+                          onChange={(e) => setConfig({ forDuration: e.target.value })}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">timeout (HH:MM:SS)</label>
+                  <input
+                    value={String(selectedNode.config.timeout ?? '00:05:00')}
+                    onChange={(e) => setConfig({ timeout: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selectedNode.config.continueOnTimeout !== false}
+                    onChange={(e) => setConfig({ continueOnTimeout: e.target.checked })}
+                    className="accent-cyan-400"
+                  />
+                  <span>continue_on_timeout</span>
+                </label>
+              </>
+            )}
+
+            {/* Variables: Get / Set */}
+            {(selectedNode.type === 'var.get' || selectedNode.type === 'var.set') && (
+              <>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                    {t.vanaheimVariableName}
+                  </label>
+                  <select
+                    value={String(selectedNode.config.varName ?? '')}
+                    onChange={(e) => setConfig({ varName: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                  >
+                    <option value="">—</option>
+                    {graph.variables.map((v) => (
+                      <option key={v.name} value={v.name}>
+                        {v.name} ({v.type})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {selectedNode.type === 'var.set' && (
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                      {t.vanaheimFallbackValue}
+                    </label>
+                    <input
+                      value={String(selectedNode.config.fallbackValue ?? '')}
+                      onChange={(e) => setConfig({ fallbackValue: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                    />
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* HA Helper Set */}
+            {selectedNode.type === 'ha.helper_set' && (
+              <>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">Helper Domain</label>
+                  <select
+                    value={String(selectedNode.config.helperDomain ?? 'input_boolean')}
+                    onChange={(e) => setConfig({ helperDomain: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                  >
+                    <option value="input_boolean">input_boolean</option>
+                    <option value="input_number">input_number</option>
+                    <option value="input_text">input_text</option>
+                    <option value="input_select">input_select</option>
+                    <option value="counter">counter</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">entity_id</label>
+                  <input
+                    list={entityDatalistId}
+                    value={String(selectedNode.config.entity_id ?? '')}
+                    onChange={(e) => setConfig({ entity_id: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">value / option / op</label>
+                  <input
+                    value={String(selectedNode.config.value ?? '')}
+                    placeholder={selectedNode.config.helperDomain === 'counter' ? 'increment | decrement | reset' : 'on'}
+                    onChange={(e) => setConfig({ value: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selectedNode.config.continueOnError === true}
+                    onChange={(e) => setConfig({ continueOnError: e.target.checked })}
+                    className="accent-emerald-400"
+                  />
+                  <span>continue_on_error</span>
+                </label>
+              </>
+            )}
+
             {/* Data: Get State */}
             {selectedNode.type === 'data.get_state' && (
               <>
@@ -604,7 +907,6 @@ export function NodeInspector({
                   <label className="block text-[11px] font-medium text-slate-400 mb-1">attribute</label>
                   <input
                     value={String(selectedNode.config.attribute ?? '')}
-                    placeholder="(valgfri)"
                     onChange={(e) => setConfig({ attribute: e.target.value })}
                     className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
                   />
@@ -631,8 +933,8 @@ export function NodeInspector({
                     onChange={(e) => setConfig({ operator: e.target.value })}
                     className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono"
                   >
-                    <option value="==">== (lik)</option>
-                    <option value="!=">!= (ulik)</option>
+                    <option value="==">==</option>
+                    <option value="!=">!=</option>
                     <option value=">">&gt;</option>
                     <option value=">=">&gt;=</option>
                     <option value="<">&lt;</option>
@@ -734,7 +1036,7 @@ export function NodeInspector({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-400 mb-1">Verdi / Value</label>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">Value</label>
                   {selectedNode.config.valueType === 'boolean' ? (
                     <select
                       value={String(selectedNode.config.value ?? 'true')}
@@ -756,7 +1058,7 @@ export function NodeInspector({
               </>
             )}
 
-            {/* Action: Call Service */}
+            {/* Action: Call Service (with continue_on_error + response_variable) */}
             {selectedNode.type === 'action.call_service' && (
               <>
                 <div>
@@ -770,9 +1072,7 @@ export function NodeInspector({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                    target.entity_id
-                  </label>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">target.entity_id</label>
                   <input
                     list={entityDatalistId}
                     value={String(selectedNode.config.entity_id ?? '')}
@@ -784,11 +1084,36 @@ export function NodeInspector({
                 <div>
                   <label className="block text-[11px] font-medium text-slate-400 mb-1">data (JSON)</label>
                   <textarea
-                    rows={4}
+                    rows={3}
                     value={String(selectedNode.config.dataJson ?? '{}')}
                     onChange={(e) => setConfig({ dataJson: e.target.value })}
                     className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
                   />
+                </div>
+                <div className="pt-2 border-t border-slate-800/80 space-y-2">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    {t.vanaheimErrorHandling}
+                  </div>
+                  <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={selectedNode.config.continueOnError === true}
+                      onChange={(e) => setConfig({ continueOnError: e.target.checked })}
+                      className="accent-emerald-400"
+                    />
+                    <span>continue_on_error</span>
+                  </label>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                      response_variable
+                    </label>
+                    <input
+                      value={String(selectedNode.config.responseVariable ?? '')}
+                      placeholder="service_result"
+                      onChange={(e) => setConfig({ responseVariable: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                    />
+                  </div>
                 </div>
               </>
             )}
@@ -796,9 +1121,7 @@ export function NodeInspector({
             {/* Action: Delay */}
             {selectedNode.type === 'action.delay' && (
               <div>
-                <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                  delay (HH:MM:SS)
-                </label>
+                <label className="block text-[11px] font-medium text-slate-400 mb-1">delay (HH:MM:SS)</label>
                 <input
                   value={String(selectedNode.config.duration ?? '00:00:30')}
                   onChange={(e) => setConfig({ duration: e.target.value })}
@@ -806,6 +1129,99 @@ export function NodeInspector({
                 />
               </div>
             )}
+
+            {/* Action: Stop */}
+            {selectedNode.type === 'action.stop' && (
+              <>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">stop reason</label>
+                  <input
+                    value={String(selectedNode.config.reason ?? '')}
+                    onChange={(e) => setConfig({ reason: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 text-[11px]"
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-rose-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selectedNode.config.isError === true}
+                    onChange={(e) => setConfig({ isError: e.target.checked })}
+                    className="accent-rose-500"
+                  />
+                  <span>error: true ({t.vanaheimStopAsError})</span>
+                </label>
+              </>
+            )}
+
+            {/* Macro Call */}
+            {selectedNode.type === 'macro.call' && (() => {
+              const macros = graph.macros ?? []
+              const macroId = String(selectedNode.config.macroId ?? '')
+              const activeMacro = macros.find((m) => m.id === macroId)
+              const paramValues =
+                selectedNode.config.paramValues && typeof selectedNode.config.paramValues === 'object'
+                  ? (selectedNode.config.paramValues as Record<string, string>)
+                  : {}
+              return (
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                      {t.vanaheimSelectMacro}
+                    </label>
+                    <select
+                      value={macroId}
+                      onChange={(e) => setConfig({ macroId: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100"
+                    >
+                      <option value="">—</option>
+                      {macros.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {activeMacro && onOpenMacroEditor && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenMacroEditor(activeMacro.id)}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-200 hover:bg-amber-500/25 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Boxes className="w-3.5 h-3.5" />
+                      <span>{t.vanaheimEditMacroSubgraph}</span>
+                    </button>
+                  )}
+
+                  {activeMacro && activeMacro.inputs.filter((p) => p.type !== 'exec').length > 0 && (
+                    <div className="space-y-2 pt-2 border-t border-slate-800/80">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                        {t.vanaheimMacroInputs}
+                      </div>
+                      {activeMacro.inputs
+                        .filter((p) => p.type !== 'exec')
+                        .map((pin) => (
+                          <div key={pin.id}>
+                            <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                              {lang === 'nb' ? pin.labelNb : pin.labelEn} ({pin.type})
+                            </label>
+                            <input
+                              list={pin.type === 'entity' ? entityDatalistId : undefined}
+                              value={String(paramValues[pin.id] ?? '')}
+                              onChange={(e) =>
+                                setConfig({
+                                  paramValues: { ...paramValues, [pin.id]: e.target.value },
+                                })
+                              }
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                            />
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
 
             {/* Raw YAML node */}
             {selectedNode.type === 'raw.yaml' && (

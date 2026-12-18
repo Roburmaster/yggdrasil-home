@@ -2,18 +2,28 @@ import { memo } from 'react'
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
 import {
   AlertTriangle,
+  Boxes,
   Code2,
   Cpu,
   GitBranch,
   Play,
+  Variable,
   Zap,
 } from 'lucide-react'
-import { CATEGORY_META, getNodeDefinition, getNodePins, PIN_COLORS } from '../nodes/registry'
+import {
+  CATEGORY_META,
+  getNodeDefinition,
+  getNodePins,
+  normalizeSwitchCases,
+  PIN_COLORS,
+  type NodePinContext,
+} from '../nodes/registry'
 import type { DiagnosticItem, NodeCategory, VanaheimNode } from '../types/graph'
 
 export interface BlueprintNodeData extends Record<string, unknown> {
   vanaheimNode: VanaheimNode
   lang: 'nb' | 'en'
+  pinCtx: NodePinContext
   diagnostics: DiagnosticItem[]
   highlightedFromYaml: boolean
   isYamlOverridden: boolean
@@ -29,14 +39,18 @@ function CategoryIcon({ category }: { category: NodeCategory }) {
       return <GitBranch className="w-3.5 h-3.5 shrink-0 text-indigo-100" />
     case 'data':
       return <Cpu className="w-3.5 h-3.5 shrink-0 text-emerald-100" />
+    case 'variable':
+      return <Variable className="w-3.5 h-3.5 shrink-0 text-fuchsia-100" />
     case 'action':
       return <Play className="w-3.5 h-3.5 shrink-0 text-cyan-100" />
+    case 'macro':
+      return <Boxes className="w-3.5 h-3.5 shrink-0 text-amber-100" />
     case 'raw':
       return <Code2 className="w-3.5 h-3.5 shrink-0 text-amber-100" />
   }
 }
 
-function summarizeNodeConfig(node: VanaheimNode): string {
+function summarizeNodeConfig(node: VanaheimNode, pinCtx: NodePinContext): string {
   const cfg = node.config
   switch (node.type) {
     case 'trigger.state': {
@@ -69,6 +83,26 @@ function summarizeNodeConfig(node: VanaheimNode): string {
       return String(cfg.operator ?? 'add').toUpperCase()
     case 'data.constant':
       return `${String(cfg.valueType ?? 'number')}: ${String(cfg.value ?? '')}`
+    case 'var.get':
+      return `$${String(cfg.varName ?? '').trim() || '?'}`
+    case 'var.set':
+      return `$${String(cfg.varName ?? '').trim() || '?'} = ${String(cfg.fallbackValue ?? '…')}`
+    case 'ha.helper_set':
+      return `${String(cfg.helperDomain ?? 'input_boolean')} · ${String(cfg.entity_id ?? '').trim() || '—'}`
+    case 'flow.switch':
+      return `${normalizeSwitchCases(cfg.cases).length} cases`
+    case 'flow.parallel':
+      return `${Number(cfg.branchCount ?? 2)} parallel`
+    case 'flow.repeat': {
+      const mode = String(cfg.mode ?? 'count')
+      return mode === 'count' ? `repeat ×${Number(cfg.count ?? 3)}` : `repeat (${mode})`
+    }
+    case 'flow.wait_for_trigger': {
+      const kind = String(cfg.waitKind ?? 'state')
+      const target = kind === 'template' ? 'template' : String(cfg.entity_id ?? '').trim() || '—'
+      const timeout = String(cfg.timeout ?? '').trim()
+      return timeout ? `${target} · ⏱ ${timeout}` : target
+    }
     case 'action.call_service': {
       const act = String(cfg.action ?? '').trim() || 'action'
       const ent = String(cfg.entity_id ?? '').trim()
@@ -76,8 +110,14 @@ function summarizeNodeConfig(node: VanaheimNode): string {
     }
     case 'action.delay':
       return `⏱ ${String(cfg.duration ?? '00:00:30')}`
+    case 'action.stop':
+      return cfg.isError ? `⛔ ${String(cfg.reason ?? 'error')}` : `⏹ ${String(cfg.reason ?? 'stop')}`
     case 'flow.sequence':
-      return `${Number(cfg.stepCount ?? 2)} steg`
+      return `${Number(cfg.stepCount ?? 2)} steps`
+    case 'macro.call': {
+      const m = pinCtx.macros?.find((item) => item.id === String(cfg.macroId ?? ''))
+      return m ? `ƒ ${m.name}` : 'ƒ (select macro)'
+    }
     case 'raw.yaml':
       return `YAML (${String(cfg.role ?? 'action')})`
     default:
@@ -86,18 +126,19 @@ function summarizeNodeConfig(node: VanaheimNode): string {
 }
 
 export const BlueprintNode = memo(function BlueprintNode({ data, selected }: NodeProps<BlueprintFlowNode>) {
-  const { vanaheimNode, lang, diagnostics, highlightedFromYaml, isYamlOverridden } = data
+  const { vanaheimNode, lang, pinCtx, diagnostics, highlightedFromYaml, isYamlOverridden } = data
   const def = getNodeDefinition(vanaheimNode.type)
   const category: NodeCategory = def?.category ?? 'action'
   const meta = CATEGORY_META[category]
-  const pins = getNodePins(vanaheimNode)
+  const pins = getNodePins(vanaheimNode, pinCtx)
   const inputPins = pins.filter((p) => p.direction === 'in')
   const outputPins = pins.filter((p) => p.direction === 'out')
 
   const hasError = diagnostics.some((d) => d.severity === 'error')
   const hasWarning = !hasError && diagnostics.some((d) => d.severity === 'warning')
+  const hasSafeContinue = vanaheimNode.config.continueOnError === true
   const title = vanaheimNode.label?.trim() || (def ? (lang === 'nb' ? def.titleNb : def.titleEn) : vanaheimNode.type)
-  const summary = summarizeNodeConfig(vanaheimNode)
+  const summary = summarizeNodeConfig(vanaheimNode, pinCtx)
 
   const ringClass = selected
     ? 'ring-2 ring-cyan-400 shadow-[0_0_24px_-4px_rgba(34,211,238,0.65)]'
@@ -109,7 +150,7 @@ export const BlueprintNode = memo(function BlueprintNode({ data, selected }: Nod
 
   return (
     <div
-      className={`min-w-[220px] max-w-[280px] rounded-xl bg-slate-950/95 border ${meta.border} shadow-xl backdrop-blur-md transition-shadow ${ringClass} ${
+      className={`min-w-[225px] max-w-[285px] rounded-xl bg-slate-950/95 border ${meta.border} shadow-xl backdrop-blur-md transition-shadow ${ringClass} ${
         vanaheimNode.disabled ? 'opacity-50 grayscale-[40%]' : ''
       }`}
     >
@@ -122,6 +163,14 @@ export const BlueprintNode = memo(function BlueprintNode({ data, selected }: Nod
           <span className="text-[11px] font-bold tracking-wide text-white truncate">{title}</span>
         </div>
         <div className="flex items-center gap-1 shrink-0">
+          {hasSafeContinue && (
+            <span
+              className="px-1.5 py-0.5 rounded bg-emerald-950/85 border border-emerald-400/60 text-[9px] font-bold text-emerald-200 tracking-wider"
+              title="continue_on_error: true"
+            >
+              SAFE
+            </span>
+          )}
           {isYamlOverridden && (
             <span
               className="px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-300/60 text-[9px] font-bold text-amber-200 tracking-wider"

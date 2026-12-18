@@ -40,6 +40,17 @@ function validEdge(edge) {
   )
 }
 
+function validMacro(macro) {
+  if (!record(macro)) return false
+  if (!nonEmptyString(macro.id) || !nonEmptyString(macro.name)) return false
+  if ('description' in macro && macro.description !== undefined && typeof macro.description !== 'string') return false
+  if (!Array.isArray(macro.inputs) || !macro.inputs.every(record)) return false
+  if (!Array.isArray(macro.outputs) || !macro.outputs.every(record)) return false
+  if (!Array.isArray(macro.nodes) || !macro.nodes.every(validNode)) return false
+  if (!Array.isArray(macro.edges) || !macro.edges.every(validEdge)) return false
+  return true
+}
+
 function validGraph(graph, expectedId) {
   if (!record(graph)) return false
   if (graph.schemaVersion !== 1) return false
@@ -60,6 +71,9 @@ function validGraph(graph, expectedId) {
   if (!Array.isArray(graph.edges) || !graph.edges.every(validEdge)) return false
   if ('variables' in graph && graph.variables !== undefined) {
     if (!Array.isArray(graph.variables) || !graph.variables.every(record)) return false
+  }
+  if ('macros' in graph && graph.macros !== undefined) {
+    if (!Array.isArray(graph.macros) || !graph.macros.every(validMacro)) return false
   }
   if ('deploy' in graph && graph.deploy !== undefined && !record(graph.deploy)) return false
   return true

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { compileVanaheimGraph, validateYamlFragment } from '../compileToHaYaml'
-import { createStarterGraph } from '../../nodes/registry'
+import { createNewMacro, createStarterGraph } from '../../nodes/registry'
+import { VANAHEIM_TEMPLATES } from '../../nodes/templates'
 import type { VanaheimGraph } from '../../types/graph'
 
 describe('Vanaheim HA-YAML compiler & validator', () => {
@@ -163,5 +164,118 @@ describe('Vanaheim HA-YAML compiler & validator', () => {
     expect(validateYamlFragment('plain string', 'mapping').ok).toBe(false)
     expect(validateYamlFragment('action: light.turn_on', 'mapping').ok).toBe(true)
     expect(validateYamlFragment('- action: light.turn_on\n- delay: "00:00:05"', 'mapping_or_list').ok).toBe(true)
+  })
+
+  it('compiles Phase 2 variables, Switch, Repeat, Parallel, Wait+Timeout, and error handling', () => {
+    const graph: VanaheimGraph = {
+      schemaVersion: 1,
+      id: 'phase2_full',
+      name: 'Phase 2 Full',
+      enabled: true,
+      automation: { alias: 'Phase 2 Full', mode: 'queued', max: 5 },
+      variables: [{ name: 'target_level', type: 'number', initialValue: '42' }],
+      macros: [],
+      nodes: [
+        { id: 't1', type: 'trigger.state', position: { x: 0, y: 0 }, config: { entity_id: 'input_select.demo_mode', to: '' } },
+        { id: 'vset', type: 'var.set', position: { x: 200, y: 0 }, config: { varName: 'target_level', fallbackValue: '75' } },
+        {
+          id: 'sw',
+          type: 'flow.switch',
+          position: { x: 400, y: 0 },
+          config: {
+            fallbackValue: 'eco',
+            cases: [
+              { label: 'Eco', matchValue: 'eco' },
+              { label: 'Boost', matchValue: 'boost' },
+            ],
+          },
+        },
+        { id: 'rep', type: 'flow.repeat', position: { x: 650, y: -80 }, config: { mode: 'count', count: 3 } },
+        { id: 'del', type: 'action.delay', position: { x: 880, y: -120 }, config: { duration: '00:00:05' } },
+        {
+          id: 'svc',
+          type: 'action.call_service',
+          position: { x: 880, y: -20 },
+          config: { action: 'light.turn_on', entity_id: 'light.demo_a', dataJson: '{}', continueOnError: true, responseVariable: 'light_res' },
+        },
+        { id: 'wait', type: 'flow.wait_for_trigger', position: { x: 650, y: 120 }, config: { waitKind: 'state', entity_id: 'binary_sensor.demo_door', to: 'off', timeout: '00:01:00', continueOnTimeout: true } },
+        { id: 'stop_ok', type: 'action.stop', position: { x: 920, y: 100 }, config: { reason: 'Door closed', isError: false } },
+        { id: 'stop_err', type: 'action.stop', position: { x: 920, y: 200 }, config: { reason: 'Timeout reached', isError: true } },
+      ],
+      edges: [
+        { id: 'e1', source: 't1', sourceHandle: 'exec_out', target: 'vset', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e2', source: 'vset', sourceHandle: 'exec_out', target: 'sw', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e3', source: 't1', sourceHandle: 'new_state', target: 'sw', targetHandle: 'value', pinType: 'string' },
+        { id: 'e4', source: 'sw', sourceHandle: 'case_0', target: 'rep', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e5', source: 'rep', sourceHandle: 'loop_body', target: 'del', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e6', source: 'rep', sourceHandle: 'completed', target: 'svc', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e7', source: 'sw', sourceHandle: 'case_1', target: 'wait', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e8', source: 'wait', sourceHandle: 'triggered_out', target: 'stop_ok', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e9', source: 'wait', sourceHandle: 'timeout_out', target: 'stop_err', targetHandle: 'exec_in', pinType: 'exec' },
+      ],
+    }
+
+    const res = compileVanaheimGraph(graph)
+    expect(res.hasErrors).toBe(false)
+    expect(res.yaml).toContain('target_level: 42')
+    expect(res.yaml).toContain('target_level: 75')
+    expect(res.yaml).toContain('choose:')
+    expect(res.yaml).toContain('repeat:')
+    expect(res.yaml).toContain('count: 3')
+    expect(res.yaml).toContain('continue_on_error: true')
+    expect(res.yaml).toContain('response_variable: light_res')
+    expect(res.yaml).toContain('wait_for_trigger:')
+    expect(res.yaml).toContain('wait.trigger is not none')
+    expect(res.yaml).toContain('stop: Timeout reached')
+    expect(res.yaml).toContain('error: true')
+    expect(res.yaml).toContain('max: 5')
+  })
+
+  it('inlines reusable subgraphs/macros and guards against recursion', () => {
+    const macro = createNewMacro('Flash Lamp')
+    const graph: VanaheimGraph = {
+      schemaVersion: 1,
+      id: 'macro_test',
+      name: 'Macro Test',
+      enabled: true,
+      automation: { alias: 'Macro Test', mode: 'single' },
+      variables: [],
+      macros: [macro],
+      nodes: [
+        { id: 't1', type: 'trigger.time', position: { x: 0, y: 0 }, config: { at: '18:00:00' } },
+        {
+          id: 'mc1',
+          type: 'macro.call',
+          position: { x: 260, y: 0 },
+          config: { macroId: macro.id, paramValues: { target_entity: 'light.demo_porch' } },
+        },
+      ],
+      edges: [
+        { id: 'e1', source: 't1', sourceHandle: 'exec_out', target: 'mc1', targetHandle: 'exec_in', pinType: 'exec' },
+      ],
+    }
+
+    const res = compileVanaheimGraph(graph)
+    expect(res.hasErrors).toBe(false)
+    expect(res.yaml).toContain('target_entity: light.demo_porch')
+    expect(res.yaml).toContain('action: light.turn_on')
+    expect(res.nodeYamlById['mc1'].section).toBe('macro')
+
+    // Self-recursive macro must report MACRO_RECURSION error
+    macro.nodes.push({ id: 'm_rec', type: 'macro.call', position: { x: 500, y: 120 }, config: { macroId: macro.id } })
+    macro.edges = [
+      { id: 'me_1', source: 'm_in', sourceHandle: 'exec_out', target: 'm_rec', targetHandle: 'exec_in', pinType: 'exec' },
+    ]
+    const recRes = compileVanaheimGraph(graph)
+    expect(recRes.hasErrors).toBe(true)
+    expect(recRes.diagnostics.some((d) => d.code === 'MACRO_RECURSION')).toBe(true)
+  })
+
+  it('compiles all built-in generic templates cleanly with zero errors', () => {
+    for (const tpl of VANAHEIM_TEMPLATES) {
+      const g = tpl.build()
+      const res = compileVanaheimGraph(g)
+      expect(res.hasErrors).toBe(false)
+    }
   })
 })
