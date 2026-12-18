@@ -115,3 +115,98 @@ export interface HAAutomationTraceDetail extends HAAutomationTraceSummary {
   trace?: Record<string, HAAutomationTraceStep[]>
   config?: Record<string, unknown>
 }
+
+export type HABackupDay = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
+export type HABackupRecurrence = 'never' | 'daily' | 'custom_days'
+
+export interface HABackupAgent {
+  agent_id: string
+  name: string
+}
+
+export interface HABackupRetentionConfig {
+  copies: number | null
+  days: number | null
+}
+
+export interface HABackupAgentConfig {
+  protected: boolean
+  retention?: HABackupRetentionConfig | null
+}
+
+export interface HABackupConfig {
+  agents: Record<string, HABackupAgentConfig>
+  automatic_backups_configured: boolean
+  create_backup: {
+    agent_ids: string[]
+    include_addons: string[] | null
+    include_all_addons: boolean
+    include_database: boolean
+    include_folders: string[] | null
+    name: string | null
+    password: string | null
+  }
+  last_attempted_automatic_backup: string | null
+  last_completed_automatic_backup: string | null
+  last_completed_automatic_backup_size?: number | null
+  next_automatic_backup?: string | null
+  retention: HABackupRetentionConfig
+  schedule: {
+    days: HABackupDay[]
+    recurrence: HABackupRecurrence
+    time: string | null
+  }
+}
+
+export interface HABackupConfigUpdate {
+  agents?: Record<string, { protected?: boolean }>
+  automatic_backups_configured?: boolean
+  create_backup?: {
+    agent_ids?: string[]
+    include_addons?: string[] | null
+    include_all_addons?: boolean
+    include_database?: boolean
+    include_folders?: string[] | null
+    name?: string | null
+  }
+  retention?: HABackupRetentionConfig
+  schedule?: {
+    days?: HABackupDay[]
+    recurrence?: HABackupRecurrence
+    time?: string | null
+  }
+}
+
+export interface HABackupAgentEntry {
+  protected: boolean
+  size: number
+}
+
+export interface HABackupEntry {
+  backup_id: string
+  date: string
+  name: string
+  agents: Record<string, HABackupAgentEntry>
+  database_included?: boolean
+  homeassistant_included?: boolean
+  addons?: Array<{ slug: string; name?: string; version?: string }>
+  with_automatic_settings?: boolean | null
+}
+
+export interface HABackupInfoResponse {
+  agent_errors: Record<string, string>
+  backups: HABackupEntry[]
+  last_attempted_automatic_backup: string | null
+  last_completed_automatic_backup: string | null
+  next_automatic_backup: string | null
+  state: string
+}
+
+export interface HABackupApi {
+  getConfig: () => Promise<HABackupConfig>
+  updateConfig: (update: HABackupConfigUpdate) => Promise<void>
+  getAgents: () => Promise<HABackupAgent[]>
+  getInfo: () => Promise<HABackupInfoResponse>
+  startAutomatic: () => Promise<void>
+  deleteBackup: (backupId: string) => Promise<void>
+}

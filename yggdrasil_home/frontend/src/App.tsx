@@ -98,6 +98,7 @@ export function App() {
     togglePeakGuard,
     callEntityService,
     startHaBackup,
+    haBackup,
     loadAuditHours,
     fetchHaStructure,
     fetchAutomationTraces,
@@ -1105,6 +1106,7 @@ export function App() {
             <ArchivePanel
               states={backupConnected ? states : {}}
               start={backupConnected && serverInfo.canPair && !config.token.trim() ? startHaBackup : undefined}
+              haBackup={haBackup}
             />
           </Suspense>
         )}

@@ -5,6 +5,17 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## Unreleased
+
+### Added
+- **Full In-App Mímir · Backup Setup:** Configure Home Assistant's automatic backup schedule (daily/weekdays/off), time, retention (copies/days), database & add-on inclusion, and storage locations (local, Google Drive, OneDrive, NAS, HA Cloud) with encryption toggles directly inside **Mímir · Backup** via HA Core's `backup/config/info`, `backup/config/update`, `backup/agents/info`, `backup/info`, and `backup/delete` WebSocket APIs (preserving existing encryption keys).
+- **1-Click Local Project Snapshot Restore & JSON Import:** Restore any saved SHA-256 snapshot or upload a downloaded `.json` project snapshot directly inside **Mímir · Backup** (`POST /api/archive/restore`, Ingress-only) with automatic pre-restore safety snapshot while preserving tablet TLS certificates and SQLite energy history.
+
+### Fixed
+- **Cold-Backup Trigger Reliability:** Automatic backup now initiates asynchronously via `backup/generate_with_automatic_settings` (with fallback to `backup.create_automatic`), preventing false error alerts when `backup: cold` briefly stops Yggdrasil Home during snapshotting.
+
+---
+
 ## v0.1.1-alpha.4 (2026-12-18)
 
 ### Added

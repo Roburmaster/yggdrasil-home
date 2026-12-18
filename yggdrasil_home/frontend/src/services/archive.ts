@@ -6,7 +6,7 @@ export type EnergyRow = {
 export type EventRow = { at: number; code: string; count: number }
 export type ArchiveStatus = {
   healthy: boolean; bytes?: number; latest?: number; recorder?: number
-  events: EventRow[]; snapshots: { at: number; name: string; kind: 'daily' | 'manual' | 'reset' }[]
+  events: EventRow[]; snapshots: { at: number; name: string; kind: 'daily' | 'manual' | 'reset' | 'restore' }[]
   snapshotError: boolean; collector: 'server_ha' | 'client_push'
 }
 
@@ -17,6 +17,23 @@ export async function archive<T>(path: string, create = false): Promise<T> {
     signal: AbortSignal.timeout(30000),
   })
   if (!response.ok) throw Error()
+  return response.json()
+}
+
+export async function restoreProjectSnapshot(payload: { name?: string; envelope?: unknown }): Promise<{
+  ok: boolean
+  safetySnapshot?: string | null
+  restoredFields: string[]
+  restoredGraphs: number
+}> {
+  const response = await fetch('./api/archive/restore', {
+    method: 'POST',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: true, ...payload }),
+    signal: AbortSignal.timeout(30000),
+  })
+  if (!response.ok) throw new Error(String(response.status))
   return response.json()
 }
 

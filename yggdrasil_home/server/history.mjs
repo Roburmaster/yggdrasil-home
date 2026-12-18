@@ -8,7 +8,7 @@ const levels = [[10000, 30], [60000, 1827], [HOUR, 7305]]
 const key = id => createHash('sha256').update(id).digest('hex').slice(0, 16)
 const codes = new Set(['startup', 'connected', 'disconnected', 'gap', 'bindings', 'conflict',
   'storage_error', 'graph_saved', 'graph_deleted', 'graph_deployed', 'graph_undeployed',
-  'project_reset', 'snapshot', 'snapshot_error',
+  'project_reset', 'project_restored', 'snapshot', 'snapshot_error',
   'backup_failed', 'backup_completed', 'recorder_error', 'tls_changed', 'energy_reset'])
 
 // This store is independent of live dashboard writes. Never recreate a damaged database.

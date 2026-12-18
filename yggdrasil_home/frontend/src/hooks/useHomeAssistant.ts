@@ -23,6 +23,8 @@ import type {
   EnergyEngineSnapshot,
   HAAutomationTraceDetail,
   HAAutomationTraceSummary,
+  HABackupApi,
+  HABackupConfigUpdate,
   HAConnectionConfig,
   HAEntityState,
   HistoryPoint,
@@ -640,6 +642,29 @@ export function useHomeAssistant(historyHours: number) {
     return computeElviaMonthlySummary([], effectiveHourlyEnergyKwh, 'ha_statistics')
   }, [monthlyStats, effectiveHourlyEnergyKwh, config.mode, engineHourlyReady, energySnapshot])
 
+  const canManageHaBackup =
+    Boolean(serverInfo.canReset) &&
+    config.mode === 'live' &&
+    status === 'connected' &&
+    snapshotReady &&
+    (!serverInfo.haosManaged || (Boolean(serverInfo.canPair) && !config.token.trim()))
+
+  const haBackup = useMemo<HABackupApi | undefined>(() => {
+    if (!canManageHaBackup) return undefined
+    const client = () => {
+      if (!clientRef.current) throw new Error('Not connected')
+      return clientRef.current
+    }
+    return {
+      getConfig: () => client().fetchBackupConfig(),
+      updateConfig: (update: HABackupConfigUpdate) => client().updateBackupConfig(update),
+      getAgents: () => client().fetchBackupAgents(),
+      getInfo: () => client().fetchBackupInfo(),
+      startAutomatic: () => client().triggerAutomaticBackup(),
+      deleteBackup: (backupId: string) => client().deleteBackup(backupId),
+    }
+  }, [canManageHaBackup])
+
     return {
     serverInfo,
     config,
@@ -656,8 +681,9 @@ export function useHomeAssistant(historyHours: number) {
     capacitySummary,
     startHaBackup: async () => {
       if (!serverInfo.canPair || config.mode !== 'live' || !clientRef.current || config.token.trim()) throw Error()
-      await clientRef.current.callService('backup', 'create_automatic', {})
+      await clientRef.current.triggerAutomaticBackup()
     },
+    haBackup,
     loadAuditHours: async (from: number, until: number) => {
       if (config.mode !== 'live') return null
       const id = activeBindings.totalEnergyKwh

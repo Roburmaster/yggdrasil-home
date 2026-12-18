@@ -263,6 +263,19 @@ async function handleRequest(req, res) {
         const name = await recovery.run(() => recovery.save('manual'))
         return sendJson(res, 200, { name })
       }
+      if (req.method === 'POST' && urlPath === '/api/archive/restore') {
+        if (!req.headers['content-type']?.startsWith('application/json')) return sendJson(res, 415, { ok: false })
+        const body = await readJsonBody(req).catch(() => null)
+        if (body?.confirm !== true || (!body?.name && !body?.envelope)) return sendJson(res, 400, { ok: false })
+        const result = await recovery.run(() => recovery.restore({ name: body.name, envelope: body.envelope }))
+        energyCollector.syncBindings(result.bindings)
+        return sendJson(res, 200, {
+          ok: true,
+          safetySnapshot: result.safetySnapshot,
+          restoredFields: result.restoredFields,
+          restoredGraphs: result.restoredGraphs,
+        })
+      }
       return sendJson(res, 405, { ok: false })
     } catch (err) {
       const code = err?.statusCode === 400 || err?.statusCode === 404 ? err.statusCode : 503

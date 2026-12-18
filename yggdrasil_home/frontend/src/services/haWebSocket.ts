@@ -3,6 +3,10 @@ import { checkTabletSession, sessionProtocol } from './serverSync'
 import type {
   HAAutomationTraceDetail,
   HAAutomationTraceSummary,
+  HABackupAgent,
+  HABackupConfig,
+  HABackupConfigUpdate,
+  HABackupInfoResponse,
   HAEntityState,
   HistoryPoint,
   HourlyStatEntry,
@@ -448,5 +452,40 @@ export class HAWebSocketClient {
       run_id: runId,
     })
     return res && typeof res === 'object' ? res : null
+  }
+
+  async fetchBackupConfig(): Promise<HABackupConfig> {
+    const res = await this.sendCommand<{ config: HABackupConfig }>({ type: 'backup/config/info' })
+    return res.config
+  }
+
+  async updateBackupConfig(update: HABackupConfigUpdate): Promise<void> {
+    await this.sendCommand({ type: 'backup/config/update', ...update })
+  }
+
+  async fetchBackupAgents(): Promise<HABackupAgent[]> {
+    const res = await this.sendCommand<{ agents?: HABackupAgent[] }>({ type: 'backup/agents/info' })
+    return Array.isArray(res?.agents) ? res.agents : []
+  }
+
+  async fetchBackupInfo(): Promise<HABackupInfoResponse> {
+    return this.sendCommand<HABackupInfoResponse>({ type: 'backup/info' })
+  }
+
+  async triggerAutomaticBackup(): Promise<void> {
+    try {
+      await this.sendCommand({ type: 'backup/generate_with_automatic_settings' })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.toLowerCase() : ''
+      if (msg.includes('unknown command') || msg.includes('unknown_command')) {
+        await this.callService('backup', 'create_automatic', {})
+        return
+      }
+      throw err
+    }
+  }
+
+  async deleteBackup(backupId: string): Promise<void> {
+    await this.sendCommand({ type: 'backup/delete', backup_id: backupId })
   }
 }

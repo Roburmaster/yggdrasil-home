@@ -147,3 +147,54 @@ test('persisted watermarks prevent double-counting when stale timestamps replay 
     reopened.close()
   }
 })
+
+test('live project restore validates checksum, takes pre-restore safety snapshot, and restores fields & graphs', async t => {
+  const { history, dir, now, advance } = await fixture(t)
+  const storage = createStorage(join(dir, 'state.json'))
+  const graphs = createVanaheimStorage(join(dir, 'graphs'))
+  const rec = createRecovery(dir, storage, graphs, history, now)
+
+  await storage.write({ lang: 'nb', bindings, revisions: { lang: null, bindings: null } })
+  const g1 = {
+    id: 'demo_auto',
+    schemaVersion: 1,
+    name: 'Demo Auto',
+    enabled: true,
+    nodes: [],
+    edges: [],
+    automation: { alias: 'Demo Auto', mode: 'single' },
+    variables: [],
+  }
+  assert.ok((await graphs.write(g1.id, { revision: null, graph: g1 })).ok)
+  const snapName = await rec.run(() => rec.save('manual'))
+  assert.ok(snapName)
+  const snapEnvelope = await rec.read(snapName)
+
+  // Mutate live state after snapshot
+  advance(60000)
+  const current = await storage.read()
+  await storage.write({ lang: 'en', revisions: { lang: current.revisions.lang } })
+  await graphs.reset()
+  assert.equal((await graphs.list()).length, 0)
+
+  // Tampered envelope must be rejected with 400 and leave live state untouched
+  const tampered = structuredClone(snapEnvelope)
+  tampered.data.fields.lang = 'en'
+  await assert.rejects(() => rec.run(() => rec.restore({ envelope: tampered })), err => err.statusCode === 400)
+  assert.equal((await storage.read()).lang, 'en')
+
+  // Restore by stored snapshot name creates pre-restore safety snapshot and restores nb + g1
+  const res = await rec.run(() => rec.restore({ name: snapName }))
+  assert.equal(res.ok, true)
+  assert.ok(res.safetySnapshot?.startsWith('restore-'))
+  assert.equal(res.restoredGraphs, 1)
+  assert.equal((await storage.read()).lang, 'nb')
+  assert.equal((await graphs.list()).length, 1)
+  assert.ok(history.status().events.some(e => e.code === 'project_restored'))
+
+  // Restore by uploaded JSON envelope also works
+  advance(60000)
+  const res2 = await rec.run(() => rec.restore({ envelope: snapEnvelope }))
+  assert.equal(res2.ok, true)
+  assert.equal((await storage.read()).lang, 'nb')
+})
