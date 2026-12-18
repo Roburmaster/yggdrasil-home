@@ -95,19 +95,19 @@ test('explicit reset clears healthy state, blocks stale writes and fails closed 
   assert.equal(await readFile(file, 'utf8'), '{')
 })
 
-test('live port 8099 with isolated data and no HA credentials', async t => {
+test('live loopback server with isolated data and no HA credentials', async t => {
   const { dir, file } = await fixture(t)
   for (const mode of ['development', 'production']) {
     const child = spawn(process.execPath, [fileURLToPath(new URL('./index.mjs', import.meta.url))], {
       windowsHide: true,
       env: { ...process.env, HA_URL: '', HA_TOKEN: '', SUPERVISOR_TOKEN: '',
-        NODE_ENV: mode, PORT: mode === 'production' ? '0' : '8099', DATA_DIR: dir },
+        NODE_ENV: mode, PORT: mode === 'production' ? '0' : process.env.YGG_TEST_PORT ?? '8099', DATA_DIR: dir },
     })
     child.stderr.pipe(process.stderr)
     try {
       const [message] = await Promise.race([
         once(child.stdout, 'data'),
-        once(child, 'exit').then(() => { throw new Error('Server failed to start. Check port 8099.') }),
+        once(child, 'exit').then(() => { throw new Error('Server failed to start. Check the test port.') }),
       ])
       const port = message.toString().match(/Listening on port (\d+)/)[1]
       const base = 'http://127.0.0.1:' + port

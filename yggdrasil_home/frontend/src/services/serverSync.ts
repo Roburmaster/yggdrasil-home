@@ -1,6 +1,12 @@
 export type TabletStatus =
-  | { state: 'ready'; hostname: string; expiresAt: number; port: number }
-  | { state: 'disabled' | 'expired' | 'future' | 'missing' | 'hostname' | 'invalid' | 'busy' }
+  | {
+      state: 'ready'
+      hostname: string
+      expiresAt: number
+      port: number
+      local?: { fingerprint: string; expiresAt: number; retry: boolean }
+    }
+  | { state: 'rootDate' | 'disabled' | 'expired' | 'future' | 'missing' | 'hostname' | 'invalid' | 'busy' }
 
 export function tabletUrl(tablet?: TabletStatus) {
   return tablet?.state === 'ready' ? 'https://' + tablet.hostname + ':' + tablet.port + '/' : ''

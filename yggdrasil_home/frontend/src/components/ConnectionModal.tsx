@@ -1,6 +1,6 @@
-import { resetToFreshInstall, tabletUrl, renewalDue, type TabletStatus } from '../services/serverSync'
+import { resetToFreshInstall, type TabletStatus } from '../services/serverSync'
 import { BindingPicker } from './BindingPicker'
-import { PairingCode } from './SyncGate'
+import { TabletSetup } from './TabletSetup'
 import { useEffect, useState } from 'react'
 import { AlertCircle, CheckCircle2, Info, KeyRound, Link2, Radio, RotateCcw, ShieldCheck, X } from 'lucide-react'
 import type { EntityBindings } from '../config/haEntities'
@@ -40,7 +40,7 @@ export function ConnectionModal({
   haVersion,
   states,
 }: ConnectionModalProps) {
-  const { t, locale } = useLanguage()
+  const { t } = useLanguage()
   const [url, setUrl] = useState(config.url)
   const [token, setToken] = useState(config.token)
   const [mode, setMode] = useState<ConnectionMode>(config.mode)
@@ -191,19 +191,7 @@ export function ConnectionModal({
             {error && <div className="text-rose-400 mt-1 break-words">{error}</div>}
           </div>
 
-          {tablet && <section className="rounded-xl bg-slate-900 border border-slate-700 p-3 text-xs space-y-2">
-            <h3 className="font-semibold text-slate-100">{t.tls.title}</h3>
-            {tablet.state === 'ready' ? <>
-              <a href={tabletUrl(tablet)} target="_blank" rel="noopener noreferrer"
-                className="block break-all text-cyan-300 underline">{tabletUrl(tablet)}</a>
-              <p className={renewalDue(tablet) ? 'text-amber-300' : 'text-slate-300'}>
-                {t.tls.until} {new Date(tablet.expiresAt).toLocaleDateString(locale)}
-                {renewalDue(tablet) && ' · ' + t.tls.renew}
-              </p>
-              {canPair && <PairingCode />}
-            </> : <p className="text-amber-300">{t.tls[tablet.state]}</p>}
-            {canPair && location.protocol !== 'https:' && <p className="text-amber-300">{t.tls.ingress}</p>}
-          </section>}
+          {tablet && <TabletSetup tablet={tablet} canPair={canPair} />}
           {status === 'connected' && mode === 'live' && config.mode === 'live' && (
             <BindingPicker states={states} bindings={bindings} onSave={onUpdateBindings} />
           )}

@@ -176,6 +176,22 @@ async function handleRequest(req, res) {
     return
   }
 
+  if (urlPath === '/api/tablet-ca' && req.method === 'GET') {
+    const der = supervised && access.trusted(req) && tablet.publicRoot()
+    if (!der) {
+      res.writeHead(403).end()
+      return
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/x-x509-ca-cert',
+      'Content-Disposition': 'attachment; filename="yggdrasil-home-ca.cer"',
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+    })
+    res.end(der)
+    return
+  }
+
   // 1. Server- og HAOS-status
   if (urlPath === '/api/info' && req.method === 'GET') {
     const upstream = getUpstreamConfig()
