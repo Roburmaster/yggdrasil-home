@@ -1,7 +1,8 @@
 name: "Yggdrasil Home"
-version: "0.1.0-alpha.1"
+version: "0.1.0-alpha.2"
 slug: "yggdrasil_home"
 stage: experimental
+url: "https://github.com/Roburmaster/yggdrasil-home"
 description: "Alpha test 0.1 — Totalsystem for smarthus i 2D/3D med sanntids strøm, varme, enhetsstyring og sentral synk"
 arch:
   - amd64
