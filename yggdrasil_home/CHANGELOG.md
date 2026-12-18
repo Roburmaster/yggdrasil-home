@@ -5,7 +5,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.1-alpha.7 (2026-12-18)
 
 ### Added
 - **Hugin · Activity Log (Dedicated Text Log Tab):** Live + persistent text activity log showing what activates, triggers, turns on/off, or changes temperature across Home Assistant — combining persistent HA Recorder Logbook history (`logbook/get_events`, 1h–72h, survives restarts) with real-time activation streaming, category filters (`Automations`, `Climate`, `Lights & switches`, `Sensors`), search, copy, and `.txt` export.
