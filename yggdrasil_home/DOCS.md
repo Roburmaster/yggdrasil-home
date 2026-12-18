@@ -67,10 +67,10 @@ From the Home Assistant sidebar, open Yggdrasil Home → **HA Setup** and genera
 
 Paired tablets have limited access compared with Ingress:
 
-- **Read:** entity states, area/device/entity registries, history, statistics and logbook.
-- **Control:** turn on/off/toggle for `light`, `switch`, `fan`, `input_boolean` and `humidifier`, plus temperature and HVAC mode for `climate`, only for entities used in the project's bindings, layout or floorplan. Locks, alarms, covers and other services are not available from tablets.
+- **Read:** entity states, area/device/entity registries, history, statistics, logbook and automation traces.
+- **Control:** turn on/off/toggle for `light`, `switch`, `fan`, `input_boolean` and `humidifier`, temperature and HVAC mode for `climate`, and open/close/stop/position for `cover`, only for entities used in the project's bindings, layout or floorplan. Locks, alarm panels and other services are never available from tablets.
 - **Read-only project:** layout, floorplan, bindings and Vanaheim graphs can only be changed through Ingress. A tablet can still change its own language.
-- **Not available:** backups, automation traces, deployment, archive and certificate download.
+- **Not available:** backups, deployment, archive and certificate download.
 
 To sign out every paired device at once, open **HA Setup** through Ingress and choose **Disconnect all tablets**. Live connections close immediately.
 

@@ -20,11 +20,15 @@ const TABLET_READ_COMMANDS = new Set([
   'history/history_during_period',
   'recorder/statistics_during_period',
   'logbook/get_events',
+  'trace/list',
+  'trace/get',
 ])
 
 const SWITCHING = ['turn_on', 'turn_off', 'toggle']
-// Physical-security domains (lock, alarm_control_panel, cover, valve) are deliberately absent.
+// Locks and alarm panels are deliberately absent: tablets must never unlock or disarm.
 export const TABLET_SERVICES = {
+  cover: new Set(['open_cover', 'close_cover', 'stop_cover', 'toggle', 'set_cover_position',
+    'open_cover_tilt', 'close_cover_tilt', 'stop_cover_tilt', 'set_cover_tilt_position']),
   light: new Set(SWITCHING),
   switch: new Set(SWITCHING),
   fan: new Set(SWITCHING),
@@ -38,6 +42,8 @@ const CALL_KEYS = new Set(['id', 'type', 'domain', 'service', 'service_data', 't
 const DATA_KEYS = {
   set_temperature: new Set(['temperature', 'target_temp_high', 'target_temp_low', 'hvac_mode']),
   set_hvac_mode: new Set(['hvac_mode']),
+  set_cover_position: new Set(['position']),
+  set_cover_tilt_position: new Set(['tilt_position']),
 }
 
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)

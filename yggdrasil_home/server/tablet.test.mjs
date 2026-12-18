@@ -196,7 +196,8 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   // The shared project is read-only for tablets; only Ingress may change it.
   assert.equal((await ask('/api/info', null, session)).data.canEdit, false)
   assert.equal((await ingress(server, '/api/info')).data.canEdit, true)
-  const project = { lamp: 'light.demo_lamp', heater: 'climate.demo_heater', door: 'lock.demo_door' }
+  const project = { lamp: 'light.demo_lamp', heater: 'climate.demo_heater', door: 'lock.demo_door',
+    blind: 'cover.demo_blind', alarm: 'alarm_control_panel.demo_alarm' }
   assert.equal((await ask('/api/storage', { bindings: project, revisions: { bindings: null } }, session, 'PUT')).status, 403)
   assert.equal((await ask('/api/storage', { lang: 'en', bindings: project, revisions: { lang: null, bindings: null } }, session, 'PUT')).status, 403)
   assert.equal((await ingress(server, '/api/storage', 'PUT', { bindings: project, revisions: { bindings: null } })).status, 200)
@@ -236,6 +237,11 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   const generic = { id: 5, type: 'call_service', domain: 'homeassistant', service: 'toggle',
     service_data: {}, target: { entity_id: 'light.demo_lamp' } }
   assert.deepEqual(await roundTrip(generic), generic)
+  const blind = { id: 6, type: 'call_service', domain: 'cover', service: 'set_cover_position',
+    service_data: { position: 40 }, target: { entity_id: 'cover.demo_blind' } }
+  assert.deepEqual(await roundTrip(blind), blind)
+  const traces = { id: 7, type: 'trace/list', domain: 'automation' }
+  assert.deepEqual(await roundTrip(traces), traces)
   const blocked = [
     { type: 'subscribe_events' },
     { type: 'subscribe_events', event_type: 'call_service' },
@@ -249,6 +255,12 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
     { type: 'supervisor/api', endpoint: '/addons', method: 'get' },
     { type: 'call_service', domain: 'lock', service: 'unlock', target: { entity_id: 'lock.demo_door' } },
     { type: 'call_service', domain: 'homeassistant', service: 'toggle', target: { entity_id: 'lock.demo_door' } },
+    { type: 'call_service', domain: 'lock', service: 'open', target: { entity_id: 'lock.demo_door' } },
+    { type: 'call_service', domain: 'alarm_control_panel', service: 'alarm_disarm', service_data: { code: '1234' },
+      target: { entity_id: 'alarm_control_panel.demo_alarm' } },
+    { type: 'call_service', domain: 'homeassistant', service: 'toggle', target: { entity_id: 'alarm_control_panel.demo_alarm' } },
+    { type: 'call_service', domain: 'cover', service: 'set_cover_position', service_data: { position: 40, entity_id: 'cover.x' },
+      target: { entity_id: 'cover.demo_blind' } },
     { type: 'call_service', domain: 'homeassistant', service: 'stop' },
     { type: 'call_service', domain: 'homeassistant', service: 'restart', target: { entity_id: 'light.demo_lamp' } },
     { type: 'call_service', domain: 'light', service: 'turn_on', target: { entity_id: 'light.not_in_project' } },
