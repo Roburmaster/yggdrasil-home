@@ -5,7 +5,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.2-alpha.1 (2026-12-19)
 
 ### Improved
 - **Vanaheim Simulator Start → End Schedule Walkthrough & Persistent Simulation Log:** Running the Dry-Run Simulator on `Schedule (Start → End)` now walks through both Start and End phases by default (with real clock delta between Start and End), validates missing actions, invalid JSON data, and unknown entities with clear error messages, and automatically saves simulation logs locally with 1-click **Copy log** / **Download `.txt`** and a **Saved logs** history drawer inside the Simulator.
