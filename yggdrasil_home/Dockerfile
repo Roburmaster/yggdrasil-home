@@ -15,12 +15,12 @@ WORKDIR /app
 COPY server/package.json ./
 RUN npm install --omit=dev
 
-COPY server/index.mjs ./index.mjs
+COPY server/index.mjs server/access.mjs server/storage.mjs server/tablet.mjs ./
 COPY --from=builder /build/dist ./public
 
 ENV NODE_ENV=production
-ENV PORT=8099
+ENV PORT=8100
 ENV DATA_DIR=/data
 
-EXPOSE 8099
+EXPOSE 8099 8100
 CMD ["node", "index.mjs"]

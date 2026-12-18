@@ -104,7 +104,7 @@ function scoreEntity(entity: HAEntityState, patterns: RegExp[]): number {
 function pickBest(list: HAEntityState[], patterns: RegExp[]): string {
   if (list.length === 0) return ''
   const sorted = [...list].sort((a, b) => scoreEntity(b, patterns) - scoreEntity(a, patterns))
-  return sorted[0]?.entity_id ?? ''
+  return scoreEntity(sorted[0], patterns) >= 10 ? sorted[0].entity_id : ''
 }
 
 /**
@@ -115,27 +115,13 @@ export function autoDetectEntityBindings(states: Record<string, HAEntityState>):
   const all = Object.values(states).filter((e) => !isExcluded(e.entity_id))
   const sensors = all.filter((e) => e.entity_id.startsWith('sensor.'))
 
-  const powerSensors = sensors.filter(
-    (e) =>
-      e.attributes.device_class === 'power' ||
-      e.attributes.unit_of_measurement === 'W' ||
-      e.attributes.unit_of_measurement === 'kW'
-  )
-  const voltageSensors = sensors.filter(
-    (e) => e.attributes.device_class === 'voltage' || e.attributes.unit_of_measurement === 'V'
-  )
-  const currentSensors = sensors.filter(
-    (e) => e.attributes.device_class === 'current' || e.attributes.unit_of_measurement === 'A'
-  )
-  const energySensors = sensors.filter(
-    (e) =>
-      e.attributes.device_class === 'energy' ||
-      e.attributes.unit_of_measurement === 'kWh' ||
-      e.attributes.unit_of_measurement === 'Wh'
-  )
-  const tempSensors = sensors.filter(
-    (e) => e.attributes.device_class === 'temperature' || e.attributes.unit_of_measurement === '°C'
-  )
+  const withUnit = (...units: string[]) =>
+    sensors.filter(e => units.includes(String(e.attributes.unit_of_measurement)))
+  const powerSensors = withUnit('W', 'kW')
+  const voltageSensors = withUnit('V')
+  const currentSensors = withUnit('A')
+  const energySensors = withUnit('kWh', 'Wh')
+  const tempSensors = withUnit('°C')
 
   const totalPower = pickBest(powerSensors, [
     /total.*(effekt|power)|main.*power|grid.*power|han.*(effekt|power)/,

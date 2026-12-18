@@ -1,72 +1,190 @@
+export type TabletStatus =
+  | { state: 'ready'; hostname: string; expiresAt: number; port: number }
+  | { state: 'disabled' | 'expired' | 'future' | 'missing' | 'hostname' | 'invalid' | 'busy' }
+
+export function tabletUrl(tablet?: TabletStatus) {
+  return tablet?.state === 'ready' ? 'https://' + tablet.hostname + ':' + tablet.port + '/' : ''
+}
+
+export function renewalDue(tablet?: TabletStatus) {
+  return tablet?.state === 'expired' ||
+    (tablet?.state === 'ready' && tablet.expiresAt - Date.now() <= 30 * 86400000)
+}
+
+export async function refreshInfo(): Promise<ServerInfo> {
+  const response = await request('info')
+  if (!response.ok) throw new Error()
+  return response.json()
+}
+
 export interface ServerInfo {
   serverMode: boolean
   haosManaged: boolean
   managedBy: 'haos_supervisor' | 'server_env' | 'browser_direct'
   version: string
+  canPair?: boolean
+  canReset?: boolean
+  tablet?: TabletStatus
 }
 
-export interface SharedServerState {
+interface SharedServerState {
   floorplan?: unknown
   layout?: unknown
   bindings?: unknown
   lang?: 'nb' | 'en'
-  updatedAt?: string | null
 }
 
-let cachedInfoPromise: Promise<ServerInfo> | null = null
+type Key = keyof SharedServerState
+type Revisions = Partial<Record<Key, string>>
+type Problem = 'pair' | 'conflict' | 'unavailable'
+const sessionKey = 'yggdrasil_tablet_session'
+export const shared: SharedServerState = {}
+let revisions: Revisions = {}
+let info: ServerInfo
+let startup: Promise<Problem | null> | undefined
 
-export function fetchServerInfo(): Promise<ServerInfo> {
-  if (!cachedInfoPromise) {
-    cachedInfoPromise = fetch('./api/info', { cache: 'no-store' })
-      .then(async (res) => {
-        if (!res.ok) throw new Error('No server')
-        return (await res.json()) as ServerInfo
-      })
-      .catch(() => ({
-        serverMode: false,
-        haosManaged: false,
-        managedBy: 'browser_direct' as const,
-        version: '',
-      }))
-  }
-  return cachedInfoPromise
+export function sessionProtocol() {
+  return sessionStorage.getItem(sessionKey) || undefined
 }
 
-export async function fetchSharedState(): Promise<SharedServerState | null> {
+function request(path: string, body?: unknown) {
+  const session = sessionProtocol()
+  return fetch('./api/' + path, {
+    method: path === 'storage' && body ? 'PUT' : body ? 'POST' : 'GET',
+    headers: {
+      ...(session && { 'X-Yggdrasil-Session': session }),
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(20000),
+  })
+}
+
+export async function pair(code: string) {
+  const res = await request('pair', { code })
+  if (!res.ok) throw new Error()
+  sessionStorage.setItem(sessionKey, (await res.json()).session)
+  location.reload()
+}
+
+export async function checkTabletSession() {
+  if (!sessionProtocol()) return
   try {
-    const info = await fetchServerInfo()
-    if (!info.serverMode) return null
-    const res = await fetch('./api/storage', { cache: 'no-store' })
-    if (!res.ok) return null
-    return (await res.json()) as SharedServerState
+    const res = await request('info')
+    if (res.status === 401) window.dispatchEvent(new CustomEvent('sync-error', { detail: 'pair' }))
   } catch {
+    // Network outages use normal WebSocket reconnect handling.
+  }
+}
+
+export async function issueCode(): Promise<string> {
+  const res = await request('pair-code', {})
+  if (!res.ok) throw new Error()
+  return (await res.json()).code
+}
+
+async function initialize(): Promise<Problem | null> {
+  try {
+    const response = await request('info')
+    if (response.status === 401) return 'pair'
+    if (!response.ok) return 'unavailable'
+    info = await response.json()
+    if (!info.serverMode) return 'unavailable'
+    const res = await request('storage')
+    if (res.status === 401) return 'pair'
+    if (!res.ok) return 'unavailable'
+    const { revisions: current, updatedAt, ...data } = await res.json()
+    if (!current) return 'unavailable'
+    revisions = current
+    Object.assign(shared, data)
     return null
-  }
-}
-
-export async function pushSharedState(patch: Partial<SharedServerState>): Promise<boolean> {
-  try {
-    const info = await fetchServerInfo()
-    if (!info.serverMode) return false
-    const res = await fetch('./api/storage', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch),
-    })
-    return res.ok
   } catch {
-    return false
+    return 'unavailable'
   }
 }
 
-/**
- * Bygger riktig WebSocket-adresse til Add-on-broen (/api/ha-ws),
- * også når appen kjører bak HAOS Ingress (/api/hassio_ingress/<token>/).
- */
+export function startSync() {
+  return startup ??= initialize()
+}
+
+export function serverInfo() {
+  return info
+}
+
+let queue = Promise.resolve()
+const blocked = new Set<Key>()
+const pending = new Map<Key, ReturnType<typeof setTimeout>>()
+let inFlight = 0
+let resetting = false
+
+const LOCAL_STORAGE_KEYS = [
+  'yggdrasil_layout_v1',
+  'yggdrasil_floorplan_v2',
+  'yggdrasil_ha_config_v1',
+  'yggdrasil_entity_bindings_v1',
+  'strom_dashboard_lang_v1',
+] as const
+
+window.addEventListener('beforeunload', event => {
+  if (!resetting && (pending.size || inFlight || blocked.size)) {
+    event.preventDefault()
+    event.returnValue = true
+  }
+})
+
+export async function resetToFreshInstall() {
+  for (const timer of pending.values()) clearTimeout(timer)
+  pending.clear()
+  await queue
+  const res = await request('storage/reset', { confirm: true })
+  if (!res.ok) throw new Error(String(res.status))
+  resetting = true
+  blocked.clear()
+  revisions = {}
+  for (const key of Object.keys(shared) as Key[]) delete shared[key]
+  try {
+    for (const key of LOCAL_STORAGE_KEYS) localStorage.removeItem(key)
+    sessionStorage.removeItem(sessionKey)
+  } catch {
+    // ignore storage errors
+  }
+  location.reload()
+}
+
+// Update the in-memory snapshot immediately so remounting a view cannot
+// restore an older server copy while a debounced edit is still pending.
+export function saveShared(key: Key, value: unknown, delay = 0) {
+  Object.assign(shared, { [key]: value })
+  clearTimeout(pending.get(key))
+  pending.set(key, setTimeout(() => {
+    pending.delete(key)
+    inFlight++
+    queue = queue.then(async () => {
+      if (blocked.has(key)) return
+      let problem: Problem = 'unavailable'
+      try {
+        const res = await request('storage', {
+          [key]: value,
+          revisions: { [key]: revisions[key] ?? null },
+        })
+        if (res.ok) {
+          revisions[key] = (await res.json()).revisions[key]
+          return
+        }
+        if (res.status === 409) problem = 'conflict'
+        if (res.status === 401) problem = 'pair'
+      } catch {
+        // An uncertain write must never be retried against a newer revision.
+      }
+      blocked.add(key)
+      window.dispatchEvent(new CustomEvent('sync-error', { detail: problem }))
+    }).finally(() => { inFlight-- })
+  }, delay))
+}
+
 export function getRelativeHaBridgeWsUrl(): string {
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-  const basePath = window.location.pathname.endsWith('/')
-    ? window.location.pathname
-    : window.location.pathname.replace(/\/[^/]*$/, '/')
-  return `${proto}//${window.location.host}${basePath}api/ha-ws`
+  const url = new URL('./api/ha-ws', window.location.href)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  return url.href
 }

@@ -1,0 +1,154 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import WebSocket from 'ws'
+import { once } from 'node:events'
+import { spawn } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createAccess } from './access.mjs'
+import { createStorage } from './storage.mjs'
+
+async function fixture(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'yggdrasil-test-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const file = join(dir, 'yggdrasil-state.json')
+  return { dir, file, store: createStorage(file) }
+}
+
+test('only Supervisor can issue codes, paired sessions cover HTTP and WebSocket', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1000 })
+  const access = createAccess(true)
+  const req = { socket: { remoteAddress: '127.0.0.1', encrypted: true }, headers: { host: 'localhost:8099' } }
+  assert.equal(access.trusted({ ...req, socket: { remoteAddress: '172.30.32.2' } }), true)
+  assert.equal(access.trusted(req), false)
+  assert.equal(access.authorized(req), false)
+  const expired = access.issue()
+  t.mock.timers.tick(300001)
+  assert.equal(access.redeem(expired), null)
+  const locked = access.issue()
+  for (let i = 0; i < 5; i++) assert.equal(access.redeem('invalid'), null)
+  assert.equal(access.redeem(locked), null)
+  const code = access.issue()
+  const session = access.redeem(code)
+  assert.ok(session)
+  assert.equal(access.redeem(code), null)
+  req.headers['x-yggdrasil-session'] = session
+  assert.equal(access.authorized(req), true)
+  req.headers.upgrade = 'websocket'
+  assert.equal(access.authorized(req), false)
+  req.headers['sec-websocket-protocol'] = session
+  assert.equal(access.authorized(req), true)
+  req.headers.origin = 'https://example.org'
+  assert.equal(access.authorized(req), false)
+  req.headers.origin = 'https://localhost:8099'
+  assert.equal(access.authorized(req), true)
+  assert.equal(access.authorized({ ...req, socket: { remoteAddress: '127.0.0.1' } }), false)
+  t.mock.timers.tick(86400001)
+  assert.equal(access.authorized(req), false)
+})
+
+test('independent updates merge and stale revisions never replace newer edits', async t => {
+  const { store, file } = await fixture(t)
+  await writeFile(file, JSON.stringify({ lang: 'nb' }))
+  const [a, b, c] = await Promise.all([
+    store.write({ lang: 'en', revisions: { lang: null } }),
+    store.write({ bindings: { totalPower: '' }, revisions: { bindings: null } }),
+    store.write({ lang: 'nb', revisions: { lang: null } }),
+  ])
+  assert.ok(a.ok && b.ok)
+  assert.equal(c, 409)
+  assert.equal(await store.write({ lang: 'nb' }), 428)
+  assert.equal(await store.write({ layout: {}, revisions: { layout: null } }), 400)
+  assert.equal((await store.read()).lang, 'en')
+  assert.ok((await store.write({ lang: 'nb', revisions: a.revisions })).ok)
+  assert.deepEqual((await store.read()).bindings, { totalPower: '' })
+})
+
+test('read failures block writes and the queue recovers after repair', async t => {
+  const { store, file } = await fixture(t)
+  const patch = { lang: 'en', revisions: { lang: null } }
+  for (const data of ['{', 'null', '{}', '{"layout":{}}', '{"floorplan":{"floors":[]}}']) {
+    await writeFile(file, data)
+    await assert.rejects(store.read())
+    await assert.rejects(store.write(patch))
+    assert.equal(await readFile(file, 'utf8'), data)
+  }
+  await writeFile(file, '{"lang":"nb"}')
+  assert.ok((await store.write(patch)).ok)
+  await rm(file)
+  await assert.rejects(store.write({ bindings: {}, revisions: { bindings: null } }), { code: 'ENOENT' })
+})
+
+test('explicit reset clears healthy state, blocks stale writes and fails closed on corrupt state', async t => {
+  const { store, file } = await fixture(t)
+  const first = await store.write({ lang: 'en', revisions: { lang: null } })
+  assert.ok(first.ok)
+  assert.deepEqual(await store.reset(), { ok: true })
+  assert.deepEqual(await store.read(), { updatedAt: null, revisions: {} })
+  // Stale client still holding pre-reset revision cannot overwrite fresh install
+  assert.equal(await store.write({ lang: 'nb', revisions: first.revisions }), 409)
+  // Corrupt file must fail closed even on explicit reset
+  await writeFile(file, '{')
+  await assert.rejects(store.reset())
+  assert.equal(await readFile(file, 'utf8'), '{')
+})
+
+test('live port 8099 with isolated data and no HA credentials', async t => {
+  const { dir, file } = await fixture(t)
+  for (const mode of ['development', 'production']) {
+    const child = spawn(process.execPath, [fileURLToPath(new URL('./index.mjs', import.meta.url))], {
+      windowsHide: true,
+      env: { ...process.env, HA_URL: '', HA_TOKEN: '', SUPERVISOR_TOKEN: '',
+        NODE_ENV: mode, PORT: mode === 'production' ? '0' : '8099', DATA_DIR: dir },
+    })
+    child.stderr.pipe(process.stderr)
+    try {
+      const [message] = await Promise.race([
+        once(child.stdout, 'data'),
+        once(child, 'exit').then(() => { throw new Error('Server failed to start. Check port 8099.') }),
+      ])
+      const port = message.toString().match(/Listening on port (\d+)/)[1]
+      const base = 'http://127.0.0.1:' + port
+      const status = mode === 'development' ? 200 : 401
+      assert.equal((await fetch(base + '/')).status, status)
+      for (const path of ['/api/info', '/api/storage']) {
+        assert.equal((await fetch(base + path)).status, status)
+      }
+      if (mode === 'production') {
+        assert.equal((await fetch(base + '/api/pair-code', { method: 'POST' })).status, 401)
+        const ws = new WebSocket(base.replace('http:', 'ws:') + '/api/ha-ws')
+        const [, response] = await once(ws, 'unexpected-response')
+        assert.equal(response.statusCode, 401)
+        response.destroy()
+        continue
+      }
+      const save = () => fetch(base + '/api/storage', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lang: 'en', revisions: { lang: null } }),
+      })
+      assert.equal((await save()).status, 200)
+      assert.equal((await save()).status, 409)
+      assert.equal((await fetch(base + '/api/storage/reset', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      })).status, 400)
+      assert.equal((await fetch(base + '/api/storage/reset', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: true }),
+      })).status, 200)
+      assert.deepEqual(await (await fetch(base + '/api/storage')).json(), { updatedAt: null, revisions: {} })
+      await writeFile(file, '{')
+      assert.equal((await fetch(base + '/api/storage')).status, 503)
+      assert.equal((await save()).status, 503)
+      assert.equal(await readFile(file, 'utf8'), '{')
+    } finally {
+      if (child.exitCode === null) {
+        const done = once(child, 'exit')
+        child.kill()
+        await done
+      }
+    }
+  }
+})

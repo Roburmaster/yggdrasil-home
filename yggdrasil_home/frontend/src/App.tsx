@@ -1,3 +1,4 @@
+import { tabletUrl, renewalDue } from './services/serverSync'
 import { useEffect, useMemo, useState } from 'react'
 import {
   Activity,
@@ -48,7 +49,7 @@ import {
   discoverAdditionalPowerEntities,
   formatNumberNb,
   formatTimeWithSeconds,
-  parseNumericState,
+  bindingValue, parseNumericState,
   secondsSince,
 } from './utils/format'
 import { buildFloorplanFromHaStructure } from './utils/haFloorplanImport'
@@ -69,7 +70,7 @@ export function App() {
     config,
     saveConfig,
     bindings,
-    redetectBindings,
+    updateBindings,
     status,
     error,
     haVersion,
@@ -110,8 +111,7 @@ export function App() {
 
   const isInsideHaIngress =
     typeof window !== 'undefined' && window.location.pathname.includes('/api/hassio_ingress/')
-  const standaloneDirectUrl =
-    typeof window !== 'undefined' ? `http://${window.location.hostname}:8099/` : ''
+  const standaloneDirectUrl = tabletUrl(serverInfo.tablet)
 
   // 1-sekunds klokketikk
   useEffect(() => {
@@ -163,18 +163,18 @@ export function App() {
   }
 
   // Hovedverdier fra valgte/auto-oppdagede sensorer
-  const totalPowerW = bindings.totalPower ? parseNumericState(states[bindings.totalPower]) : null
-  const voltageV = bindings.voltage ? parseNumericState(states[bindings.voltage]) : null
-  const currentA = bindings.current ? parseNumericState(states[bindings.current]) : null
-  const cabinetTempC = bindings.cabinetTemp ? parseNumericState(states[bindings.cabinetTemp]) : null
+  const totalPowerW = bindings.totalPower ? bindingValue(states[bindings.totalPower]) : null
+  const voltageV = bindings.voltage ? bindingValue(states[bindings.voltage]) : null
+  const currentA = bindings.current ? bindingValue(states[bindings.current]) : null
+  const cabinetTempC = bindings.cabinetTemp ? bindingValue(states[bindings.cabinetTemp]) : null
 
-  const hourlyEnergyKwh = bindings.hourlyEnergyKwh ? parseNumericState(states[bindings.hourlyEnergyKwh]) : null
-  const dailyEnergyKwh = bindings.dailyEnergyKwh ? parseNumericState(states[bindings.dailyEnergyKwh]) : null
-  const totalEnergyKwh = bindings.totalEnergyKwh ? parseNumericState(states[bindings.totalEnergyKwh]) : null
-  const hourlyForecastKwh = bindings.hourlyForecastKwh ? parseNumericState(states[bindings.hourlyForecastKwh]) : null
+  const hourlyEnergyKwh = bindings.hourlyEnergyKwh ? bindingValue(states[bindings.hourlyEnergyKwh]) : null
+  const dailyEnergyKwh = bindings.dailyEnergyKwh ? bindingValue(states[bindings.dailyEnergyKwh]) : null
+  const totalEnergyKwh = bindings.totalEnergyKwh ? bindingValue(states[bindings.totalEnergyKwh]) : null
+  const hourlyForecastKwh = bindings.hourlyForecastKwh ? bindingValue(states[bindings.hourlyForecastKwh]) : null
 
   const tvRoomPowerW = bindings.primaryClimatePower
-    ? parseNumericState(states[bindings.primaryClimatePower])
+    ? bindingValue(states[bindings.primaryClimatePower])
     : null
   const otherLoadW =
     totalPowerW !== null && tvRoomPowerW !== null ? Math.max(0, totalPowerW - tvRoomPowerW) : null
@@ -728,6 +728,11 @@ export function App() {
               {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             </button>
 
+            {renewalDue(serverInfo.tablet) && (
+              <button onClick={() => setSettingsOpen(true)} className="text-xs text-amber-300 underline">
+                {serverInfo.tablet?.state === 'expired' ? t.tls.expired : t.tls.renew}
+              </button>
+            )}
             {isInsideHaIngress && standaloneDirectUrl && (
               <a
                 href={standaloneDirectUrl}
@@ -1050,7 +1055,10 @@ export function App() {
         config={config}
         bindings={bindings}
         onSave={saveConfig}
-        onRedetectBindings={redetectBindings}
+        canPair={serverInfo.canPair}
+        canReset={serverInfo.canReset}
+        tablet={serverInfo.tablet}
+        onUpdateBindings={updateBindings}
         onReopenSetup={reopenSetup}
         status={status}
         error={error}

@@ -36,7 +36,7 @@ import { useFloorplan } from '../hooks/useFloorplan'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { FloorplanFloor, FloorplanNode, FloorplanNodeIcon } from '../types/floorplan'
 import type { HAEntityState } from '../types/ha'
-import { formatNumberNb, parseNumericState } from '../utils/format'
+import { formatNumberNb, bindingValue, parseNumericState } from '../utils/format'
 import {
   computePolygonAreaM2,
   computePolygonBounds,
@@ -239,7 +239,7 @@ export function EnergyFloorplanView({
   const imageInputRef = useRef<HTMLInputElement | null>(null)
   const jsonInputRef = useRef<HTMLInputElement | null>(null)
 
-  const totalMeterW = mainPowerEntityId ? parseNumericState(states[mainPowerEntityId]) ?? 0 : 0
+  const totalMeterW = mainPowerEntityId ? bindingValue(states[mainPowerEntityId]) ?? 0 : 0
 
   const handleImportHaRooms = async () => {
     if (!onFetchHaStructure) return

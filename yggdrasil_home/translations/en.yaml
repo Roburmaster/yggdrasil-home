@@ -1,0 +1,18 @@
+configuration:
+  ssl:
+    name: Enable HTTPS tablet access
+    description: Turn off to use Ingress only. Direct access always requires TLS.
+  certfile:
+    name: Certificate chain
+    description: PEM filename in /ssl, with the server certificate first.
+  keyfile:
+    name: Private key
+    description: Matching PEM filename in /ssl. Never paste the key here.
+  tablet_host:
+    name: Tablet server hostname
+    description: Leave blank for automatic detection. For wildcard certificates enter a matching hostname without a port or scheme.
+  ha_url:
+    name: Home Assistant URL
+    description: The built-in HAOS bridge uses the Supervisor automatically.
+network:
+  8099/tcp: HTTPS and WSS for paired tablets on a trusted private network

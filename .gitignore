@@ -6,3 +6,11 @@ node_modules/
 *.local
 .DS_Store
 Thumbs.db
+
+# TLS keys, certificate chains and signing requests stay outside the repository.
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+*.csr

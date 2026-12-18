@@ -1,5 +1,5 @@
 name: "Yggdrasil Home"
-version: "0.1.0-alpha.5"
+version: "0.1.0-alpha.6"
 slug: "yggdrasil_home"
 stage: experimental
 url: "https://github.com/Roburmaster/yggdrasil-home"
@@ -14,15 +14,26 @@ init: false
 startup: application
 boot: auto
 ingress: true
-ingress_port: 8099
+ingress_port: 8100
 panel_icon: "mdi:home-automation"
 panel_title: "Yggdrasil Home"
 homeassistant_api: true
+map:
+  - type: ssl
+    read_only: true
 ports:
   8099/tcp: 8099
 ports_description:
-  8099/tcp: "Direct tablet / standalone PWA access (without HA sidebar)"
+  8099/tcp: "HTTPS tablet access (pair through Ingress, trusted LAN only)"
 options:
+  ssl: true
+  certfile: "fullchain.pem"
+  keyfile: "privkey.pem"
+  tablet_host: ""
   ha_url: "http://homeassistant.local"
 schema:
+  ssl: bool?
+  certfile: str?
+  keyfile: str?
+  tablet_host: str?
   ha_url: str?

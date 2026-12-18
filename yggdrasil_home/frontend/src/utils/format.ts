@@ -10,6 +10,14 @@ export function parseNumericState(entity?: HAEntityState): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+// Dashboard and history use watts and kilowatt-hours. Custom cards keep native units.
+export function bindingValue(entity?: HAEntityState): number | null {
+  const value = parseNumericState(entity)
+  if (value === null) return null
+  const unit = entity?.attributes.unit_of_measurement
+  return unit === 'kW' ? value * 1000 : unit === 'Wh' ? value / 1000 : value
+}
+
 export function formatNumberNb(value: number | null, decimals = 0, locale = 'nb-NO'): string {
   if (value === null || !Number.isFinite(value)) return '—'
   return new Intl.NumberFormat(locale, {

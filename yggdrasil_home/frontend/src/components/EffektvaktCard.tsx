@@ -2,7 +2,7 @@ import { Flame, Minus, Plus, Power, ShieldAlert, ShieldCheck } from 'lucide-reac
 import { EFFEKTVAKT_RULES } from '../config/haEntities'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { HAEntityState } from '../types/ha'
-import { formatNumberNb, parseNumericState } from '../utils/format'
+import { formatNumberNb, bindingValue, parseNumericState } from '../utils/format'
 
 interface EffektvaktCardProps {
   effektkuttEntity?: HAEntityState
@@ -47,7 +47,7 @@ export function EffektvaktCard({
   const targetTemp =
     typeof tvClimate?.attributes.temperature === 'number' ? tvClimate.attributes.temperature : null
 
-  const tvPower = parseNumericState(tvPowerEntity)
+  const tvPower = bindingValue(tvPowerEntity)
   const tvCurrent = parseNumericState(tvCurrentEntity)
   const tvVoltage = parseNumericState(tvVoltageEntity)
 

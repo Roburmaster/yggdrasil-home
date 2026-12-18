@@ -1,0 +1,18 @@
+configuration:
+  ssl:
+    name: Aktiver HTTPS for nettbrett
+    description: Slå av for å bruke kun Ingress. Direkte tilgang krever alltid TLS.
+  certfile:
+    name: Sertifikatkjede
+    description: PEM-filnavn i /ssl med serversertifikatet først.
+  keyfile:
+    name: Privatnøkkel
+    description: Navnet på tilhørende PEM-fil i /ssl. Lim aldri inn selve nøkkelen.
+  tablet_host:
+    name: Vertsnavn for nettbrettilgang
+    description: La stå tomt for automatisk valg. For jokertegnsertifikat angir du et dekket vertsnavn uten port eller protokoll.
+  ha_url:
+    name: Home Assistant-adresse
+    description: Den innebygde HAOS-tilkoblingen bruker Supervisor automatisk.
+network:
+  8099/tcp: HTTPS og WSS for sammenkoblede nettbrett på et betrodd lokalnett

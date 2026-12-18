@@ -4,9 +4,9 @@
   "version": "0.1.0-alpha.1",
   "type": "module",
   "scripts": {
-    "dev": "vite --host",
+    "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview --host"
+    "preview": "vite preview"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",

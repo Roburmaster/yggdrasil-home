@@ -9,11 +9,11 @@ import { createDemoMonthlyStats, createDemoPowerHistory, createInitialDemoStates
 import { computeElviaMonthlySummary } from '../services/elvia'
 import { HAWebSocketClient } from '../services/haWebSocket'
 import {
-  fetchServerInfo,
-  fetchSharedState,
+  serverInfo as getServerInfo,
+  refreshInfo,
+  shared,
   getRelativeHaBridgeWsUrl,
-  pushSharedState,
-  type ServerInfo,
+  saveShared,
 } from '../services/serverSync'
 import type {
   ConnectionMode,
@@ -23,7 +23,7 @@ import type {
   HistoryPoint,
   HourlyStatEntry,
 } from '../types/ha'
-import { parseNumericState } from '../utils/format'
+import { bindingValue, parseNumericState } from '../utils/format'
 import type { HAStructureSnapshot } from '../utils/haFloorplanImport'
 
 const STORAGE_KEY = 'yggdrasil_ha_config_v1'
@@ -51,6 +51,7 @@ function loadSavedConfig(): HAConnectionConfig {
 
 function loadSavedBindings(): EntityBindings {
   try {
+    if (shared.bindings) return { ...EMPTY_ENTITY_BINDINGS, ...(shared.bindings as Partial<EntityBindings>) }
     const raw = localStorage.getItem(BINDINGS_STORAGE_KEY)
     if (!raw) return EMPTY_ENTITY_BINDINGS
     const parsed = JSON.parse(raw) as Partial<EntityBindings>
@@ -60,18 +61,19 @@ function loadSavedBindings(): EntityBindings {
   }
 }
 
-function hasAnyBinding(b: EntityBindings): boolean {
-  return Object.values(b).some((v) => Boolean(v && v.trim()))
-}
-
 export function useHomeAssistant(historyHours: number) {
-  const [serverInfo, setServerInfo] = useState<ServerInfo>({
-    serverMode: false,
-    haosManaged: false,
-    managedBy: 'browser_direct',
-    version: '',
+  const [serverInfo, setServerInfo] = useState(getServerInfo)
+  useEffect(() => {
+    if (!serverInfo.canPair) return
+    const timer = window.setInterval(() => {
+      void refreshInfo().then(setServerInfo).catch(() => {})
+    }, 60000)
+    return () => window.clearInterval(timer)
+  }, [serverInfo.canPair])
+  const [config, setConfig] = useState<HAConnectionConfig>(() => {
+    const saved = loadSavedConfig()
+    return serverInfo.haosManaged && !saved.token ? { ...saved, mode: 'live' } : saved
   })
-  const [config, setConfig] = useState<HAConnectionConfig>(loadSavedConfig)
   const [liveBindings, setLiveBindings] = useState<EntityBindings>(loadSavedBindings)
   const [status, setStatus] = useState<ConnectionStatus>(
     config.mode === 'live' ? 'connecting' : 'connected'
@@ -90,6 +92,8 @@ export function useHomeAssistant(historyHours: number) {
   const [historyLoading, setHistoryLoading] = useState(false)
   const [serviceBusy, setServiceBusy] = useState<string | null>(null)
 
+  const statesRef = useRef(states)
+  statesRef.current = states
   const clientRef = useRef<HAWebSocketClient | null>(null)
   const liveBindingsRef = useRef(liveBindings)
   liveBindingsRef.current = liveBindings
@@ -98,40 +102,18 @@ export function useHomeAssistant(historyHours: number) {
   const activeBindings: EntityBindings =
     config.mode === 'demo' ? DEMO_ENTITY_BINDINGS : liveBindings
 
-  // Sjekk HAOS Add-on server + hent delte sensor-koblinger fra /api/storage
-  useEffect(() => {
-    void fetchServerInfo().then((info) => {
-      setServerInfo(info)
-      if (info.haosManaged) {
-        setConfig((prev) => (prev.mode === 'demo' && !prev.token ? { ...prev, mode: 'live' } : prev))
-      }
-    })
-    void fetchSharedState().then((shared) => {
-      if (shared?.bindings && typeof shared.bindings === 'object') {
-        const merged = { ...EMPTY_ENTITY_BINDINGS, ...(shared.bindings as Partial<EntityBindings>) }
-        if (hasAnyBinding(merged)) {
-          setLiveBindings(merged)
-        }
-      }
-    })
-  }, [])
-
+  const configured = useRef(Boolean(shared.bindings) || Object.values(liveBindings).some(Boolean))
   const updateBindings = useCallback((next: EntityBindings) => {
+    configured.current = true
+    liveBindingsRef.current = next
     setLiveBindings(next)
     try {
       localStorage.setItem(BINDINGS_STORAGE_KEY, JSON.stringify(next))
     } catch {
       // ignore
     }
-    void pushSharedState({ bindings: next })
+    saveShared('bindings', next)
   }, [])
-
-  const redetectBindings = useCallback(() => {
-    if (config.mode !== 'live' || Object.keys(states).length === 0) return EMPTY_ENTITY_BINDINGS
-    const detected = autoDetectEntityBindings(states)
-    updateBindings(detected)
-    return detected
-  }, [config.mode, states, updateBindings])
 
   const saveConfig = useCallback((next: HAConnectionConfig) => {
     setConfig(next)
@@ -153,6 +135,12 @@ export function useHomeAssistant(historyHours: number) {
     setHistoryLoading(true)
     try {
       const data = await client.fetchHistory(ids, hours)
+      if (client !== clientRef.current || b !== liveBindingsRef.current) return
+      for (const id of new Set(ids)) {
+        if (statesRef.current[id]?.attributes.unit_of_measurement === 'kW') {
+          data[id] = (data[id] ?? []).map(point => ({ ...point, value: point.value * 1000 }))
+        }
+      }
       setHistory(data)
     } catch {
       // Behold eksisterende graf
@@ -168,8 +156,10 @@ export function useHomeAssistant(historyHours: number) {
     const b = bindingsOverride ?? liveBindingsRef.current
     if (!b.totalEnergyKwh) return
     try {
-      const entries = await client.fetchMonthlyHourlyEnergy(b.totalEnergyKwh)
-      setMonthlyStats(entries)
+      const entries = await client.fetchMonthlyHourlyEnergy(
+        b.totalEnergyKwh, statesRef.current[b.totalEnergyKwh]?.attributes.unit_of_measurement === 'Wh'
+      )
+      if (client === clientRef.current && b === liveBindingsRef.current) setMonthlyStats(entries)
     } catch {
       // ignore
     }
@@ -261,22 +251,15 @@ export function useHomeAssistant(historyHours: number) {
           setError(errMsg ?? null)
         },
         onInitialStates: (initialMap, version) => {
+          statesRef.current = initialMap
           setStates(initialMap)
           setHaVersion(version)
 
           // Auto-oppdag relevante sensorer hvis ingen koblinger er satt ennå
           let effectiveBindings = liveBindingsRef.current
-          if (!hasAnyBinding(effectiveBindings)) {
+          if (!configured.current) {
             effectiveBindings = autoDetectEntityBindings(initialMap)
-            if (hasAnyBinding(effectiveBindings)) {
-              setLiveBindings(effectiveBindings)
-              try {
-                localStorage.setItem(BINDINGS_STORAGE_KEY, JSON.stringify(effectiveBindings))
-              } catch {
-                // ignore
-              }
-              void pushSharedState({ bindings: effectiveBindings })
-            }
+            if (Object.values(effectiveBindings).some(Boolean)) updateBindings(effectiveBindings)
           }
 
           void refreshLiveHistory(historyHours, effectiveBindings)
@@ -287,7 +270,7 @@ export function useHomeAssistant(historyHours: number) {
 
           const b = liveBindingsRef.current
           if (entityId === b.totalPower || entityId === b.primaryClimatePower) {
-            const val = parseNumericState(newState)
+            const val = bindingValue(newState)
             if (val !== null) {
               const ts = Date.parse(newState.last_updated) || Date.now()
               setHistory((prev) => {
@@ -327,6 +310,16 @@ export function useHomeAssistant(historyHours: number) {
       void refreshLiveHistory(historyHours)
     }
   }, [historyHours, config.mode, status, refreshLiveHistory])
+
+  useEffect(() => {
+    if (config.mode !== 'live') return
+    setHistory({})
+    setMonthlyStats([])
+    if (clientRef.current && status === 'connected') {
+      void refreshLiveHistory(historyHours)
+      void refreshLiveMonthlyStats()
+    }
+  }, [liveBindings])
 
   const fetchHaStructure = useCallback(async (): Promise<HAStructureSnapshot | null> => {
     if (config.mode !== 'live' || !clientRef.current) return null
@@ -562,7 +555,7 @@ export function useHomeAssistant(historyHours: number) {
   )
 
   const hourlyEnergyKwh = activeBindings.hourlyEnergyKwh
-    ? parseNumericState(states[activeBindings.hourlyEnergyKwh])
+    ? bindingValue(states[activeBindings.hourlyEnergyKwh])
     : null
 
   const capacitySummary = useMemo(
@@ -581,7 +574,6 @@ export function useHomeAssistant(historyHours: number) {
     saveConfig,
     bindings: activeBindings,
     updateBindings,
-    redetectBindings,
     status,
     error,
     haVersion,

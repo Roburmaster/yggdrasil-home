@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { EntityBindings } from '../config/haEntities'
-import { fetchSharedState, pushSharedState } from '../services/serverSync'
+import { shared, saveShared } from '../services/serverSync'
 import type { HAEntityState } from '../types/ha'
 import type {
   ActiveTabId,
@@ -125,9 +125,7 @@ function buildAutoDetectedCards(
 
 function loadLayout(): StoredLayout {
   try {
-    const raw = localStorage.getItem(LAYOUT_STORAGE_KEY)
-    if (!raw) return createInitialLayout()
-    const parsed = JSON.parse(raw) as Partial<StoredLayout>
+    const parsed = (shared.layout ?? JSON.parse(localStorage.getItem(LAYOUT_STORAGE_KEY) ?? '{}')) as Partial<StoredLayout>
     if (!Array.isArray(parsed.views) || parsed.views.length === 0) {
       return createInitialLayout()
     }
@@ -146,25 +144,7 @@ export type NewViewTemplate = 'blank' | 'minimal' | 'energy'
 
 export function useDashboardLayout() {
   const [layout, setLayout] = useState<StoredLayout>(loadLayout)
-  const hydratedRef = useRef(false)
-  const skipPushRef = useRef(false)
-
-  // Hent felles visninger og kortoppsett fra HAOS-server ved oppstart
-  useEffect(() => {
-    void fetchSharedState().then((shared) => {
-      hydratedRef.current = true
-      const remote = shared?.layout as Partial<StoredLayout> | undefined
-      if (remote && Array.isArray(remote.views) && remote.views.length > 0) {
-        skipPushRef.current = true
-        setLayout({
-          setupDone: Boolean(remote.setupDone),
-          views: remote.views,
-          collapsedCards: remote.collapsedCards ?? {},
-          activeTab: remote.activeTab ?? 'overview',
-        })
-      }
-    })
-  }, [])
+  const previous = useRef(layout)
 
   useEffect(() => {
     try {
@@ -173,15 +153,12 @@ export function useDashboardLayout() {
       // ignore storage errors
     }
 
-    if (!hydratedRef.current) return
-    if (skipPushRef.current) {
-      skipPushRef.current = false
-      return
-    }
-    const timer = window.setTimeout(() => {
-      void pushSharedState({ layout })
-    }, 600)
-    return () => window.clearTimeout(timer)
+    const last = previous.current
+    previous.current = layout
+    // Navigating between tabs alone must not invalidate another device's layout.
+    if (last.views === layout.views && last.collapsedCards === layout.collapsedCards &&
+        last.setupDone === layout.setupDone) return
+    saveShared('layout', layout, 600)
   }, [layout])
 
   const setActiveTab = useCallback((tabId: ActiveTabId) => {

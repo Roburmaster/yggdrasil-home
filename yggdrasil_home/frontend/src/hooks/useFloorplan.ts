@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DEMO_ENTITY_BINDINGS } from '../config/haEntities'
-import { fetchSharedState, pushSharedState } from '../services/serverSync'
+import { shared, saveShared } from '../services/serverSync'
 import type {
   FloorplanBackground,
   FloorplanFloor,
@@ -213,7 +213,7 @@ export function saveFloorplanDirectly(next: FloorplanState) {
   } catch {
     // ignore
   }
-  void pushSharedState({ floorplan: next })
+  saveShared('floorplan', next)
 }
 
 export function resetStoredFloorplanPreset(kind: 'blank' | 'demo') {
@@ -301,6 +301,7 @@ function parseAnyFloorplanJson(raw: unknown): FloorplanState | null {
 }
 
 function loadFloorplan(): FloorplanState {
+  if (shared.floorplan) return parseAnyFloorplanJson(shared.floorplan) ?? createBlankFloorplan()
   try {
     const raw = localStorage.getItem(FLOORPLAN_STORAGE_KEY)
     if (raw) {
@@ -315,21 +316,7 @@ function loadFloorplan(): FloorplanState {
 
 export function useFloorplan() {
   const [state, setState] = useState<FloorplanState>(loadFloorplan)
-  const hydratedFromServerRef = useRef(false)
-  const skipNextPushRef = useRef(false)
-
-  useEffect(() => {
-    void fetchSharedState().then((shared) => {
-      hydratedFromServerRef.current = true
-      if (shared?.floorplan) {
-        const parsed = parseAnyFloorplanJson(shared.floorplan)
-        if (parsed) {
-          skipNextPushRef.current = true
-          setState(parsed)
-        }
-      }
-    })
-  }, [])
+  const previous = useRef(state)
 
   useEffect(() => {
     try {
@@ -346,15 +333,9 @@ export function useFloorplan() {
       }
     }
 
-    if (!hydratedFromServerRef.current) return
-    if (skipNextPushRef.current) {
-      skipNextPushRef.current = false
-      return
-    }
-    const timer = window.setTimeout(() => {
-      void pushSharedState({ floorplan: state })
-    }, 600)
-    return () => window.clearTimeout(timer)
+    if (previous.current === state) return
+    previous.current = state
+    saveShared('floorplan', state, 600)
   }, [state])
 
   const activeFloor = state.floors.find((f) => f.id === state.activeFloorId) ?? state.floors[0]

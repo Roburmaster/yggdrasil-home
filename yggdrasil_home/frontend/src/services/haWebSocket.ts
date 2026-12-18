@@ -1,3 +1,4 @@
+import { checkTabletSession, sessionProtocol } from './serverSync'
 import type { HAEntityState, HistoryPoint, HourlyStatEntry } from '../types/ha'
 import type {
   HAAreaRegistryEntry,
@@ -78,7 +79,7 @@ export class HAWebSocketClient {
     this.callbacks.onStatusChange('connecting')
 
     try {
-      this.ws = new WebSocket(wsUrl)
+      this.ws = new WebSocket(wsUrl, this.isBridge ? sessionProtocol() : undefined)
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Kunne ikke åpne WebSocket-tilkobling.'
       this.callbacks.onStatusChange('error', msg)
@@ -103,13 +104,14 @@ export class HAWebSocketClient {
       const hint = this.url.includes(':8123')
         ? ' Port :8123 svarte ikke — prøv uten port (http://homeassistant.local eller lokal IP-adresse).'
         : ' Kunne ikke nå Home Assistant over lokalt nettverk. Sjekk URL (f.eks. http://homeassistant.local eller IP-adresse).'
-      this.callbacks.onStatusChange('error', `WebSocket-feil mot ${wsUrl}.${hint}`)
+      this.callbacks.onStatusChange('error', `WebSocket-feil mot ${this.isBridge ? 'HAOS' : wsUrl}.${hint}`)
     }
 
     this.ws.onclose = () => {
       this.clearPing()
       this.rejectAllPending(new Error('WebSocket lukket'))
       if (!this.intentionallyClosed) {
+        if (this.isBridge) void checkTabletSession()
         this.scheduleReconnect()
       } else {
         this.callbacks.onStatusChange('disconnected')
@@ -322,7 +324,7 @@ export class HAWebSocketClient {
     return parsed
   }
 
-  async fetchMonthlyHourlyEnergy(statisticId: string): Promise<HourlyStatEntry[]> {
+  async fetchMonthlyHourlyEnergy(statisticId: string, wattHours = false): Promise<HourlyStatEntry[]> {
     const now = new Date()
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0)
 
@@ -375,6 +377,7 @@ export class HAWebSocketClient {
         prevSum = row.sum
       }
 
+      if (wattHours && kwh !== null) kwh /= 1000
       if (kwh !== null && kwh >= 0 && kwh < 30) {
         entries.push({ startMs, endMs, kwh })
       }

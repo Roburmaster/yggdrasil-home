@@ -1,3 +1,6 @@
+import { createTablet } from './tablet.mjs'
+import { createAccess } from './access.mjs'
+import { createStorage } from './storage.mjs'
 import http from 'node:http'
 import fs from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -7,7 +10,6 @@ import { WebSocketServer, WebSocket } from 'ws'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
-const PORT = Number.parseInt(process.env.PORT ?? '8099', 10)
 const DATA_DIR = process.env.DATA_DIR ?? path.resolve(__dirname, '..', 'data')
 const STATE_FILE = path.join(DATA_DIR, 'yggdrasil-state.json')
 const MAX_BODY_BYTES = 16 * 1024 * 1024 // 16 MB (støtter opplastede plantegningsbilder)
@@ -61,28 +63,11 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
 }
 
-async function readSharedState() {
-  try {
-    const raw = await fs.readFile(STATE_FILE, 'utf-8')
-    return JSON.parse(raw)
-  } catch {
-    return { updatedAt: null }
-  }
-}
-
-async function writeSharedState(patch) {
-  await fs.mkdir(DATA_DIR, { recursive: true })
-  const existing = await readSharedState()
-  const merged = {
-    ...existing,
-    ...patch,
-    updatedAt: new Date().toISOString(),
-  }
-  const tmpPath = `${STATE_FILE}.tmp`
-  await fs.writeFile(tmpPath, JSON.stringify(merged), 'utf-8')
-  await fs.rename(tmpPath, STATE_FILE)
-  return merged
-}
+const supervised = Boolean(SUPERVISOR_TOKEN) || process.env.NODE_ENV === 'production'
+const PORT = Number.parseInt(process.env.PORT ?? (supervised ? '8100' : '8099'), 10)
+const access = createAccess(supervised)
+const storage = createStorage(STATE_FILE)
+await fs.mkdir(DATA_DIR, { recursive: true })
 
 function sendJson(res, statusCode, payload) {
   const body = JSON.stringify(payload)
@@ -119,12 +104,18 @@ function readJsonBody(req) {
 }
 
 async function serveStaticFile(reqPath, res) {
-  const cleanPath = decodeURIComponent(reqPath.split('?')[0])
+  let cleanPath
+  try {
+    cleanPath = decodeURIComponent(reqPath)
+  } catch {
+    res.writeHead(400).end()
+    return
+  }
   const rel = cleanPath === '/' ? 'index.html' : cleanPath.replace(/^\/+/, '')
   const resolved = path.resolve(PUBLIC_DIR, rel)
 
   // Hindre path traversal utenfor PUBLIC_DIR
-  if (!resolved.startsWith(PUBLIC_DIR)) {
+  if (resolved !== PUBLIC_DIR && !resolved.startsWith(PUBLIC_DIR + path.sep)) {
     res.writeHead(403)
     res.end('Forbidden')
     return
@@ -158,41 +149,102 @@ async function serveStaticFile(reqPath, res) {
   }
 }
 
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
+  if (supervised && !req.socket.encrypted && !access.trusted(req)) {
+    res.writeHead(401).end()
+    return
+  }
   const urlPath = (req.url ?? '/').split('?')[0]
+
+  if (urlPath === '/api/pair' && req.method === 'POST' && supervised && req.socket.encrypted && access.sameOrigin(req)) {
+    try {
+      const session = access.redeem((await readJsonBody(req)).code)
+      sendJson(res, session ? 200 : 401, { session })
+    } catch {
+      sendJson(res, 400, { ok: false })
+    }
+    return
+  }
+
+  if (urlPath.startsWith('/api/') && !access.authorized(req)) {
+    sendJson(res, 401, { ok: false })
+    return
+  }
+
+  if (urlPath === '/api/pair-code' && req.method === 'POST' && supervised && access.trusted(req) && tablet.status().state === 'ready') {
+    sendJson(res, 200, { code: access.issue() })
+    return
+  }
 
   // 1. Server- og HAOS-status
   if (urlPath === '/api/info' && req.method === 'GET') {
     const upstream = getUpstreamConfig()
     sendJson(res, 200, {
       serverMode: true,
+      canPair: supervised && access.trusted(req),
+      canReset: !supervised || access.trusted(req),
+      tablet: supervised ? tablet.status() : undefined,
       haosManaged: Boolean(upstream),
       managedBy: upstream?.managedBy ?? 'browser_direct',
-      version: '0.1.0-alpha.5',
+      version: '0.1.0-alpha.6',
     })
     return
   }
 
-  // 2. Sentral synkronisering av 3D-hus, rom, etasjer, egne visninger og språk
-  if (urlPath === '/api/storage' && req.method === 'GET') {
-    const state = await readSharedState()
-    sendJson(res, 200, state)
+  if (urlPath === '/api/storage/reset') {
+    if (req.method !== 'POST') {
+      res.writeHead(405).end()
+      return
+    }
+    if (supervised && !access.trusted(req)) {
+      sendJson(res, 403, { ok: false })
+      return
+    }
+    if (!req.headers['content-type']?.startsWith('application/json')) {
+      sendJson(res, 415, { ok: false })
+      return
+    }
+    const body = await readJsonBody(req).catch(() => null)
+    if (!body || body.confirm !== true) {
+      sendJson(res, 400, { ok: false })
+      return
+    }
+    try {
+      await storage.reset()
+      access.clearSessions()
+      sendJson(res, 200, { ok: true })
+    } catch (error) {
+      console.error('Storage reset unavailable:', error.code ?? error.name)
+      sendJson(res, 503, { ok: false })
+    }
     return
   }
 
-  if (urlPath === '/api/storage' && (req.method === 'PUT' || req.method === 'POST')) {
+  if (urlPath === '/api/storage') {
     try {
-      const body = await readJsonBody(req)
-      const allowed = {}
-      if ('floorplan' in body) allowed.floorplan = body.floorplan
-      if ('layout' in body) allowed.layout = body.layout
-      if ('bindings' in body) allowed.bindings = body.bindings
-      if ('lang' in body) allowed.lang = body.lang
-      const saved = await writeSharedState(allowed)
-      sendJson(res, 200, { ok: true, updatedAt: saved.updatedAt })
-    } catch (err) {
-      sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : 'Bad request' })
+      if (req.method === 'GET') {
+        sendJson(res, 200, await storage.read())
+      } else if (req.method === 'PUT' || req.method === 'POST') {
+        if (!req.headers['content-type']?.startsWith('application/json')) {
+          sendJson(res, 415, { ok: false })
+          return
+        }
+        const body = await readJsonBody(req).catch(() => null)
+        const result = await storage.write(body)
+        if (typeof result === 'number') sendJson(res, result, { ok: false })
+        else sendJson(res, 200, result)
+      } else {
+        res.writeHead(405).end()
+      }
+    } catch (error) {
+      console.error('Storage unavailable:', error.code ?? error.name)
+      sendJson(res, 503, { ok: false })
     }
+    return
+  }
+
+  if (urlPath.startsWith('/api/')) {
+    res.writeHead(404).end()
     return
   }
 
@@ -204,18 +256,22 @@ const server = http.createServer(async (req, res) => {
 
   res.writeHead(404)
   res.end('Not found')
-})
+}
 
 // WebSocket-bro for automatisk HAOS-tilkobling uten manuelt token i nettleser/nettbrett
 const wss = new WebSocketServer({ noServer: true })
 
-server.on('upgrade', (req, socket, head) => {
+function handleUpgrade(req, socket, head) {
   const urlPath = (req.url ?? '').split('?')[0]
   if (urlPath !== '/api/ha-ws') {
     socket.destroy()
     return
   }
 
+  if (!access.authorized(req)) {
+    socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n')
+    return
+  }
   const upstreamCfg = getUpstreamConfig()
   if (!upstreamCfg) {
     socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n')
@@ -233,6 +289,11 @@ server.on('upgrade', (req, socket, head) => {
       if (upstreamWs.readyState === WebSocket.OPEN || upstreamWs.readyState === WebSocket.CONNECTING) {
         upstreamWs.close()
       }
+    }
+
+    if (req.sessionExpires) {
+      const expiry = setTimeout(() => clientWs.terminate(), req.sessionExpires - Date.now())
+      clientWs.once('close', () => clearTimeout(expiry))
     }
 
     upstreamWs.on('message', (data) => {
@@ -277,12 +338,36 @@ server.on('upgrade', (req, socket, head) => {
     clientWs.on('close', closeBoth)
     clientWs.on('error', closeBoth)
   })
+}
+
+const host = SUPERVISOR_TOKEN ? '0.0.0.0' : '127.0.0.1'
+export const tablet = createTablet({
+  directory: process.env.SSL_DIR ?? '/ssl',
+  dataDir: DATA_DIR,
+  host,
+  port: Number(process.env.TABLET_PORT ?? 8099),
+  request: handleRequest,
+  upgrade: handleUpgrade,
 })
 
-server.listen(PORT, '0.0.0.0', () => {
-  const upstream = getUpstreamConfig()
-  console.log(`[Yggdrasil Home] Lytter på http://0.0.0.0:${PORT}`)
-  console.log(`[Yggdrasil Home] Statiske filer: ${PUBLIC_DIR}`)
-  console.log(`[Yggdrasil Home] Synk-lagring:   ${STATE_FILE}`)
-  console.log(`[Yggdrasil Home] HA-tilkobling:  ${upstream ? upstream.managedBy : 'direkte fra nettleser'}`)
-})
+async function refreshTablet() {
+  const before = tablet.status().state
+  await tablet.refresh()
+  const after = tablet.status().state
+  if (before !== after) console.log('[Yggdrasil Home] Tablet TLS:', after)
+  setTimeout(refreshTablet, 60000).unref()
+}
+
+export const server = http.createServer(handleRequest)
+server.on('upgrade', handleUpgrade)
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  server.listen(PORT, host, () => {
+    const upstream = getUpstreamConfig()
+    console.log(`[Yggdrasil Home] Listening on port ${server.address().port}`)
+    if (supervised) void refreshTablet()
+    console.log(`[Yggdrasil Home] Statiske filer: ${PUBLIC_DIR}`)
+    console.log(`[Yggdrasil Home] Synk-lagring:   ${STATE_FILE}`)
+    console.log(`[Yggdrasil Home] HA-tilkobling:  ${upstream ? upstream.managedBy : 'direkte fra nettleser'}`)
+  })
+}

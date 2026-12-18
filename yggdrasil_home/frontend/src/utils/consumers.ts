@@ -1,6 +1,6 @@
 import { EXCLUDED_ENTITY_PATTERNS, type EntityBindings } from '../config/haEntities'
 import type { HAEntityState } from '../types/ha'
-import { parseNumericState } from './format'
+import { bindingValue, parseNumericState } from './format'
 
 export const CONSUMER_PALETTE = [
   '#f59e0b', // Amber
@@ -97,7 +97,7 @@ export function buildPowerBreakdown(
   bindings?: EntityBindings
 ): PowerBreakdown {
   const mainPowerId = bindings?.totalPower ?? ''
-  const totalMeterW = mainPowerId ? parseNumericState(states[mainPowerId]) : null
+  const totalMeterW = mainPowerId ? bindingValue(states[mainPowerId]) : null
   const rawConsumers: Array<{
     entityId: string
     name: string

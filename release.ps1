@@ -1,54 +1,88 @@
 ﻿<#
 .SYNOPSIS
-  Verifiserer bygg, øker versjonsnummer i config.yaml (støtter både 0.1.0-alpha.1 og 1.0.0),
-  committer og pusher til GitHub.
+  Verifiserer bygg, sikkerhets-/TLS-tester og personvernsjekk, synkroniserer versjonsnummer
+  i config.yaml, server/index.mjs og README.md, committer og pusher til GitHub.
 .EXAMPLE
-  .\release.ps1 "La til lyskontroll i 3D-hus"
+  .\release.ps1 "Add TLS tablet access and factory reset"
 #>
 param(
-  [string]$Message = "Oppdatering av Yggdrasil Home"
+  [string]$Message = "Update Yggdrasil Home"
 )
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $frontendDir = Join-Path $root "yggdrasil_home\frontend"
 $configFile = Join-Path $root "yggdrasil_home\config.yaml"
+$serverFile = Join-Path $root "yggdrasil_home\server\index.mjs"
+$readmeFile = Join-Path $root "README.md"
 
-Write-Host "1/4 Verifiserer TypeScript + Vite-bygg..." -ForegroundColor Cyan
+Write-Host "1/6 Verifiserer TypeScript + Vite-bygg..." -ForegroundColor Cyan
 npm run build --prefix $frontendDir
 if ($LASTEXITCODE -ne 0) {
   throw "Bygg feilet — avbryter publisering til GitHub."
 }
 
-Write-Host "2/4 Øker versjon i yggdrasil_home/config.yaml..." -ForegroundColor Cyan
+Write-Host "2/6 Kjører sikkerhets- og TLS-tester (port 8099 må være ledig)..." -ForegroundColor Cyan
+if (-not $env:OPENSSL) {
+  $gitOpenSsl = "C:\Program Files\Git\usr\bin\openssl.exe"
+  if (Test-Path $gitOpenSsl) { $env:OPENSSL = $gitOpenSsl }
+}
+Push-Location $root
+try {
+  node --test --test-concurrency=1 yggdrasil_home/server/safety.test.mjs yggdrasil_home/server/tablet.test.mjs
+  if ($LASTEXITCODE -ne 0) {
+    throw "Servertester feilet — avbryter publisering til GitHub."
+  }
+} finally {
+  Pop-Location
+}
+
+Write-Host "3/6 Kjører personvern- og nøkkelsjekk..." -ForegroundColor Cyan
+$candidateFiles = git -C $root ls-files --cached --others --exclude-standard
+$forbiddenExts = $candidateFiles | Where-Object { $_ -match '\.(pem|key|crt|pfx|p12|csr)$' -or $_ -match '(^|/)(AGENTS|CLAUDE|AGENT_STATUS)\.md$' }
+if ($forbiddenExts) {
+  throw "Blokkert: Følgende sensitive/lokale filer kan ikke publiseres: $($forbiddenExts -join ', ')"
+}
+$scanPaths = $candidateFiles | Where-Object { $_ -ne 'release.ps1' } | ForEach-Object { Join-Path $root $_ }
+$secretHits = Select-String -Path $scanPaths -Pattern 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|eyJhbGci|192\.168\.|ha-oppsett\.md|yggdrasil-prosjekt\.md' -ErrorAction SilentlyContinue
+if ($secretHits) {
+  throw "Blokkert: Fant potensielt sensitivt innhold i: $($secretHits[0].Filename):$($secretHits[0].LineNumber)"
+}
+
+Write-Host "4/6 Øker og synkroniserer versjonsnummer..." -ForegroundColor Cyan
 $yaml = Get-Content -Path $configFile -Raw
 if ($yaml -match 'version:\s*"(\d+\.\d+\.\d+-alpha\.)(\d+)"') {
   $prefix = $Matches[1]
   $num = [int]$Matches[2] + 1
   $nextVersion = "$prefix$num"
-  $yaml = $yaml -replace 'version:\s*"[^"]+"', "version: `"$nextVersion`""
-  Set-Content -Path $configFile -Value $yaml -NoNewline
-  Write-Host "    Ny versjon: v$nextVersion" -ForegroundColor Green
 } elseif ($yaml -match 'version:\s*"(\d+)\.(\d+)\.(\d+)"') {
   $major = [int]$Matches[1]
   $minor = [int]$Matches[2]
   $patch = [int]$Matches[3] + 1
   $nextVersion = "$major.$minor.$patch"
-  $yaml = $yaml -replace 'version:\s*"[^"]+"', "version: `"$nextVersion`""
-  Set-Content -Path $configFile -Value $yaml -NoNewline
-  Write-Host "    Ny versjon: v$nextVersion" -ForegroundColor Green
 } else {
   throw "Fant ikke gyldig version-felt i config.yaml"
 }
+$yaml = $yaml -replace 'version:\s*"[^"]+"', "version: `"$nextVersion`""
+Set-Content -Path $configFile -Value $yaml -NoNewline
 
-Write-Host "3/4 Committer endringer lokalt..." -ForegroundColor Cyan
+$serverSrc = Get-Content -Path $serverFile -Raw
+$serverSrc = $serverSrc -replace "version:\s*'[^']+'", "version: '$nextVersion'"
+Set-Content -Path $serverFile -Value $serverSrc -NoNewline
+
+$readmeSrc = Get-Content -Path $readmeFile -Raw
+$readmeSrc = $readmeSrc -replace '(\*\*Current Release:\*\*\s*`)[^`]+(`)', "`${1}$nextVersion`${2}"
+Set-Content -Path $readmeFile -Value $readmeSrc -NoNewline
+Write-Host "    Ny synkronisert versjon: v$nextVersion" -ForegroundColor Green
+
+Write-Host "5/6 Committer endringer lokalt..." -ForegroundColor Cyan
 git -C $root add -A
 git -C $root commit -m "v$nextVersion — $Message"
 if ($LASTEXITCODE -ne 0) {
   throw "Git commit feilet."
 }
 
-Write-Host "4/4 Pusher til GitHub (origin main)..." -ForegroundColor Cyan
+Write-Host "6/6 Pusher til GitHub (origin main)..." -ForegroundColor Cyan
 git -C $root push origin main
 if ($LASTEXITCODE -ne 0) {
   throw "Git push feilet."
