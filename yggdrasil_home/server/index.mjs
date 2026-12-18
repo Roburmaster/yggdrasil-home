@@ -228,7 +228,7 @@ async function handleRequest(req, res) {
       tablet: supervised ? tablet.status() : undefined,
       haosManaged: Boolean(upstream),
       managedBy: upstream?.managedBy ?? 'browser_direct',
-      version: '0.1.1-alpha.3',
+      version: '0.1.1-alpha.4',
     })
     return
   }

@@ -5,7 +5,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.1-alpha.4 (2026-12-18)
 
 ### Added
 - **Mímir · Backup (Dedicated Tab):** Promoted Home Assistant backups, SHA-256 local project snapshots, SQLite energy history exports (`CSV`/`JSON`), and operational event logs to a dedicated top-level **Mímir · Backup** tab (Ingress / trusted loopback only, preserving existing paired-tablet restrictions), with a direct shortcut link in **HA Setup**.

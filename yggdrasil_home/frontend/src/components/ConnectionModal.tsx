@@ -2,7 +2,7 @@ import { resetToFreshInstall, type TabletStatus } from '../services/serverSync'
 import { BindingPicker } from './BindingPicker'
 import { TabletSetup } from './TabletSetup'
 import { useEffect, useState } from 'react'
-import { AlertCircle, CheckCircle2, Cpu, FileCode2, Info, KeyRound, Link2, Radio, RotateCcw, ShieldCheck, X } from 'lucide-react'
+import { AlertCircle, Archive, CheckCircle2, Cpu, FileCode2, Info, KeyRound, Link2, Radio, RotateCcw, ShieldCheck, X } from 'lucide-react'
 import type { EntityBindings } from '../config/haEntities'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { ConnectionMode, ConnectionStatus, EnergyEngineSnapshot, HAConnectionConfig, HAEntityState } from '../types/ha'
@@ -204,8 +204,16 @@ export function ConnectionModal({
           </div>
 
           {canReset && (
-            <button type="button" className="text-xs font-semibold text-amber-200 hover:underline" onClick={onOpenMimir}>
-              {t.archive.tab} · {t.archive.title} →
+            <button
+              type="button"
+              onClick={onOpenMimir}
+              className="flex items-center justify-between gap-2 rounded-xl border border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20 px-3.5 py-2.5 text-xs font-semibold text-sky-200 transition cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <Archive className="w-4 h-4 text-sky-300 shrink-0" />
+                <span>{t.archive.tab} · {t.archive.title}</span>
+              </span>
+              <span>→</span>
             </button>
           )}
           {tablet && <TabletSetup tablet={tablet} canPair={canPair} />}

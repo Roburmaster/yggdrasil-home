@@ -4,7 +4,7 @@
 
 > **Personal Project Notice:** Yggdrasil Home is primarily built as a personal smart-home system tailored to my own needs and Home Assistant setup. It is shared publicly as open source for anyone who wants to try it, fork it, or adapt it to their own home — with zero personal entity IDs hardcoded (everything starts clean or auto-detects from your own Home Assistant).
 >
-> **Current Release:** `0.1.1-alpha.3` (`experimental`) · [Changelog](yggdrasil_home/CHANGELOG.md)  
+> **Current Release:** `0.1.1-alpha.4` (`experimental`) · [Changelog](yggdrasil_home/CHANGELOG.md)  
 > Energy monitoring, animated 2D/3D multi-floor modeling (with optional auto-import of your real Home Assistant Floors & Areas), and custom HA entity dashboards are live today — serving as the foundation for a complete whole-home operating interface.
 
 ## Highlights
@@ -13,6 +13,7 @@
 - **Live Energy, Elhub Audit & Long-Term Archive:** Real-time power and hourly forecast gauges (`4.9 kWh` safety target), 6h/12h/24h history chart, interactive power breakdown donut, What-If load shedding simulator, guided multi-load **Smart Load Control** wizard (up to 12 prioritized thermostats/switches, 7-day replay & standalone HA Core YAML package), legacy single-heater Peak Guard YAML exporter, Elhub CSV/XLSX reconciliation with Elvia capacity-tier tracking, background SQLite usage archiving (`/data/history/usage.sqlite`), SHA-256 project snapshots, and Home Assistant backup integration (Google Drive, OneDrive, NAS, or local).
 - **Vanaheim Visual Automation Engine:** Blueprint-style node/graph editor with typed data pins, drag-and-drop HA entities, custom virtual buttons, schedule/time nodes, per-node YAML + raw overrides, sandboxed Dry-Run Simulator, HA Trace projection, 1-click HA Core deploy (`vanaheim_*` prefix, preflight diff & rollback snapshots), and one-way HA-YAML import.
 - **Heimdall System Health & Diagnostics:** Live health monitoring for unavailable/unknown entities, low batteries, Zigbee LQI warnings, invalid/unchanged sensor readings, broken references across setup/dashboards/floorplan/Vanaheim graphs, optional HA automation trace failure checks, 3D house alert markers, and downloadable JSON diagnostic reports.
+- **Mímir · Backup & Archive:** Dedicated Ingress-protected tab for Home Assistant automatic backup status & triggers, SHA-256 local project snapshots, SQLite energy history exports (`CSV`/`JSON`), and operational event logs.
 - **Native HAOS Add-on + Standalone Tablet PWA:** Runs inside the Home Assistant sidebar via Ingress (zero manual token setup via `SUPERVISOR_TOKEN`) **and** supports HTTPS/WSS on port `8099` for standalone fullscreen tablet apps with Wake Lock support.
 - **Central Sync Between PC & Tablets:** All views, 3D house geometry, rooms, and device placements are stored centrally in `/data/yggdrasil-state.json` on HAOS.
 - **Norwegian & English (`NO` / `EN`)** built in.

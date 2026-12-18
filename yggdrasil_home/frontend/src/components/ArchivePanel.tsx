@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Archive } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
 import { archive, exportRows, historyRows, type ArchiveStatus, type EventRow, type EnergyRow } from '../services/archive'
 import type { HAEntityState } from '../types/ha'
@@ -15,8 +16,10 @@ function download(name: string, body: unknown) {
   const link = document.createElement('a')
   link.href = url
   link.download = name
+  document.body.appendChild(link)
   link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 5000)
 }
 
 export default function ArchivePanel({ states, start }: {
@@ -31,22 +34,26 @@ export default function ArchivePanel({ states, start }: {
   const [busy, setBusy] = useState(false)
   const [date, setDate] = useState(() => new Date(Date.now() - day).toISOString().slice(0,10))
   const [span, setSpan] = useState(3600000)
+  const mountedRef = useRef(true)
   const refresh = async () => {
-    setStatus(await archive<ArchiveStatus>('status'))
+    const next = await archive<ArchiveStatus>('status')
+    if (!mountedRef.current) return
+    setStatus(next)
     setUnavailable(false)
   }
   useEffect(() => {
-    const update = () => refresh().catch(() => setUnavailable(true))
+    mountedRef.current = true
+    const update = () => refresh().catch(() => { if (mountedRef.current) setUnavailable(true) })
     void update()
     const timer = setInterval(update, 60000)
-    return () => clearInterval(timer)
+    return () => { mountedRef.current = false; clearInterval(timer) }
   }, [])
 
   async function run(fn: () => Promise<void>, error: string = a.error) {
     setBusy(true)
     setMessage('')
-    try { await fn() } catch { setMessage(error) }
-    finally { setBusy(false) }
+    try { await fn() } catch { if (mountedRef.current) setMessage(error) }
+    finally { if (mountedRef.current) setBusy(false) }
   }
 
   async function saveRows(csv: boolean) {
@@ -63,7 +70,10 @@ export default function ArchivePanel({ states, start }: {
   const next = Date.parse(states['sensor.backup_next_scheduled_automatic_backup']?.state ?? '')
   const event = states['event.backup_automatic_backup']?.attributes.event_type
   return <section className="space-y-4 text-sm leading-relaxed">
-    <h2 className="text-xl font-semibold text-slate-100">{a.title}</h2>
+    <h2 className="flex items-center gap-3 text-xl font-bold text-slate-100">
+      <Archive className="w-5 h-5 text-sky-300 shrink-0" />
+      <span>{a.tab} · {a.title}</span>
+    </h2>
     <fieldset disabled={busy} className="grid min-w-0 gap-4 lg:grid-cols-2">
       <section className="glass-card rounded-2xl p-5 space-y-3">
         <h3 className="text-sm font-semibold">{a.full}</h3>

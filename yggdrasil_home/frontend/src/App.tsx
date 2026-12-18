@@ -956,12 +956,12 @@ export function App() {
                 title={t.archive.title}
                 className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
                   isMimirTab
-                    ? 'bg-amber-500/25 border-amber-400/60 text-white'
-                    : 'bg-amber-500/10 border-amber-500/35 text-amber-200 hover:border-amber-400/60 hover:text-white'
+                    ? 'bg-gradient-to-r from-sky-500/30 via-blue-500/20 to-indigo-500/25 border-sky-400/60 text-white shadow-[0_0_20px_-6px_rgba(56,189,248,0.6)]'
+                    : 'bg-gradient-to-r from-sky-500/10 to-indigo-500/10 border-sky-500/35 text-sky-200 hover:border-sky-400/60 hover:text-white'
                 }`}
                 onClick={() => { setEditMode(false); setActiveTab('mimir') }}
               >
-                <Archive className="w-3.5 h-3.5 text-amber-300" />
+                <Archive className="w-3.5 h-3.5 text-sky-300" />
                 <span>{t.archive.tab}</span>
               </button>
             )}
@@ -1095,7 +1095,13 @@ export function App() {
         )}
 
         {serverInfo.canReset && isMimirTab && (
-          <Suspense fallback={<div role="status">{t.archive.title}…</div>}>
+          <Suspense
+            fallback={
+              <div role="status" className="glass-card rounded-2xl p-12 text-center text-sm text-slate-400">
+                {t.archive.title}…
+              </div>
+            }
+          >
             <ArchivePanel
               states={backupConnected ? states : {}}
               start={backupConnected && serverInfo.canPair && !config.token.trim() ? startHaBackup : undefined}
