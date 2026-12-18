@@ -343,7 +343,7 @@ export const TRANSLATIONS = {
       device: 'Velg enhet', otherDevice: 'Windows / Mac / Andre enheter',
       android: 'Åpne Innstillinger og søk etter «Installer et sertifikat». Velg CA-sertifikat og åpne den nedlastede .cer-filen.',
       apple: 'Åpne .cer-filen i Safari → installer profilen i Innstillinger → gå til Generelt → Om → Innstillinger for sertifikattillit og slå på full tillit for Yggdrasil.',
-      other: 'Importer den nedlastede .cer-filen som betrodd rotsertifikat (Trusted Root CA) i operativsystemet eller nettleseren.',
+      other: 'Windows: Dobbeltklikk .cer-filen → Installer sertifikat → IKKE bruk «automatisk»! Velg «Plasser alle sertifikater i følgende lager» → «Klarerte rotsertifiseringsinstanser», og lukk nettleseren helt og åpne på nytt.',
       trust: 'Installer bare rotsertifikatet på dine egne enheter på betrodd lokalnett, og ta vare på HA-sikkerhetskopiene.',
       scan: 'Skann QR-koden på nettbrettet (åpner kun HTTPS-adressen — ingen nøkler i koden) og bruk engangskoden over for å logge inn.',
       bridge: 'Automatisk HAOS-tilkobling',
@@ -518,6 +518,13 @@ export const TRANSLATIONS = {
     vanaheimQuickTempLabel: 'Måltemperatur (°C)',
     vanaheimQuickHvacLabel: 'Varmemodus (HVAC)',
     vanaheimQuickBrightnessLabel: 'Lysstyrke (%)',
+    vanaheimScheduleStart: 'Start kl. (HH:MM:SS)',
+    vanaheimScheduleEnd: 'Slutt kl. (HH:MM:SS)',
+    vanaheimWeekdaysLabel: 'Ukedager',
+    vanaheimScheduleRestartNote: 'Kompilerer til to ekte HA-tidstriggere — overlever omstart av Home Assistant.',
+    vanaheimWaitUntilAt: 'Vent til kl.',
+    vanaheimOptional: 'valgfri',
+    vanaheimWaitUntilRestartHint: 'Tips: Kompilerer til HA wait_for_trigger. For lange pauser over natten er «Tidsplan (Fra → Til)» tryggere fordi den overlever HA-omstart.',
 
     // Hybrid energimotor & HA YAML-pakke for Effektvakt
     energyEngine: {
@@ -899,7 +906,7 @@ export const TRANSLATIONS = {
       device: 'Choose device', otherDevice: 'Windows / Mac / Other devices',
       android: 'Open Settings and search for “Install a certificate”. Choose CA certificate and select the downloaded .cer file.',
       apple: 'Open the .cer file in Safari → install the profile in Settings → go to General → About → Certificate Trust Settings and enable full trust for Yggdrasil.',
-      other: 'Import the downloaded .cer file as a Trusted Root CA in your operating system or browser certificate store.',
+      other: 'Windows: Double-click the .cer file → Install Certificate → do NOT use "Automatically select"! Choose "Place all certificates in the following store" → "Trusted Root Certification Authorities", then fully close and reopen your browser.',
       trust: 'Only install the root certificate on your own devices on a trusted local network, and protect your HA backups.',
       scan: 'Scan this QR code on your tablet (contains only the HTTPS URL — no secrets) and enter the pairing code generated above.',
       bridge: 'Automatic HAOS connection',
@@ -1074,6 +1081,13 @@ export const TRANSLATIONS = {
     vanaheimQuickTempLabel: 'Target Temperature (°C)',
     vanaheimQuickHvacLabel: 'HVAC Mode',
     vanaheimQuickBrightnessLabel: 'Brightness (%)',
+    vanaheimScheduleStart: 'Start at (HH:MM:SS)',
+    vanaheimScheduleEnd: 'End at (HH:MM:SS)',
+    vanaheimWeekdaysLabel: 'Weekdays',
+    vanaheimScheduleRestartNote: 'Compiles to two native HA time triggers — survives Home Assistant restarts.',
+    vanaheimWaitUntilAt: 'Wait until',
+    vanaheimOptional: 'optional',
+    vanaheimWaitUntilRestartHint: 'Tip: Compiles to HA wait_for_trigger. For long overnight schedules, "Schedule (Start → End)" is safer because it survives HA restarts.',
 
     // Hybrid Energy Engine & HA Core Peak Guard YAML Package
     energyEngine: {

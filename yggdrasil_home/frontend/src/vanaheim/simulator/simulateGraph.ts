@@ -270,6 +270,26 @@ function evalDataNode(
       return res
     }
 
+    if (node.type === 'data.time_condition') {
+      const after = String(cfg.after ?? '').trim()
+      const before = String(cfg.before ?? '').trim()
+      const mockClock = rt.options.entityOverrides['clock.now']?.trim()
+      const now = new Date()
+      const curTime =
+        mockClock ||
+        `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
+      let inWindow = true
+      if (after && before) {
+        inWindow = after <= before ? curTime >= after && curTime < before : curTime >= after || curTime < before
+      } else if (after) {
+        inWindow = curTime >= after
+      } else if (before) {
+        inWindow = curTime < before
+      }
+      recordNodeValue(rt, scope, node.id, 'result', inWindow)
+      return inWindow
+    }
+
     if (node.type === 'data.logic') {
       const op = String(cfg.operator ?? 'and')
       const a = toBool(evalInput(rt, scope, node, 'a', visiting).value)
@@ -281,6 +301,26 @@ function evalDataNode(
       }
       recordNodeValue(rt, scope, node.id, 'result', res)
       return res
+    }
+
+    if (node.type === 'data.time_condition') {
+      const after = String(cfg.after ?? '').trim()
+      const before = String(cfg.before ?? '').trim()
+      const mockClock = rt.options.entityOverrides['clock.now']?.trim()
+      const now = new Date()
+      const curTime =
+        mockClock ||
+        `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
+      let inWindow = true
+      if (after && before) {
+        inWindow = after <= before ? curTime >= after && curTime < before : curTime >= after || curTime < before
+      } else if (after) {
+        inWindow = curTime >= after
+      } else if (before) {
+        inWindow = curTime < before
+      }
+      recordNodeValue(rt, scope, node.id, 'result', inWindow)
+      return inWindow
     }
 
     if (node.type === 'data.math') {
@@ -305,6 +345,26 @@ function evalDataNode(
       }
       recordNodeValue(rt, scope, node.id, 'result', res)
       return res
+    }
+
+    if (node.type === 'data.time_condition') {
+      const after = String(cfg.after ?? '').trim()
+      const before = String(cfg.before ?? '').trim()
+      const mockClock = rt.options.entityOverrides['clock.now']?.trim()
+      const now = new Date()
+      const curTime =
+        mockClock ||
+        `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
+      let inWindow = true
+      if (after && before) {
+        inWindow = after <= before ? curTime >= after && curTime < before : curTime >= after || curTime < before
+      } else if (after) {
+        inWindow = curTime >= after
+      } else if (before) {
+        inWindow = curTime < before
+      }
+      recordNodeValue(rt, scope, node.id, 'result', inWindow)
+      return inWindow
     }
 
     return true
@@ -565,6 +625,25 @@ function executeChain(
       continue
     }
 
+    if (node.type === 'flow.wait_until_time') {
+      const at = String(node.config.at ?? '21:00:00').trim() || '21:00:00'
+      rt.virtualTimeSec += 3600
+      recordNodeValue(rt, scope, node.id, 'until', at)
+      if (
+        !pushStep(rt, scope, node, {
+          incomingEdgeId,
+          status: 'wait',
+          detailNb: `Ventet til klokkeslett ${at}`,
+          detailEn: `Waited until ${at}`,
+          evaluatedValues: { at },
+        })
+      ) {
+        return
+      }
+      current = getNextExec(scope, node.id, 'exec_out')
+      continue
+    }
+
     if (node.type === 'var.set') {
       const varName = String(node.config.varName ?? '').trim()
       const valIn = evalInput(rt, scope, node, 'value', new Set())
@@ -794,8 +873,13 @@ export function simulateVanaheimGraph(graph: VanaheimGraph, options: SimulationO
     return def?.category === 'trigger' || (n.type === 'raw.yaml' && n.config.role === 'trigger')
   })
 
+  const rawTriggerSel = options.triggerNodeId ?? ''
+  const [selectedBaseId, selectedPort] = rawTriggerSel.includes(':')
+    ? rawTriggerSel.split(':')
+    : [rawTriggerSel, '']
+
   const activeTrigger =
-    (options.triggerNodeId ? triggers.find((t) => t.id === options.triggerNodeId) : undefined) ?? triggers[0]
+    (selectedBaseId ? triggers.find((t) => t.id === selectedBaseId) : undefined) ?? triggers[0]
 
   const virtualEntities: Record<string, { state: string; attributes: Record<string, unknown> }> = {}
   for (const [id, entity] of Object.entries(options.states)) {
@@ -850,16 +934,34 @@ export function simulateVanaheimGraph(graph: VanaheimGraph, options: SimulationO
   }
 
   if (activeTrigger) {
+    const startHandle =
+      activeTrigger.type === 'trigger.schedule'
+        ? selectedPort === 'end'
+          ? 'end_out'
+          : 'start_out'
+        : 'exec_out'
+    const schedSuffixNb =
+      activeTrigger.type === 'trigger.schedule'
+        ? startHandle === 'end_out'
+          ? ` (Slutt ${String(activeTrigger.config.endAt ?? '')})`
+          : ` (Start ${String(activeTrigger.config.startAt ?? '')})`
+        : ''
+    const schedSuffixEn =
+      activeTrigger.type === 'trigger.schedule'
+        ? startHandle === 'end_out'
+          ? ` (End ${String(activeTrigger.config.endAt ?? '')})`
+          : ` (Start ${String(activeTrigger.config.startAt ?? '')})`
+        : ''
     recordNodeValue(rt, scope, activeTrigger.id, 'fired', true)
     pushStep(rt, scope, activeTrigger, {
       status: 'trigger',
-      detailNb: `Trigger utløst (${activeTrigger.label || activeTrigger.id})`,
-      detailEn: `Trigger fired (${activeTrigger.label || activeTrigger.id})`,
+      detailNb: `Trigger utløst (${activeTrigger.label || activeTrigger.id}${schedSuffixNb})`,
+      detailEn: `Trigger fired (${activeTrigger.label || activeTrigger.id}${schedSuffixEn})`,
       evaluatedValues: triggerEntityId
         ? { entity_id: triggerEntityId, state: triggerNewState }
         : { fired: true },
     })
-    executeChain(rt, scope, getNextExec(scope, activeTrigger.id, 'exec_out'))
+    executeChain(rt, scope, getNextExec(scope, activeTrigger.id, startHandle))
   }
 
   return {

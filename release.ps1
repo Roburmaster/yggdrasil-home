@@ -15,6 +15,7 @@ $frontendDir = Join-Path $root "yggdrasil_home\frontend"
 $configFile = Join-Path $root "yggdrasil_home\config.yaml"
 $serverFile = Join-Path $root "yggdrasil_home\server\index.mjs"
 $readmeFile = Join-Path $root "README.md"
+$changelogFile = Join-Path $root "yggdrasil_home\CHANGELOG.md"
 
 Write-Host "1/6 Verifiserer TypeScript, enhetstester + Vite-bygg..." -ForegroundColor Cyan
 npm test --prefix $frontendDir
@@ -77,7 +78,25 @@ Set-Content -Path $serverFile -Value $serverSrc -NoNewline
 $readmeSrc = Get-Content -Path $readmeFile -Raw
 $readmeSrc = $readmeSrc -replace '(\*\*Current Release:\*\*\s*`)[^`]+(`)', "`${1}$nextVersion`${2}"
 Set-Content -Path $readmeFile -Value $readmeSrc -NoNewline
-Write-Host "    Ny synkronisert versjon: v$nextVersion" -ForegroundColor Green
+
+if (Test-Path $changelogFile) {
+  $today = Get-Date -Format "yyyy-MM-dd"
+  $changelogSrc = Get-Content -Path $changelogFile -Raw
+  if ($changelogSrc -notmatch "(?m)^## v$([regex]::Escape($nextVersion))\b") {
+    if ($changelogSrc -match "(?m)^## Unreleased\r?\n") {
+      $changelogSrc = $changelogSrc -replace "(?m)^## Unreleased\r?\n", "## v$nextVersion ($today)`r`n"
+    } else {
+      $newEntry = "## v$nextVersion ($today)`r`n`r`n### Changed`r`n- $Message`r`n`r`n---`r`n`r`n"
+      if ($changelogSrc -match "(?m)^---\r?\n\r?\n") {
+        $changelogSrc = [regex]::Replace($changelogSrc, "(?m)^---\r?\n\r?\n", "---`r`n`r`n$newEntry", 1)
+      } else {
+        $changelogSrc = "$newEntry$changelogSrc"
+      }
+    }
+    Set-Content -Path $changelogFile -Value $changelogSrc -NoNewline
+  }
+}
+Write-Host "    Ny synkronisert versjon: v$nextVersion (inkl. CHANGELOG.md)" -ForegroundColor Green
 
 Write-Host "5/6 Committer endringer lokalt..." -ForegroundColor Cyan
 git -C $root add -A

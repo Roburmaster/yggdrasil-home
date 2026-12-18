@@ -48,6 +48,26 @@ const YAML_STRINGIFY_OPTS = {
 const MAX_MACRO_DEPTH = 8
 const VALID_VAR_RE = /^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/
 
+const VALID_WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
+
+function normalizeWeekdays(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [...VALID_WEEKDAYS]
+  const set = new Set(VALID_WEEKDAYS)
+  const filtered = raw.map((d) => String(d).toLowerCase()).filter((d) => set.has(d as (typeof VALID_WEEKDAYS)[number]))
+  return filtered.length > 0 ? filtered : [...VALID_WEEKDAYS]
+}
+
+function buildTimeConditionObject(cfg: Record<string, unknown>): Record<string, unknown> {
+  const obj: Record<string, unknown> = { condition: 'time' }
+  const after = String(cfg.after ?? '').trim()
+  const before = String(cfg.before ?? '').trim()
+  if (after) obj.after = after
+  if (before) obj.before = before
+  const weekdays = normalizeWeekdays(cfg.weekdays)
+  if (weekdays.length < 7) obj.weekday = weekdays
+  return obj
+}
+
 function pinKey(nodeId: string, handleId: string): string {
   return `${nodeId}::${handleId}`
 }
@@ -309,6 +329,21 @@ function evaluateDataNode(
       const left = isNumericOp ? coerceExpressionAsNumber(rawA) : rawA
       const right = isNumericOp ? coerceExpressionAsNumber(rawB) : rawB
       return { jinja: `(${left} ${safeOp} ${right})`, isStatic: false }
+    }
+
+    if (node.type === 'data.time_condition') {
+      const after = String(cfg.after ?? '').trim()
+      const before = String(cfg.before ?? '').trim()
+      const nowTime = "now().strftime('%H:%M:%S')"
+      if (after && before) {
+        if (after <= before) {
+          return { jinja: `(${nowTime} >= ${escapeJinjaString(after)} and ${nowTime} < ${escapeJinjaString(before)})`, isStatic: false }
+        }
+        return { jinja: `(${nowTime} >= ${escapeJinjaString(after)} or ${nowTime} < ${escapeJinjaString(before)})`, isStatic: false }
+      }
+      if (after) return { jinja: `(${nowTime} >= ${escapeJinjaString(after)})`, isStatic: false }
+      if (before) return { jinja: `(${nowTime} < ${escapeJinjaString(before)})`, isStatic: false }
+      return { jinja: 'true', isStatic: false }
     }
 
     if (node.type === 'data.logic') {
@@ -897,6 +932,12 @@ function compileExecChain(
         ifList = rawParsed.ok
           ? [rawParsed.value as Record<string, unknown>]
           : [{ condition: 'template', value_template: '{{ false }}' }]
+      } else if (sourceRawCond && sourceRawCond.type === 'data.time_condition') {
+        const timeCondObj = buildTimeConditionObject(sourceRawCond.config)
+        const override = sourceRawCond.yamlOverride?.enabled
+          ? validateYamlFragment(sourceRawCond.yamlOverride.raw, 'mapping')
+          : null
+        ifList = [override && override.ok ? (override.value as Record<string, unknown>) : timeCondObj]
       } else if (condInput) {
         ifList = [{ condition: 'template', value_template: `{{ ${condInput.jinja} }}` }]
       } else {
@@ -1185,6 +1226,28 @@ function compileExecChain(
       continue
     }
 
+    // 6b. Wait Until Clock Time (In -> Next)
+    if (node.type === 'flow.wait_until_time') {
+      const cfg = node.config
+      const at = String(cfg.at ?? '').trim() || '21:00:00'
+      const timeout = String(cfg.timeout ?? '').trim()
+      const step: Record<string, unknown> = {
+        wait_for_trigger: [{ trigger: 'time', at }],
+      }
+      if (timeout) {
+        step.timeout = timeout
+        step.continue_on_timeout = cfg.continueOnTimeout !== false
+      }
+      const generatedYaml = formatYaml(step)
+      const override = recordNodeYaml(ctx, node, 'action', generatedYaml, 'mapping')
+      const finalStep = (override.overriddenValue as Record<string, unknown>) ?? step
+      recordPath(ctx, node.id, [...basePath, result.length])
+      result.push(finalStep)
+      currentId = getNextExecNodeId(ctx, node.id, 'exec_out')
+      activePath = nextActive
+      continue
+    }
+
     // 7. Macro Call (inline subgraph)
     if (node.type === 'macro.call') {
       const steps = compileMacroCall(ctx, node)
@@ -1283,6 +1346,30 @@ function buildPerNodeYamlForRemainingNodes(ctx: CompileContext) {
         timeout: String(node.config.timeout ?? '00:05:00'),
       })
       recordNodeYaml(ctx, node, 'action', generatedYaml, 'mapping_or_list')
+      continue
+    }
+
+    if (node.type === 'flow.wait_until_time') {
+      const at = String(node.config.at ?? '').trim() || '21:00:00'
+      const generatedYaml = formatYaml({ wait_for_trigger: [{ trigger: 'time', at }] })
+      recordNodeYaml(ctx, node, 'action', generatedYaml, 'mapping')
+      continue
+    }
+
+    if (node.type === 'data.time_condition') {
+      const generatedYaml = formatYaml(buildTimeConditionObject(node.config))
+      recordNodeYaml(ctx, node, 'condition', generatedYaml, 'mapping')
+      continue
+    }
+
+    if (node.type === 'trigger.schedule') {
+      const startAt = String(node.config.startAt ?? '19:00:00').trim() || '19:00:00'
+      const endAt = String(node.config.endAt ?? '07:00:00').trim() || '07:00:00'
+      const generatedYaml = formatYaml([
+        { trigger: 'time', at: startAt, id: `trg_${node.id}_start` },
+        { trigger: 'time', at: endAt, id: `trg_${node.id}_end` },
+      ])
+      recordNodeYaml(ctx, node, 'trigger', generatedYaml, 'mapping_or_list')
       continue
     }
 
@@ -1419,24 +1506,78 @@ export function compileVanaheimGraph(graph: VanaheimGraph): CompiledGraphResult 
       messageEn: 'The graph has no active triggers yet.',
     })
   } else {
-    const targets = activeTriggers.map((t) => getNextExecNodeId(ctx, t.id, 'exec_out'))
+    type TriggerEntry = {
+      node: VanaheimNode
+      trgId: string
+      handleId: string
+      extraConditions?: Record<string, unknown>[]
+      buildObj: (withId: boolean) => Record<string, unknown>
+    }
+
+    const entries: TriggerEntry[] = []
+    for (const t of activeTriggers) {
+      const safeId = t.id.replace(/[^a-z0-9_]/gi, '_')
+      if (t.type === 'trigger.schedule') {
+        const startAt = String(t.config.startAt ?? '').trim() || '19:00:00'
+        const endAt = String(t.config.endAt ?? '').trim() || '07:00:00'
+        const weekdays = normalizeWeekdays(t.config.weekdays)
+        const weekdayCond = weekdays.length < 7 ? [{ condition: 'time', weekday: weekdays }] : undefined
+        const startId = `trg_${safeId}_start`
+        const endId = `trg_${safeId}_end`
+        const generatedPair = [
+          { trigger: 'time', at: startAt, id: startId },
+          { trigger: 'time', at: endAt, id: endId },
+        ]
+        const override = recordNodeYaml(ctx, t, 'trigger', formatYaml(generatedPair), 'mapping_or_list')
+        const effectivePair = override.overriddenValue
+          ? Array.isArray(override.overriddenValue)
+            ? (override.overriddenValue as Record<string, unknown>[])
+            : [override.overriddenValue as Record<string, unknown>]
+          : generatedPair
+
+        entries.push({
+          node: t,
+          trgId: startId,
+          handleId: 'start_out',
+          extraConditions: weekdayCond,
+          buildObj: () => ({ ...(effectivePair[0] ?? generatedPair[0]), id: startId }),
+        })
+        entries.push({
+          node: t,
+          trgId: endId,
+          handleId: 'end_out',
+          extraConditions: weekdayCond,
+          buildObj: () => ({ ...(effectivePair[1] ?? generatedPair[1]), id: endId }),
+        })
+      } else {
+        const trgId = `trg_${safeId}`
+        entries.push({
+          node: t,
+          trgId,
+          handleId: 'exec_out',
+          buildObj: (withId) => buildTriggerObject(ctx, t, withId ? trgId : undefined),
+        })
+      }
+    }
+
+    const targets = entries.map((e) => getNextExecNodeId(ctx, e.node.id, e.handleId))
     const uniqueConnectedTargets = new Set(targets.filter((t): t is string => Boolean(t)))
-    const needsChoose = activeTriggers.length > 1 && uniqueConnectedTargets.size > 1
+    const hasScheduleOrFilter = entries.some((e) => e.node.type === 'trigger.schedule' || Boolean(e.extraConditions))
+    const needsChoose = (entries.length > 1 && uniqueConnectedTargets.size > 1) || hasScheduleOrFilter
 
     if (needsChoose) {
       const chooseBranches: Record<string, unknown>[] = []
-      activeTriggers.forEach((triggerNode, idx) => {
-        const trgId = `trg_${triggerNode.id.replace(/[^a-z0-9_]/gi, '_')}`
-        const trgObj = buildTriggerObject(ctx, triggerNode, trgId)
+      entries.forEach((entry, idx) => {
+        const trgObj = entry.buildObj(true)
         triggers.push(trgObj)
-        recordPath(ctx, triggerNode.id, ['triggers', idx])
+        recordPath(ctx, entry.node.id, ['triggers', idx])
 
-        const targetId = getNextExecNodeId(ctx, triggerNode.id, 'exec_out')
+        const targetId = getNextExecNodeId(ctx, entry.node.id, entry.handleId)
         const branchIdx = chooseBranches.length
         const seq = compileExecChain(ctx, targetId, ['actions', 0, 'choose', branchIdx, 'sequence'], new Set())
         if (seq.length > 0) {
           chooseBranches.push({
-            conditions: [{ condition: 'trigger', id: trgId }],
+            conditions: [{ condition: 'trigger', id: entry.trgId }, ...(entry.extraConditions ?? [])],
             sequence: seq,
           })
         }
@@ -1445,10 +1586,10 @@ export function compileVanaheimGraph(graph: VanaheimGraph): CompiledGraphResult 
         actions = [{ choose: chooseBranches }]
       }
     } else {
-      activeTriggers.forEach((triggerNode, idx) => {
-        const trgObj = buildTriggerObject(ctx, triggerNode)
+      entries.forEach((entry, idx) => {
+        const trgObj = entry.buildObj(false)
         triggers.push(trgObj)
-        recordPath(ctx, triggerNode.id, ['triggers', idx])
+        recordPath(ctx, entry.node.id, ['triggers', idx])
       })
       const sharedTarget = targets.find((t): t is string => Boolean(t)) ?? null
       actions = compileExecChain(ctx, sharedTarget, ['actions'], new Set())

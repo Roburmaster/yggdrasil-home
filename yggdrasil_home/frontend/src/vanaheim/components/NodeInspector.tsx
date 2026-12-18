@@ -541,6 +541,76 @@ export function NodeInspector({
               </div>
             )}
 
+            {/* Trigger: Schedule (Start -> End) */}
+            {selectedNode.type === 'trigger.schedule' && (() => {
+              const allDays = [
+                { id: 'mon', nb: 'Man', en: 'Mon' },
+                { id: 'tue', nb: 'Tir', en: 'Tue' },
+                { id: 'wed', nb: 'Ons', en: 'Wed' },
+                { id: 'thu', nb: 'Tor', en: 'Thu' },
+                { id: 'fri', nb: 'Fre', en: 'Fri' },
+                { id: 'sat', nb: 'Lør', en: 'Sat' },
+                { id: 'sun', nb: 'Søn', en: 'Sun' },
+              ]
+              const activeDays = Array.isArray(selectedNode.config.weekdays)
+                ? (selectedNode.config.weekdays as string[])
+                : allDays.map((d) => d.id)
+              const toggleDay = (id: string) => {
+                const next = activeDays.includes(id)
+                  ? activeDays.filter((d) => d !== id)
+                  : [...activeDays, id]
+                if (next.length > 0) setConfig({ weekdays: next })
+              }
+              return (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                        {t.vanaheimScheduleStart}
+                      </label>
+                      <input
+                        value={String(selectedNode.config.startAt ?? '19:00:00')}
+                        placeholder="19:00:00"
+                        onChange={(e) => setConfig({ startAt: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                        {t.vanaheimScheduleEnd}
+                      </label>
+                      <input
+                        value={String(selectedNode.config.endAt ?? '07:00:00')}
+                        placeholder="07:00:00"
+                        onChange={(e) => setConfig({ endAt: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-medium text-slate-400">{t.vanaheimWeekdaysLabel}</div>
+                    <div className="flex flex-wrap gap-1">
+                      {allDays.map((d) => (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => toggleDay(d.id)}
+                          className={`px-2 py-1 rounded text-[10px] font-semibold cursor-pointer ${
+                            activeDays.includes(d.id)
+                              ? 'bg-rose-500/25 border border-rose-400/50 text-rose-100'
+                              : 'bg-slate-900 border border-slate-800 text-slate-500'
+                          }`}
+                        >
+                          {lang === 'nb' ? d.nb : d.en}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-emerald-300/90 leading-relaxed">{t.vanaheimScheduleRestartNote}</p>
+                </>
+              )
+            })()}
+
             {/* Trigger: Event */}
             {selectedNode.type === 'trigger.event' && (
               <>
@@ -875,6 +945,37 @@ export function NodeInspector({
               </>
             )}
 
+            {/* Flow: Wait Until Clock Time */}
+            {selectedNode.type === 'flow.wait_until_time' && (
+              <>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                    {t.vanaheimWaitUntilAt} (HH:MM:SS)
+                  </label>
+                  <input
+                    value={String(selectedNode.config.at ?? '21:00:00')}
+                    placeholder="21:00:00"
+                    onChange={(e) => setConfig({ at: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                    timeout ({t.vanaheimOptional})
+                  </label>
+                  <input
+                    value={String(selectedNode.config.timeout ?? '')}
+                    placeholder="04:00:00"
+                    onChange={(e) => setConfig({ timeout: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                  />
+                </div>
+                <p className="p-2 rounded-lg bg-amber-950/35 border border-amber-500/30 text-[11px] text-amber-200 leading-relaxed">
+                  {t.vanaheimWaitUntilRestartHint}
+                </p>
+              </>
+            )}
+
             {/* Variables: Get / Set */}
             {(selectedNode.type === 'var.get' || selectedNode.type === 'var.set') && (
               <>
@@ -1028,6 +1129,71 @@ export function NodeInspector({
                 </div>
               </>
             )}
+
+            {/* Data: Time Window Condition */}
+            {selectedNode.type === 'data.time_condition' && (() => {
+              const allDays = [
+                { id: 'mon', nb: 'Man', en: 'Mon' },
+                { id: 'tue', nb: 'Tir', en: 'Tue' },
+                { id: 'wed', nb: 'Ons', en: 'Wed' },
+                { id: 'thu', nb: 'Tor', en: 'Thu' },
+                { id: 'fri', nb: 'Fre', en: 'Fri' },
+                { id: 'sat', nb: 'Lør', en: 'Sat' },
+                { id: 'sun', nb: 'Søn', en: 'Sun' },
+              ]
+              const activeDays = Array.isArray(selectedNode.config.weekdays)
+                ? (selectedNode.config.weekdays as string[])
+                : allDays.map((d) => d.id)
+              const toggleDay = (id: string) => {
+                const next = activeDays.includes(id)
+                  ? activeDays.filter((d) => d !== id)
+                  : [...activeDays, id]
+                if (next.length > 0) setConfig({ weekdays: next })
+              }
+              return (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-400 mb-1">after (Fra kl.)</label>
+                      <input
+                        value={String(selectedNode.config.after ?? '19:00:00')}
+                        placeholder="19:00:00"
+                        onChange={(e) => setConfig({ after: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-400 mb-1">before (Til kl.)</label>
+                      <input
+                        value={String(selectedNode.config.before ?? '07:00:00')}
+                        placeholder="07:00:00"
+                        onChange={(e) => setConfig({ before: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-medium text-slate-400">{t.vanaheimWeekdaysLabel}</div>
+                    <div className="flex flex-wrap gap-1">
+                      {allDays.map((d) => (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => toggleDay(d.id)}
+                          className={`px-2 py-1 rounded text-[10px] font-semibold cursor-pointer ${
+                            activeDays.includes(d.id)
+                              ? 'bg-emerald-500/25 border border-emerald-400/50 text-emerald-100'
+                              : 'bg-slate-900 border border-slate-800 text-slate-500'
+                          }`}
+                        >
+                          {lang === 'nb' ? d.nb : d.en}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )
+            })()}
 
             {/* Data: Logic */}
             {selectedNode.type === 'data.logic' && (

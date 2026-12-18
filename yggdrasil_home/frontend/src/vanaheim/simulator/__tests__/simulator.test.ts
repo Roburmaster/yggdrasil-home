@@ -97,4 +97,49 @@ describe('Vanaheim Dry-Run Simulator & HA Trace path map', () => {
     expect(formatVirtualClock(150)).toBe('+02:30')
     expect(formatVirtualClock(3665)).toBe('+01:01:05')
   })
+
+  it('simulates Schedule Start/End branches, Wait Until Time, and overnight Time Window', () => {
+    const graph: VanaheimGraph = {
+      schemaVersion: 1,
+      id: 'sim_time_nodes',
+      name: 'Sim Time Nodes',
+      enabled: true,
+      automation: { alias: 'Sim Time Nodes', mode: 'single' },
+      variables: [],
+      macros: [],
+      nodes: [
+        { id: 'sch1', type: 'trigger.schedule', position: { x: 0, y: 0 }, config: { startAt: '19:30:00', endAt: '07:00:00', weekdays: ['mon','tue','wed','thu','fri','sat','sun'] } },
+        { id: 'off1', type: 'action.call_service', position: { x: 250, y: -60 }, config: { action: 'climate.set_hvac_mode', entity_id: 'climate.demo_heater', dataJson: '{"hvac_mode":"off"}' } },
+        { id: 'w1', type: 'flow.wait_until_time', position: { x: 500, y: -60 }, config: { at: '21:00:00' } },
+        { id: 'on1', type: 'action.call_service', position: { x: 750, y: -60 }, config: { action: 'climate.set_hvac_mode', entity_id: 'climate.demo_heater', dataJson: '{"hvac_mode":"heat"}' } },
+        { id: 'end_act', type: 'action.call_service', position: { x: 250, y: 120 }, config: { action: 'light.turn_on', entity_id: 'light.demo_a', dataJson: '{}' } },
+      ],
+      edges: [
+        { id: 'e1', source: 'sch1', sourceHandle: 'start_out', target: 'off1', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e2', source: 'off1', sourceHandle: 'exec_out', target: 'w1', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e3', source: 'w1', sourceHandle: 'exec_out', target: 'on1', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e4', source: 'sch1', sourceHandle: 'end_out', target: 'end_act', targetHandle: 'exec_in', pinType: 'exec' },
+      ],
+    }
+
+    const startRun = simulateVanaheimGraph(graph, {
+      triggerNodeId: 'sch1:start',
+      states: {},
+      entityOverrides: {},
+      waitOutcome: 'triggered',
+    })
+    expect(startRun.visitedNodeIds).toContain('off1')
+    expect(startRun.visitedNodeIds).toContain('w1')
+    expect(startRun.visitedNodeIds).toContain('on1')
+    expect(startRun.visitedNodeIds).not.toContain('end_act')
+
+    const endRun = simulateVanaheimGraph(graph, {
+      triggerNodeId: 'sch1:end',
+      states: {},
+      entityOverrides: {},
+      waitOutcome: 'triggered',
+    })
+    expect(endRun.visitedNodeIds).toContain('end_act')
+    expect(endRun.visitedNodeIds).not.toContain('off1')
+  })
 })

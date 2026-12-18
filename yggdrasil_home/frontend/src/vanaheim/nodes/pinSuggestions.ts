@@ -145,16 +145,29 @@ export function getPinDropSuggestions(ctx: PinDropContext): PinDropSuggestion[] 
     const isRecommended =
       (ctx.fromPinType === 'exec' &&
         ctx.fromDirection === 'out' &&
-        ['action.call_service', 'flow.branch', 'action.delay', 'flow.wait_for_trigger', 'flow.switch', 'flow.sequence'].includes(
-          def.type
-        )) ||
+        [
+          'action.call_service',
+          'flow.branch',
+          'flow.wait_until_time',
+          'action.delay',
+          'flow.wait_for_trigger',
+          'flow.switch',
+          'flow.sequence',
+        ].includes(def.type)) ||
       (ctx.fromPinType === 'exec' &&
         ctx.fromDirection === 'in' &&
-        ['trigger.time', 'trigger.virtual_button', 'trigger.state', 'trigger.numeric_state', 'flow.branch', 'flow.wait_for_trigger'].includes(
-          def.type
-        )) ||
+        [
+          'trigger.schedule',
+          'trigger.time',
+          'trigger.virtual_button',
+          'trigger.state',
+          'trigger.numeric_state',
+          'flow.branch',
+          'flow.wait_until_time',
+          'flow.wait_for_trigger',
+        ].includes(def.type)) ||
       (ctx.fromPinType === 'boolean' &&
-        ['flow.branch', 'data.logic', 'data.compare'].includes(def.type)) ||
+        ['flow.branch', 'data.time_condition', 'data.logic', 'data.compare'].includes(def.type)) ||
       ((ctx.fromPinType === 'number' || ctx.fromPinType === 'any') &&
         ['data.compare', 'data.math', 'var.set', 'ha.helper_set', 'flow.switch', 'data.get_state'].includes(def.type))
 

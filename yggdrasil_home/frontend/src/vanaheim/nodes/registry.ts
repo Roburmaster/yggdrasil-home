@@ -168,6 +168,23 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
     ],
   },
   {
+    type: 'trigger.schedule',
+    category: 'trigger',
+    titleNb: 'Tidsplan (Fra → Til)',
+    titleEn: 'Schedule (Start → End)',
+    subtitleNb: 'Start kl. X og slutt kl. Z (overlever HA-omstart)',
+    subtitleEn: 'Start at X and end at Z (survives HA restarts)',
+    defaultConfig: () => ({
+      startAt: '19:00:00',
+      endAt: '07:00:00',
+      weekdays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
+    }),
+    getPins: () => [
+      { id: 'start_out', labelNb: 'Ved start', labelEn: 'On Start', type: 'exec', direction: 'out' },
+      { id: 'end_out', labelNb: 'Ved slutt', labelEn: 'On End', type: 'exec', direction: 'out' },
+    ],
+  },
+  {
     type: 'trigger.event',
     category: 'trigger',
     titleNb: 'HA-hendelse',
@@ -366,6 +383,23 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
       { id: 'timeout_out', labelNb: 'Tidsavbrudd', labelEn: 'Timed Out', type: 'exec', direction: 'out' },
     ],
   },
+  {
+    type: 'flow.wait_until_time',
+    category: 'flow',
+    titleNb: 'Vent til klokkeslett',
+    titleEn: 'Wait Until Time',
+    subtitleNb: 'Pauser kjeden frem til et klokkeslett (Inn → Neste)',
+    subtitleEn: 'Pauses flow until a specific clock time (In → Next)',
+    defaultConfig: () => ({
+      at: '21:00:00',
+      timeout: '',
+      continueOnTimeout: true,
+    }),
+    getPins: () => [
+      { id: 'exec_in', labelNb: 'Inn', labelEn: 'In', type: 'exec', direction: 'in' },
+      { id: 'exec_out', labelNb: 'Neste', labelEn: 'Next', type: 'exec', direction: 'out' },
+    ],
+  },
 
   // === PURE DATA / LOGIC ===
   {
@@ -399,6 +433,22 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
       { id: 'a', labelNb: 'A', labelEn: 'A', type: 'any', direction: 'in' },
       { id: 'b', labelNb: 'B', labelEn: 'B', type: 'any', direction: 'in' },
       { id: 'result', labelNb: 'Resultat', labelEn: 'Result', type: 'boolean', direction: 'out' },
+    ],
+  },
+  {
+    type: 'data.time_condition',
+    category: 'data',
+    titleNb: 'Er i tidsvindu?',
+    titleEn: 'In Time Window?',
+    subtitleNb: 'Sann når klokken er mellom Fra og Til (til If / Else)',
+    subtitleEn: 'True when current time is between After and Before',
+    defaultConfig: () => ({
+      after: '19:00:00',
+      before: '07:00:00',
+      weekdays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
+    }),
+    getPins: () => [
+      { id: 'result', labelNb: 'I tidsvindu', labelEn: 'In Window', type: 'boolean', direction: 'out' },
     ],
   },
   {

@@ -72,6 +72,8 @@ function summarizeNodeConfig(node: VanaheimNode, pinCtx: NodePinContext): string
     }
     case 'trigger.time':
       return `@ ${String(cfg.at ?? '07:00:00')}`
+    case 'trigger.schedule':
+      return `${String(cfg.startAt ?? '19:00:00').slice(0, 5)} → ${String(cfg.endAt ?? '07:00:00').slice(0, 5)}`
     case 'trigger.event':
       return String(cfg.event_type ?? '').trim() || 'event'
     case 'trigger.virtual_button': {
@@ -87,6 +89,8 @@ function summarizeNodeConfig(node: VanaheimNode, pinCtx: NodePinContext): string
     }
     case 'data.compare':
       return `A ${String(cfg.operator ?? '>')} ${String(cfg.fallbackB ?? 'B')}`
+    case 'data.time_condition':
+      return `${String(cfg.after ?? '19:00:00').slice(0, 5)} – ${String(cfg.before ?? '07:00:00').slice(0, 5)}`
     case 'data.logic':
       return String(cfg.operator ?? 'and').toUpperCase()
     case 'data.math':
@@ -113,6 +117,8 @@ function summarizeNodeConfig(node: VanaheimNode, pinCtx: NodePinContext): string
       const timeout = String(cfg.timeout ?? '').trim()
       return timeout ? `${target} · ⏱ ${timeout}` : target
     }
+    case 'flow.wait_until_time':
+      return `⏱ → ${String(cfg.at ?? '21:00:00').slice(0, 5)}`
     case 'action.call_service': {
       const act = String(cfg.action ?? '').trim() || 'action'
       const ent = String(cfg.entity_id ?? '').trim()

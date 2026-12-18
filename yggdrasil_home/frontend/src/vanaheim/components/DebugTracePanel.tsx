@@ -308,11 +308,22 @@ export function DebugTracePanel({
                   className="w-full px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-slate-100"
                 >
                   {triggers.length === 0 && <option value="">—</option>}
-                  {triggers.map((tr) => (
-                    <option key={tr.id} value={tr.id}>
-                      {tr.label || tr.id}
-                    </option>
-                  ))}
+                  {triggers.flatMap((tr) =>
+                    tr.type === 'trigger.schedule'
+                      ? [
+                          <option key={`${tr.id}:start`} value={`${tr.id}:start`}>
+                            {tr.label || tr.id} · Start ({String(tr.config.startAt ?? '').slice(0, 5)})
+                          </option>,
+                          <option key={`${tr.id}:end`} value={`${tr.id}:end`}>
+                            {tr.label || tr.id} · {lang === 'nb' ? 'Slutt' : 'End'} ({String(tr.config.endAt ?? '').slice(0, 5)})
+                          </option>,
+                        ]
+                      : [
+                          <option key={tr.id} value={tr.id}>
+                            {tr.label || tr.id}
+                          </option>,
+                        ]
+                  )}
                 </select>
               </div>
               <div>

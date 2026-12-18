@@ -5,6 +5,19 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## Unreleased
+
+### Added
+- **Vanaheim Schedule Node (`trigger.schedule` — Start → End):** Single Blueprint node with `Start at` and `End at` times plus optional weekday toggles and two exec outputs (`On Start` / `On End`); compiles to two native HA `time` triggers with `choose:` so schedules survive Home Assistant restarts.
+- **Vanaheim Wait Until Time Node (`flow.wait_until_time`):** Execution-flow node with both `In` and `Next` pins to chain time-based pauses directly (`action → wait until HH:MM → next action`) via HA `wait_for_trigger`.
+- **Vanaheim Time Window Condition Node (`data.time_condition`):** Pure `boolean` node (`after`, `before`, optional `weekdays`) that wires straight into `Branch (If / Else)` and compiles to native HA `condition: time`.
+- **Automated Release Changelog:** `release.ps1` now automatically promotes `## Unreleased` (or prepends a new dated release section) in `yggdrasil_home/CHANGELOG.md` on every release.
+
+### Improved
+- **Windows Certificate Trust Guide:** Clarified in `HA Setup` (`NO`/`EN`) not to use Windows' automatic store selection — select *Trusted Root Certification Authorities* manually and restart the browser.
+
+---
+
 ## v0.1.0-alpha.9 (2026-12-18)
 
 ### Added

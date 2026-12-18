@@ -278,4 +278,85 @@ describe('Vanaheim HA-YAML compiler & validator', () => {
       expect(res.hasErrors).toBe(false)
     }
   })
+
+  it('compiles Schedule (Start -> End), Wait Until Time, and Time Window Condition natively', () => {
+    const scheduleGraph: VanaheimGraph = {
+      schemaVersion: 1,
+      id: 'sched_heater',
+      name: 'Schedule Heater',
+      enabled: true,
+      automation: { alias: 'Schedule Heater', mode: 'single' },
+      variables: [],
+      macros: [],
+      nodes: [
+        {
+          id: 'sch1',
+          type: 'trigger.schedule',
+          position: { x: 0, y: 0 },
+          config: { startAt: '19:30:00', endAt: '07:00:00', weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'] },
+        },
+        {
+          id: 'off1',
+          type: 'action.call_service',
+          position: { x: 300, y: -60 },
+          config: { action: 'climate.set_hvac_mode', entity_id: 'climate.demo_heater', dataJson: '{"hvac_mode":"off"}' },
+        },
+        {
+          id: 'wait1',
+          type: 'flow.wait_until_time',
+          position: { x: 600, y: -60 },
+          config: { at: '21:00:00', timeout: '', continueOnTimeout: true },
+        },
+        {
+          id: 'on1',
+          type: 'action.call_service',
+          position: { x: 300, y: 120 },
+          config: { action: 'climate.set_hvac_mode', entity_id: 'climate.demo_heater', dataJson: '{"hvac_mode":"heat"}' },
+        },
+      ],
+      edges: [
+        { id: 'e1', source: 'sch1', sourceHandle: 'start_out', target: 'off1', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e2', source: 'off1', sourceHandle: 'exec_out', target: 'wait1', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e3', source: 'sch1', sourceHandle: 'end_out', target: 'on1', targetHandle: 'exec_in', pinType: 'exec' },
+      ],
+    }
+
+    const res = compileVanaheimGraph(scheduleGraph)
+    expect(res.hasErrors).toBe(false)
+    expect(res.yaml).toContain('at: 19:30:00')
+    expect(res.yaml).toContain('at: 07:00:00')
+    expect(res.yaml).toContain('id: trg_sch1_start')
+    expect(res.yaml).toContain('id: trg_sch1_end')
+    expect(res.yaml).toContain('choose:')
+    expect(res.yaml).toContain('weekday:')
+    expect(res.yaml).toContain('wait_for_trigger:')
+    expect(res.yaml).toContain('at: 21:00:00')
+
+    // Time Window wired directly into Branch emits native HA condition: time
+    const branchGraph: VanaheimGraph = {
+      schemaVersion: 1,
+      id: 'time_branch',
+      name: 'Time Branch',
+      enabled: true,
+      automation: { alias: 'Time Branch', mode: 'single' },
+      variables: [],
+      macros: [],
+      nodes: [
+        { id: 't1', type: 'trigger.state', position: { x: 0, y: 0 }, config: { entity_id: 'binary_sensor.demo_motion', to: 'on' } },
+        { id: 'tw1', type: 'data.time_condition', position: { x: 0, y: 180 }, config: { after: '19:30:00', before: '07:00:00', weekdays: ['mon','tue','wed','thu','fri','sat','sun'] } },
+        { id: 'b1', type: 'flow.branch', position: { x: 300, y: 0 }, config: { fallbackCondition: true } },
+        { id: 'a1', type: 'action.call_service', position: { x: 600, y: -60 }, config: { action: 'light.turn_on', entity_id: 'light.demo_a', dataJson: '{}' } },
+      ],
+      edges: [
+        { id: 'e1', source: 't1', sourceHandle: 'exec_out', target: 'b1', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e2', source: 'tw1', sourceHandle: 'result', target: 'b1', targetHandle: 'condition', pinType: 'boolean' },
+        { id: 'e3', source: 'b1', sourceHandle: 'true_out', target: 'a1', targetHandle: 'exec_in', pinType: 'exec' },
+      ],
+    }
+    const bRes = compileVanaheimGraph(branchGraph)
+    expect(bRes.hasErrors).toBe(false)
+    expect(bRes.yaml).toContain('condition: time')
+    expect(bRes.yaml).toContain('after: 19:30:00')
+    expect(bRes.yaml).toContain('before: 07:00:00')
+  })
 })
