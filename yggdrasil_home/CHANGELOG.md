@@ -5,7 +5,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.2-alpha.4 (2026-12-19)
 
 ### Added
 - **Vanaheim Restart-Safe & Always-Enforce Numeric Threshold Modes:** Added a 3-mode **Trigger mode** selector on `Numeric Threshold` (`trigger.numeric_state`) nodes:
