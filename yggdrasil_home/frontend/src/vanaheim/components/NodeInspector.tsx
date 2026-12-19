@@ -528,6 +528,32 @@ export function NodeInspector({
                     className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 font-mono text-[11px]"
                   />
                 </div>
+                {(() => {
+                  const evalMode = String(selectedNode.config.evalMode ?? 'crossing')
+                  return (
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-medium text-slate-400">
+                        {t.vanaheim.numericEvalModeLabel}
+                      </label>
+                      <select
+                        value={evalMode}
+                        onChange={(e) => setConfig({ evalMode: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 text-[11px]"
+                      >
+                        <option value="crossing_and_start">{t.vanaheim.numericEvalCrossingStart}</option>
+                        <option value="always_enforce">{t.vanaheim.numericEvalAlways}</option>
+                        <option value="crossing">{t.vanaheim.numericEvalCrossingOnly}</option>
+                      </select>
+                      <p className="text-[10px] leading-relaxed text-slate-400">
+                        {evalMode === 'always_enforce'
+                          ? t.vanaheim.numericEvalAlwaysHint
+                          : evalMode === 'crossing_and_start'
+                            ? t.vanaheim.numericEvalCrossingStartHint
+                            : t.vanaheim.numericEvalCrossingOnlyHint}
+                      </p>
+                    </div>
+                  )
+                })()}
               </>
             )}
 

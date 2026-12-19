@@ -1625,6 +1625,97 @@ export function compileVanaheimGraph(graph: VanaheimGraph): CompiledGraphResult 
           collectPromotedTimeWaits(getNextExecNodeId(ctx, t.id, 'start_out'))
           collectPromotedTimeWaits(getNextExecNodeId(ctx, t.id, 'end_out'))
         }
+      } else if (
+        t.type === 'trigger.numeric_state' &&
+        !t.yamlOverride?.enabled &&
+        (t.config.evalMode === 'crossing_and_start' || t.config.evalMode === 'always_enforce')
+      ) {
+        const evalMode = String(t.config.evalMode)
+        const entityId = String(t.config.entity_id ?? '').trim()
+        const attr = String(t.config.attribute ?? '').trim()
+        const aboveRaw = String(t.config.above ?? '').trim()
+        const belowRaw = String(t.config.below ?? '').trim()
+        const forDur = String(t.config.forDuration ?? '').trim()
+
+        if (!entityId) {
+          ctx.diagnostics.push({
+            severity: 'error',
+            code: 'MISSING_ENTITY',
+            nodeId: t.id,
+            messageNb: `Numerisk trigger "${t.label || t.id}" mangler entity_id.`,
+            messageEn: `Numeric trigger "${t.label || t.id}" is missing an entity_id.`,
+          })
+        }
+        if (!aboveRaw && !belowRaw) {
+          ctx.diagnostics.push({
+            severity: 'error',
+            code: 'MISSING_THRESHOLD',
+            nodeId: t.id,
+            messageNb: `Numerisk trigger "${t.label || t.id}" må ha enten "over" eller "under".`,
+            messageEn: `Numeric trigger "${t.label || t.id}" requires either "above" or "below".`,
+          })
+        }
+
+        const effectiveEntity = entityId || 'sensor.example'
+        const numCond: Record<string, unknown> = { condition: 'numeric_state', entity_id: effectiveEntity }
+        if (attr) numCond.attribute = attr
+        if (aboveRaw) numCond.above = Number.isFinite(Number(aboveRaw)) ? Number(aboveRaw) : aboveRaw
+        if (belowRaw) numCond.below = Number.isFinite(Number(belowRaw)) ? Number(belowRaw) : belowRaw
+        const condList = aboveRaw || belowRaw ? [numCond] : undefined
+
+        const mainId = `trg_${safeId}`
+        const startId = `trg_${safeId}_ha_start`
+        const startTrg: Record<string, unknown> = { trigger: 'homeassistant', event: 'start', id: startId }
+
+        if (evalMode === 'always_enforce') {
+          const stateTrg: Record<string, unknown> = {
+            trigger: 'state',
+            entity_id: effectiveEntity,
+            id: mainId,
+          }
+          if (attr) stateTrg.attribute = attr
+          if (forDur) stateTrg.for = forDur
+          recordNodeYaml(ctx, t, 'trigger', formatYaml([stateTrg, startTrg]), 'mapping_or_list')
+          entries.push({
+            node: t,
+            trgId: mainId,
+            handleId: 'exec_out',
+            extraConditions: condList,
+            buildObj: () => stateTrg,
+          })
+          entries.push({
+            node: t,
+            trgId: startId,
+            handleId: 'exec_out',
+            extraConditions: condList,
+            buildObj: () => startTrg,
+          })
+        } else {
+          // crossing_and_start: native threshold crossing + HA startup catch-up
+          const numTrg: Record<string, unknown> = {
+            trigger: 'numeric_state',
+            entity_id: effectiveEntity,
+            id: mainId,
+          }
+          if (attr) numTrg.attribute = attr
+          if (aboveRaw) numTrg.above = Number.isFinite(Number(aboveRaw)) ? Number(aboveRaw) : aboveRaw
+          if (belowRaw) numTrg.below = Number.isFinite(Number(belowRaw)) ? Number(belowRaw) : belowRaw
+          if (forDur) numTrg.for = forDur
+          recordNodeYaml(ctx, t, 'trigger', formatYaml([numTrg, startTrg]), 'mapping_or_list')
+          entries.push({
+            node: t,
+            trgId: mainId,
+            handleId: 'exec_out',
+            buildObj: () => numTrg,
+          })
+          entries.push({
+            node: t,
+            trgId: startId,
+            handleId: 'exec_out',
+            extraConditions: condList,
+            buildObj: () => startTrg,
+          })
+        }
       } else {
         const trgId = `trg_${safeId}`
         entries.push({

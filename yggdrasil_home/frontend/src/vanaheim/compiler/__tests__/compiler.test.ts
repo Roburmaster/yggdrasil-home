@@ -416,4 +416,58 @@ describe('Vanaheim HA-YAML compiler & validator', () => {
     expect(evRes.yaml).toContain('at: 22:49:00')
     expect(evRes.diagnostics.some((d) => d.code === 'VOLATILE_WAIT_UNTIL_TIME')).toBe(true)
   })
+
+  it('compiles Numeric Threshold crossing_and_start and always_enforce modes into restart-safe HA triggers', () => {
+    const baseGraph: VanaheimGraph = {
+      schemaVersion: 1,
+      id: 'num_modes',
+      name: 'Numeric Modes',
+      enabled: true,
+      automation: { alias: 'Numeric Modes', mode: 'single' },
+      variables: [],
+      macros: [],
+      nodes: [
+        {
+          id: 'n1',
+          type: 'trigger.numeric_state',
+          position: { x: 0, y: 0 },
+          config: { entity_id: 'sensor.demo_temp', below: '18', evalMode: 'crossing_and_start' },
+        },
+        {
+          id: 'a1',
+          type: 'action.call_service',
+          position: { x: 260, y: 0 },
+          config: { action: 'climate.set_temperature', entity_id: 'climate.demo_heater', dataJson: '{"temperature":20.5}' },
+        },
+      ],
+      edges: [
+        { id: 'e1', source: 'n1', sourceHandle: 'exec_out', target: 'a1', targetHandle: 'exec_in', pinType: 'exec' },
+      ],
+    }
+
+    const csRes = compileVanaheimGraph(baseGraph)
+    expect(csRes.hasErrors).toBe(false)
+    expect(csRes.yaml).toContain('trigger: numeric_state')
+    expect(csRes.yaml).toContain('trigger: homeassistant')
+    expect(csRes.yaml).toContain('event: start')
+    expect(csRes.yaml).toContain('condition: numeric_state')
+    expect(csRes.yaml).toContain('below: 18')
+
+    const aeGraph: VanaheimGraph = {
+      ...baseGraph,
+      nodes: [
+        {
+          ...baseGraph.nodes[0],
+          config: { ...baseGraph.nodes[0].config, evalMode: 'always_enforce' },
+        },
+        baseGraph.nodes[1],
+      ],
+    }
+    const aeRes = compileVanaheimGraph(aeGraph)
+    expect(aeRes.hasErrors).toBe(false)
+    expect(aeRes.yaml).toContain('trigger: state')
+    expect(aeRes.yaml).toContain('trigger: homeassistant')
+    expect(aeRes.yaml).toContain('condition: numeric_state')
+    expect(aeRes.yaml).not.toContain('trigger: numeric_state')
+  })
 })

@@ -68,7 +68,13 @@ function summarizeNodeConfig(node: VanaheimNode, pinCtx: NodePinContext): string
         String(cfg.above ?? '').trim() ? `> ${cfg.above}` : '',
         String(cfg.below ?? '').trim() ? `< ${cfg.below}` : '',
       ].filter(Boolean)
-      return parts.length ? `${entity} (${parts.join(', ')})` : entity
+      const modeTag =
+        cfg.evalMode === 'always_enforce'
+          ? ' · ⚡'
+          : cfg.evalMode === 'crossing_and_start'
+            ? ' · ↻'
+            : ''
+      return parts.length ? `${entity} (${parts.join(', ')})${modeTag}` : `${entity}${modeTag}`
     }
     case 'trigger.time':
       return `@ ${String(cfg.at ?? '07:00').slice(0, 5)}`

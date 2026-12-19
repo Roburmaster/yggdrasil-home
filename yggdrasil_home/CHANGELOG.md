@@ -5,6 +5,16 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## Unreleased
+
+### Added
+- **Vanaheim Restart-Safe & Always-Enforce Numeric Threshold Modes:** Added a 3-mode **Trigger mode** selector on `Numeric Threshold` (`trigger.numeric_state`) nodes:
+  - **Crossing + on HA restart (recommended, default for new nodes):** Fires once on threshold crossing (never fighting manual adjustments) plus catches already-out-of-range values on `homeassistant: start` via a native `condition: numeric_state`.
+  - **Always enforce (every reading + restart):** Compiles to a sensor `state` trigger + `homeassistant: start` guarded by `condition: numeric_state` so hard safety/frost overrides fire immediately even when the sensor is already below/above the threshold.
+  - **Threshold crossing only (standard HA):** Classic edge-triggered behavior (preserved for existing graphs).
+
+---
+
 ## v0.1.2-alpha.3 (2026-12-19)
 
 ### Improved

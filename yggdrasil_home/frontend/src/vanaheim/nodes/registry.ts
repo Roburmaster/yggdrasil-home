@@ -149,7 +149,14 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
     titleEn: 'Numeric Threshold',
     subtitleNb: 'Utløses over eller under en tallverdi',
     subtitleEn: 'Fires above or below a numeric value',
-    defaultConfig: () => ({ entity_id: '', attribute: '', above: '', below: '', forDuration: '' }),
+    defaultConfig: () => ({
+      entity_id: '',
+      attribute: '',
+      above: '',
+      below: '',
+      forDuration: '',
+      evalMode: 'crossing_and_start',
+    }),
     getPins: () => [
       { id: 'exec_out', labelNb: 'Kjør', labelEn: 'Exec', type: 'exec', direction: 'out' },
       { id: 'value', labelNb: 'Verdi', labelEn: 'Value', type: 'number', direction: 'out' },
