@@ -5,7 +5,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.2-alpha.3 (2026-12-19)
 
 ### Improved
 - **Vanaheim Full-Graph Multi-Trigger Simulation & Climate Label Auto-Sync:** Added an **All triggers (full graph)** mode (default when a graph has multiple triggers) to the Vanaheim Simulator so graphs combining `Schedule (Start → End)` with sensor triggers simulate every trigger and branch in one run. Updating target temperature (`°C`) or HVAC mode (`heat`/`off`/`auto`/`cool`) in the Inspector now also keeps preset node titles (`· 17.5°C`, `· Heat`, `· Off`) in sync automatically.
