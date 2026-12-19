@@ -1305,7 +1305,21 @@ export function NodeInspector({
                 parsedData = {}
               }
               const patchServiceData = (patch: Record<string, unknown>) => {
-                setConfig({ dataJson: JSON.stringify({ ...parsedData, ...patch }) })
+                onUpdateNode(selectedNode.id, (n) => {
+                  let nextLabel = n.label
+                  if (typeof patch.temperature === 'number' && nextLabel) {
+                    nextLabel = nextLabel.replace(/·\s*\d+(?:\.\d+)?\s*°C\b/i, `· ${patch.temperature}°C`)
+                  }
+                  if (typeof patch.hvac_mode === 'string' && nextLabel) {
+                    const prettyMode = patch.hvac_mode.charAt(0).toUpperCase() + patch.hvac_mode.slice(1)
+                    nextLabel = nextLabel.replace(/·\s*(Heat|Off|Auto|Cool)\b/i, `· ${prettyMode}`)
+                  }
+                  return {
+                    ...n,
+                    label: nextLabel,
+                    config: { ...n.config, dataJson: JSON.stringify({ ...parsedData, ...patch }) },
+                  }
+                })
               }
               return (
                 <>

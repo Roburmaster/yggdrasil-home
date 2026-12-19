@@ -434,6 +434,13 @@ export function DebugTracePanel({
                   className="w-full px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-slate-100"
                 >
                   {triggers.length === 0 && <option value="">—</option>}
+                  {triggers.length > 1 && (
+                    <option value="__all__">
+                      {lang === 'nb'
+                        ? `Alle triggere (${triggers.length} · hele grafen)`
+                        : `All triggers (${triggers.length} · full graph)`}
+                    </option>
+                  )}
                   {triggers.flatMap((tr) =>
                     tr.type === 'trigger.schedule'
                       ? [

@@ -204,4 +204,39 @@ describe('Vanaheim Dry-Run Simulator & HA Trace path map', () => {
     expect(errText).toContain('STOPPET MED FEIL')
     expect(errText).toContain('climate.nonexistent')
   })
+
+  it('simulates all triggers across a multi-trigger graph (Schedule Start+End + Numeric State) in one run', () => {
+    const graph: VanaheimGraph = {
+      schemaVersion: 1,
+      id: 'multi_trg_sim',
+      name: 'Temp Control',
+      enabled: true,
+      automation: { alias: 'Temp Control', mode: 'single' },
+      variables: [],
+      macros: [],
+      nodes: [
+        { id: 'sch1', type: 'trigger.schedule', position: { x: 0, y: 0 }, config: { startAt: '01:00', endAt: '06:00' } },
+        { id: 'num1', type: 'trigger.numeric_state', position: { x: 300, y: 0 }, config: { entity_id: 'sensor.demo_temp', below: '26' } },
+        { id: 'act_night', type: 'action.call_service', position: { x: 150, y: -120 }, config: { action: 'climate.set_temperature', entity_id: 'climate.demo_heater', dataJson: '{"temperature":17.5}' } },
+        { id: 'act_day', type: 'action.call_service', position: { x: 300, y: 160 }, config: { action: 'climate.set_temperature', entity_id: 'climate.demo_heater', dataJson: '{"temperature":20.5}' } },
+      ],
+      edges: [
+        { id: 'e1', source: 'sch1', sourceHandle: 'start_out', target: 'act_night', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e2', source: 'sch1', sourceHandle: 'end_out', target: 'act_day', targetHandle: 'exec_in', pinType: 'exec' },
+        { id: 'e3', source: 'num1', sourceHandle: 'exec_out', target: 'act_day', targetHandle: 'exec_in', pinType: 'exec' },
+      ],
+    }
+
+    const res = simulateVanaheimGraph(graph, {
+      states: {},
+      entityOverrides: {},
+      waitOutcome: 'triggered',
+    })
+    expect(res.stoppedWithError).toBe(false)
+    expect(res.visitedNodeIds).toContain('sch1')
+    expect(res.visitedNodeIds).toContain('num1')
+    expect(res.visitedNodeIds).toContain('act_night')
+    expect(res.visitedNodeIds).toContain('act_day')
+    expect(res.steps.length).toBe(6)
+  })
 })

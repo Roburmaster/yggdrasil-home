@@ -920,12 +920,14 @@ export function simulateVanaheimGraph(graph: VanaheimGraph, options: SimulationO
   })
 
   const rawTriggerSel = options.triggerNodeId ?? ''
+  const runAllTriggers = rawTriggerSel === '__all__' || (rawTriggerSel === '' && triggers.length > 1)
   const [selectedBaseId, selectedPort] = rawTriggerSel.includes(':')
     ? rawTriggerSel.split(':')
     : [rawTriggerSel, '']
 
   const activeTrigger =
-    (selectedBaseId ? triggers.find((t) => t.id === selectedBaseId) : undefined) ?? triggers[0]
+    (selectedBaseId && selectedBaseId !== '__all__' ? triggers.find((t) => t.id === selectedBaseId) : undefined) ??
+    triggers[0]
 
   const virtualEntities: Record<string, { state: string; attributes: Record<string, unknown> }> = {}
   for (const [id, entity] of Object.entries(options.states)) {
@@ -942,18 +944,21 @@ export function simulateVanaheimGraph(graph: VanaheimGraph, options: SimulationO
     variables[v.name] = parseLiteral(v.initialValue, v.type)
   }
 
-  const triggerEntityId = String(activeTrigger?.config.entity_id ?? '').trim()
-  const triggerNewState =
-    (triggerEntityId && options.entityOverrides[triggerEntityId]) ||
-    String(activeTrigger?.config.to ?? '').trim() ||
-    (triggerEntityId ? virtualEntities[triggerEntityId]?.state : undefined) ||
-    'on'
-  const triggerNumeric = toNumber(
-    (triggerEntityId && options.entityOverrides[triggerEntityId]) ||
-      activeTrigger?.config.above ||
-      activeTrigger?.config.below ||
-      (triggerEntityId ? virtualEntities[triggerEntityId]?.state : 0)
-  )
+  const computeTriggerContext = (trg: VanaheimNode | undefined) => {
+    const entityId = String(trg?.config.entity_id ?? '').trim()
+    const newState =
+      (entityId && options.entityOverrides[entityId]) ||
+      String(trg?.config.to ?? '').trim() ||
+      (entityId ? virtualEntities[entityId]?.state : undefined) ||
+      'on'
+    const numericValue = toNumber(
+      (entityId && options.entityOverrides[entityId]) ||
+        trg?.config.above ||
+        trg?.config.below ||
+        (entityId ? virtualEntities[entityId]?.state : 0)
+    )
+    return { entityId, newState, numericValue, eventData: {} as Record<string, unknown> }
+  }
 
   const rt: RuntimeState = {
     graph,
@@ -961,12 +966,7 @@ export function simulateVanaheimGraph(graph: VanaheimGraph, options: SimulationO
     virtualEntities,
     variables,
     repeatContext: null,
-    triggerContext: {
-      entityId: triggerEntityId,
-      newState: triggerNewState,
-      numericValue: triggerNumeric,
-      eventData: {},
-    },
+    triggerContext: computeTriggerContext(activeTrigger),
     virtualTimeSec: 0,
     steps: [],
     visitedNodeIds: new Set(),
@@ -979,18 +979,19 @@ export function simulateVanaheimGraph(graph: VanaheimGraph, options: SimulationO
     macroDepth: 0,
   }
 
-  if (activeTrigger) {
-    if (activeTrigger.type === 'trigger.schedule' && (selectedPort === '' || selectedPort === 'both')) {
-      const startAt = String(activeTrigger.config.startAt ?? '19:00').slice(0, 5)
-      const endAt = String(activeTrigger.config.endAt ?? '07:00').slice(0, 5)
-      const startNext = getNextExec(scope, activeTrigger.id, 'start_out')
-      const endNext = getNextExec(scope, activeTrigger.id, 'end_out')
-      recordNodeValue(rt, scope, activeTrigger.id, 'fired', true)
+  const runSingleTrigger = (trg: VanaheimNode, portOverride: string) => {
+    rt.triggerContext = computeTriggerContext(trg)
+    if (trg.type === 'trigger.schedule' && (portOverride === '' || portOverride === 'both')) {
+      const startAt = String(trg.config.startAt ?? '19:00').slice(0, 5)
+      const endAt = String(trg.config.endAt ?? '07:00').slice(0, 5)
+      const startNext = getNextExec(scope, trg.id, 'start_out')
+      const endNext = getNextExec(scope, trg.id, 'end_out')
+      recordNodeValue(rt, scope, trg.id, 'fired', true)
 
-      pushStep(rt, scope, activeTrigger, {
+      pushStep(rt, scope, trg, {
         status: 'trigger',
-        detailNb: `Trigger utløst (${activeTrigger.label || activeTrigger.id} · Start ${startAt})`,
-        detailEn: `Trigger fired (${activeTrigger.label || activeTrigger.id} · Start ${startAt})`,
+        detailNb: `Trigger utløst (${trg.label || trg.id} · Start ${startAt})`,
+        detailEn: `Trigger fired (${trg.label || trg.id} · Start ${startAt})`,
         evaluatedValues: { phase: 'start', at: startAt },
       })
       executeChain(rt, scope, startNext)
@@ -1001,43 +1002,55 @@ export function simulateVanaheimGraph(graph: VanaheimGraph, options: SimulationO
         let deltaSec = endSec - startSec
         if (deltaSec <= 0) deltaSec += 24 * 3600
         rt.virtualTimeSec += deltaSec
-        pushStep(rt, scope, activeTrigger, {
+        pushStep(rt, scope, trg, {
           status: 'trigger',
-          detailNb: `Trigger utløst (${activeTrigger.label || activeTrigger.id} · Slutt ${endAt})`,
-          detailEn: `Trigger fired (${activeTrigger.label || activeTrigger.id} · End ${endAt})`,
+          detailNb: `Trigger utløst (${trg.label || trg.id} · Slutt ${endAt})`,
+          detailEn: `Trigger fired (${trg.label || trg.id} · End ${endAt})`,
           evaluatedValues: { phase: 'end', at: endAt },
         })
         executeChain(rt, scope, endNext)
       }
-    } else {
-      const startHandle =
-        activeTrigger.type === 'trigger.schedule'
-          ? selectedPort === 'end'
-            ? 'end_out'
-            : 'start_out'
-          : 'exec_out'
-      const schedSuffixNb =
-        activeTrigger.type === 'trigger.schedule'
-          ? startHandle === 'end_out'
-            ? ` (Slutt ${String(activeTrigger.config.endAt ?? '').slice(0, 5)})`
-            : ` (Start ${String(activeTrigger.config.startAt ?? '').slice(0, 5)})`
-          : ''
-      const schedSuffixEn =
-        activeTrigger.type === 'trigger.schedule'
-          ? startHandle === 'end_out'
-            ? ` (End ${String(activeTrigger.config.endAt ?? '').slice(0, 5)})`
-            : ` (Start ${String(activeTrigger.config.startAt ?? '').slice(0, 5)})`
-          : ''
-      recordNodeValue(rt, scope, activeTrigger.id, 'fired', true)
-      pushStep(rt, scope, activeTrigger, {
-        status: 'trigger',
-        detailNb: `Trigger utløst (${activeTrigger.label || activeTrigger.id}${schedSuffixNb})`,
-        detailEn: `Trigger fired (${activeTrigger.label || activeTrigger.id}${schedSuffixEn})`,
-        evaluatedValues: triggerEntityId
-          ? { entity_id: triggerEntityId, state: triggerNewState }
-          : { fired: true },
-      })
-      executeChain(rt, scope, getNextExec(scope, activeTrigger.id, startHandle))
+      return
+    }
+
+    const startHandle =
+      trg.type === 'trigger.schedule'
+        ? portOverride === 'end'
+          ? 'end_out'
+          : 'start_out'
+        : 'exec_out'
+    const schedSuffixNb =
+      trg.type === 'trigger.schedule'
+        ? startHandle === 'end_out'
+          ? ` (Slutt ${String(trg.config.endAt ?? '').slice(0, 5)})`
+          : ` (Start ${String(trg.config.startAt ?? '').slice(0, 5)})`
+        : ''
+    const schedSuffixEn =
+      trg.type === 'trigger.schedule'
+        ? startHandle === 'end_out'
+          ? ` (End ${String(trg.config.endAt ?? '').slice(0, 5)})`
+          : ` (Start ${String(trg.config.startAt ?? '').slice(0, 5)})`
+        : ''
+    recordNodeValue(rt, scope, trg.id, 'fired', true)
+    pushStep(rt, scope, trg, {
+      status: 'trigger',
+      detailNb: `Trigger utløst (${trg.label || trg.id}${schedSuffixNb})`,
+      detailEn: `Trigger fired (${trg.label || trg.id}${schedSuffixEn})`,
+      evaluatedValues: rt.triggerContext.entityId
+        ? { entity_id: rt.triggerContext.entityId, state: rt.triggerContext.newState }
+        : { fired: true },
+    })
+    executeChain(rt, scope, getNextExec(scope, trg.id, startHandle))
+  }
+
+  if (triggers.length > 0) {
+    if (runAllTriggers) {
+      for (const trg of triggers) {
+        if (rt.stopped) break
+        runSingleTrigger(trg, 'both')
+      }
+    } else if (activeTrigger) {
+      runSingleTrigger(activeTrigger, selectedPort)
     }
   } else {
     rt.stoppedWithError = true
