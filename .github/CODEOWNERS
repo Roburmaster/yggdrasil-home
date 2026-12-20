@@ -1,0 +1,10 @@
+# Default owner for all files in the repository
+* @Roburmaster
+
+# Security-critical workflows, build definitions, and backend access controls
+/.github/ @Roburmaster
+/SECURITY.md @Roburmaster
+/release.ps1 @Roburmaster
+/yggdrasil_home/Dockerfile @Roburmaster
+/yggdrasil_home/config.yaml @Roburmaster
+/yggdrasil_home/server/ @Roburmaster

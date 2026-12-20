@@ -14,3 +14,13 @@ Thumbs.db
 *.p12
 *.crt
 *.csr
+*.jks
+*.keystore
+
+# Local environment secrets and runtime databases stay outside the repository.
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+*.db

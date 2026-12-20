@@ -5,6 +5,14 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## v0.1.2-alpha.6 (2026-12-20)
+
+### Security
+- **GitHub Repository Security & CI Hardening:** Added `SECURITY.md` (Private Vulnerability Reporting policy and operational security boundaries), `.github/CODEOWNERS`, `.github/dependabot.yml` (npm, Docker, and GitHub Actions updates), SHA-pinned `.github/workflows/ci.yml` (frontend unit tests + build, sequential server security/TLS/storage tests, `npm audit`, privacy/secret leak guard, and Docker build verification), and `.github/workflows/dependency-review.yml` for pull requests.
+- **Deterministic Server Builds & Secret Ignore Rules:** Switched the add-on `Dockerfile` server stage from `npm install` to lockfile-enforced `npm ci --omit=dev` (with synced `server/package-lock.json`) and expanded `.gitignore` to block `.env*`, keystores, and SQLite/database files.
+
+---
+
 ## v0.1.2-alpha.5 (2026-12-20)
 
 ### Improved

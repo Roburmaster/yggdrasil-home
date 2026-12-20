@@ -1,0 +1,121 @@
+name: CI & Security Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  frontend:
+    name: Frontend & Unit Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: yggdrasil_home/frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: yggdrasil_home/frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Type-check and build
+        run: npm run build
+
+  server-security:
+    name: Server Security & TLS Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: yggdrasil_home/server/package-lock.json
+
+      - name: Install server dependencies
+        working-directory: yggdrasil_home/server
+        run: npm ci
+
+      - name: Audit server dependencies
+        working-directory: yggdrasil_home/server
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Run sequential server security, TLS, storage, and backup suites
+        run: >
+          node --test --test-concurrency=1
+          yggdrasil_home/server/safety.test.mjs
+          yggdrasil_home/server/tablet.test.mjs
+          yggdrasil_home/server/vanaheim.test.mjs
+          yggdrasil_home/server/energyEngine.test.mjs
+          yggdrasil_home/server/energyAudit.test.mjs
+          yggdrasil_home/server/archive.test.mjs
+
+  privacy-guard:
+    name: Privacy & Secret Guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Block sensitive files and leaked credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          forbidden=$(git ls-files | grep -E '\.(pem|key|crt|pfx|p12|csr|env|sqlite|db|jks|keystore)$|(^|/)(AGENTS|CLAUDE|AGENT_STATUS)\.md$' || true)
+          if [ -n "$forbidden" ]; then
+            echo "::error::Forbidden local or key files tracked in repository:"
+            echo "$forbidden"
+            exit 1
+          fi
+
+          # Scan tracked files (excluding release.ps1 which defines local scan patterns)
+          # Use character-class patterns so this workflow never self-matches
+          if git ls-files -z | grep -zv '^release\.ps1$' | xargs -0 -r grep -nE -- '-----BEGIN ([A-Z0-9 ]+ )?PRIVATE KEY-----|eyJh[b]Gci|192[.]168[.][0-9]{1,3}[.][0-9]{1,3}'; then
+            echo "::error::Potential private key, JWT token, or private LAN IP detected in tracked files."
+            exit 1
+          fi
+          echo "Privacy & secret guard passed."
+
+  docker-build:
+    name: Docker Build Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build HAOS add-on Docker image
+        run: docker build --no-cache -t yggdrasil-home:ci yggdrasil_home
