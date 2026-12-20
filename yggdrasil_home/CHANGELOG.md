@@ -5,6 +5,13 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## v0.1.2-alpha.7 (2026-12-20)
+
+### Fixed
+- **CI Server Integration Tests & Docker LTS Pinning:** Build `frontend/dist` inside the `Server Security & TLS Tests` CI job so live static/TLS endpoint checks pass on fresh GitHub runners, and pin Dependabot Docker updates to the Node 22 LTS major line.
+
+---
+
 ## v0.1.2-alpha.6 (2026-12-20)
 
 ### Security

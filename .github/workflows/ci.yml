@@ -59,7 +59,15 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: yggdrasil_home/server/package-lock.json
+          cache-dependency-path: |
+            yggdrasil_home/frontend/package-lock.json
+            yggdrasil_home/server/package-lock.json
+
+      - name: Build frontend dist for server static/TLS integration tests
+        working-directory: yggdrasil_home/frontend
+        run: |
+          npm ci
+          npm run build
 
       - name: Install server dependencies
         working-directory: yggdrasil_home/server
