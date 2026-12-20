@@ -1291,7 +1291,7 @@ function VanaheimWorkspace({
               <Workflow className="w-4 h-4 text-violet-300" />
             </div>
             <div>
-              <div className="text-xs font-bold text-white leading-tight">Vanaheim</div>
+              <div className="text-xs font-bold text-white leading-tight">{t.navVanaheim}</div>
               <div className="text-[10px] text-slate-400 leading-tight">{t.vanaheimSubtitle}</div>
             </div>
           </div>

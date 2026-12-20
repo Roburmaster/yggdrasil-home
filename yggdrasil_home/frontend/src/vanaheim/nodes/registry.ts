@@ -620,7 +620,7 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
     titleEn: 'Stop Automation',
     subtitleNb: 'Avslutter kjøring rent eller med feilmelding',
     subtitleEn: 'Terminates run cleanly or flags an error',
-    defaultConfig: () => ({ reason: 'Stopped by Vanaheim', isError: false }),
+    defaultConfig: () => ({ reason: 'Stopped by Blueprint', isError: false }),
     getPins: () => [
       { id: 'exec_in', labelNb: 'Inn', labelEn: 'In', type: 'exec', direction: 'in' },
     ],
@@ -693,7 +693,7 @@ export const NODE_REGISTRY: NodeTypeDefinition[] = [
     subtitleEn: 'Custom HA YAML fragment for trigger, condition, or action',
     defaultConfig: () => ({
       role: 'action',
-      raw: 'action: persistent_notification.create\ndata:\n  title: "Vanaheim"\n  message: "Hello from raw YAML"',
+      raw: 'action: persistent_notification.create\ndata:\n  title: "Blueprint"\n  message: "Hello from raw YAML"',
     }),
     getPins: (config) => {
       const role = String(config.role ?? 'action')

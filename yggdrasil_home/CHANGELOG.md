@@ -5,6 +5,18 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## v0.1.2-alpha.5 (2026-12-20)
+
+### Improved
+- **Clear Display Names for System Modules:** Renamed the user-facing navigation tabs, headings, tooltips, and bilingual (`NO` / `EN`) UI copy for the five Norse-codenamed subsystems to self-explanatory display names while keeping all internal project names, API paths, storage keys, and `vanaheim_` HA automation prefixes unchanged:
+  - `Vanaheim` → **Blueprints** (`Blueprints`)
+  - `Heimdall` → **Systemhelse** / **System Health**
+  - `Ratatosk` → **Enheter & nett** / **Devices & Network**
+  - `Hugin` → **Aktivitetslogg** / **Activity Log**
+  - `Mímir` → **Sikkerhetskopi** / **Backup**
+
+---
+
 ## v0.1.2-alpha.4 (2026-12-19)
 
 ### Added

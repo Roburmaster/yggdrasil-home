@@ -641,7 +641,7 @@ export function House3DView({
                               <Icon className="w-3.5 h-3.5" />
                               {alert && (
                                 <span
-                                  title={'Heimdall · ' + t.heimdall[alert]}
+                                  title={t.heimdall.title + ' · ' + t.heimdall[alert]}
                                   className="absolute -top-2 -right-2 rounded-full bg-amber-300 text-slate-950 w-4 h-4 flex items-center justify-center text-[10px] leading-none font-bold shadow"
                                 >
                                   !
@@ -738,7 +738,7 @@ export function House3DView({
             </div>
             {hoveredNodeTooltip.alert && (
               <div className="mt-1.5 text-[11px] font-semibold text-amber-300">
-                Heimdall · {t.heimdall[hoveredNodeTooltip.alert]}
+                {t.heimdall.title} · {t.heimdall[hoveredNodeTooltip.alert]}
               </div>
             )}
           </div>

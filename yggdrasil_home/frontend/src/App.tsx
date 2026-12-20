@@ -915,6 +915,7 @@ export function App() {
             {/* Vanaheim (Blueprint-automasjon) */}
             <button
               type="button"
+              title={t.vanaheimSubtitle}
               onClick={() => {
                 setEditMode(false)
                 setActiveTab('vanaheim')
@@ -933,6 +934,7 @@ export function App() {
             <button
               type="button"
               aria-pressed={isHeimdallTab}
+              title={t.heimdall.title}
               className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
                 isHeimdallTab
                   ? 'bg-gradient-to-r from-teal-500/30 via-emerald-500/20 to-cyan-500/25 border-teal-400/60 text-white shadow-[0_0_20px_-6px_rgba(45,212,191,0.6)]'
@@ -941,7 +943,7 @@ export function App() {
               onClick={() => { setEditMode(false); setActiveTab('heimdall') }}
             >
               <ShieldCheck className="w-3.5 h-3.5 text-teal-300" />
-              <span>Heimdall</span>
+              <span>{t.heimdall.tab}</span>
             </button>
 
             {/* Ratatosk · Enheter og Zigbee-nett (ikke på sammenkoblede nettbrett) */}

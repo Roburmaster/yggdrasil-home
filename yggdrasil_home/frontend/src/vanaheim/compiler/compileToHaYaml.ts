@@ -668,7 +668,7 @@ function buildLeafActionObject(ctx: CompileContext, node: VanaheimNode): Record<
     generated = [{ delay: durValue }]
   } else if (node.type === 'action.stop') {
     const step: Record<string, unknown> = {
-      stop: String(cfg.reason ?? '').trim() || 'Stopped by Vanaheim',
+      stop: String(cfg.reason ?? '').trim() || 'Stopped by Blueprint',
     }
     if (cfg.isError === true) step.error = true
     generated = [step]

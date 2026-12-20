@@ -315,7 +315,7 @@ export default function ActivityLogView({
         <div>
           <h2 className="flex items-center gap-2.5 text-xl font-bold text-slate-100">
             <ScrollText className="w-5 h-5 text-emerald-300 shrink-0" />
-            <span>{al.tab} · {al.title}</span>
+            <span>{al.title}</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">{al.subtitle}</p>
         </div>

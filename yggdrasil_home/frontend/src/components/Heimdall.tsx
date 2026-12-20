@@ -69,7 +69,7 @@ export default function Heimdall({ states, views, bindings, minute, demo, traces
           try { graphReferences(nextRefs, (await loadVanaheimGraph(item.id)).graph) }
           catch { failed.push(item.name) }
         }
-      } catch { failed.push('Vanaheim') }
+      } catch { failed.push(t.navVanaheim) }
       if (mountedRef.current) setScan({ refs: nextRefs, errors, failed, time: new Date() })
     } finally {
       if (mountedRef.current) setBusy(false)
@@ -85,7 +85,7 @@ export default function Heimdall({ states, views, bindings, minute, demo, traces
   return (
     <section className="glass-card rounded-2xl p-4 md:p-6 space-y-5 min-w-0">
       <div className="flex flex-wrap justify-between gap-3 items-center">
-        <h2 className="flex items-center gap-3 text-xl font-bold"><ShieldCheck className="text-teal-300" />Heimdall · {h.title}</h2>
+        <h2 className="flex items-center gap-3 text-xl font-bold"><ShieldCheck className="text-teal-300" />{h.title}</h2>
         <button type="button" className={button} onClick={() => download(rows, checked, demo)}><Download size={15}/>{h.export}</button>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">

@@ -19,25 +19,25 @@ HA Core evaluates at `:xx:10` every minute (leaving 10 seconds at the top of eac
 
 A timeout, low room reading, disabling control, or missing or stale meter data (5 minutes for instantaneous power, 60 minutes for hourly energy using `last_reported` with `last_updated` fallback) prioritizes restoration, possibly for several devices together. Deadlines and saved targets use HA helpers. Recovery depends on HA, intact helpers and reachable devices. Check actual device states after failures. Before replacing or removing the package, turn the helper off and wait for all devices to recover and all `input_number.ygg_load_*` deadlines to return to zero.
 
-## Heimdall system health
+## System Health (`Heimdall`)
 
-Open **Heimdall** to search findings by name, entity ID or source. Counts refer to entities. A single device can expose several entities. The 3D house marks affected nodes and linked controls with an amber exclamation mark. Missing references are checked against configured bindings, dashboard cards and the floorplan after Home Assistant supplies its state list.
+Open **System Health** to search findings by name, entity ID or source. Counts refer to entities. A single device can expose several entities. The 3D house marks affected nodes and linked controls with an amber exclamation mark. Missing references are checked against configured bindings, dashboard cards and the floorplan after Home Assistant supplies its state list.
 
 Battery warnings use 20% or less or a low-battery binary sensor. Link quality below 50 is a heuristic for exposed LQI sensors. A power, temperature or humidity sensor with no state or attribute changes in 24 hours may still be reporting normally. Check history before taking action.
 
-In live mode, **Check Vanaheim and HA traces** reads saved graphs and the latest available trace per automation on demand. It checks literal entity IDs in node configuration, skipping wired targets, disabled nodes, templates and YAML overrides. Trace availability depends on permissions and retention. Run the check again after edits. No automation is executed.
+In live mode, **Check Blueprints and HA traces** reads saved graphs and the latest available trace per automation on demand. It checks literal entity IDs in node configuration, skipping wired targets, disabled nodes, templates and YAML overrides. Trace availability depends on permissions and retention. Run the check again after edits. No automation is executed.
 
 **Download all findings** saves a local JSON snapshot including names and IDs, even when filters are active. Keep reports private.
 
-## Ratatosk · Devices and Zigbee mesh
+## Devices & Network (`Ratatosk`)
 
-**Ratatosk** is available in Home Assistant Ingress and with your own access token. It is hidden on paired tablets, and the tablet bridge rejects its commands.
+**Devices & Network** (project module `Ratatosk`) is available in Home Assistant Ingress and with your own access token. It is hidden on paired tablets, and the tablet bridge rejects its commands.
 
-- **New devices:** Ratatosk follows the Home Assistant device and entity registries live. Devices added since you last pressed **Acknowledge all** appear in the inbox. There you can set a name and area, open the device in Home Assistant, or dismiss it. The first visit shows devices added in the last 7 days. Only the acknowledgement time and dismissed device IDs are stored. The inbox needs a Home Assistant version that reports when devices were added.
+- **New devices:** Follows the Home Assistant device and entity registries live. Devices added since you last pressed **Acknowledge all** appear in the inbox. There you can set a name and area, open the device in Home Assistant, or dismiss it. The first visit shows devices added in the last 7 days. Only the acknowledgement time and dismissed device IDs are stored. The inbox needs a Home Assistant version that reports when devices were added.
 - **Network map (ZHA only):** shows the coordinator, routers and end devices, with device LQI/RSSI and each neighbour link coloured by the weaker direction (good ≥ 170, fair 100–169, weak < 100). Dashed lines are router-to-router links. The map uses the last neighbour scan that ZHA stored. **Scan now** asks ZHA for a new scan, which adds traffic and can slow the Zigbee network for up to a couple of minutes.
-- **Add device (ZHA only):** **Permit joining** opens the Zigbee network for 60–254 seconds, either through the whole network or through one chosen router (**Pair through this** on the map). Join progress is shown live. Any nearby Zigbee device can join while the network is open. **Stop joining** and leaving Ratatosk close the network again.
+- **Add device (ZHA only):** **Permit joining** opens the Zigbee network for 60–254 seconds, either through the whole network or through one chosen router (**Pair through this** on the map). Join progress is shown live. Any nearby Zigbee device can join while the network is open. **Stop joining** and leaving the tab close the network again.
 
-Zigbee2MQTT and Z-Wave JS networks are not shown yet. Ratatosk keeps network data in memory only.
+Zigbee2MQTT and Z-Wave JS networks are not shown yet. Network data is kept in memory only.
 
 ## Features in Alpha 0.1
 - **Interactive 3D House & 2D Floorplan:** Stack multiple floors in 3D, click any floor to lift upper levels and inspect/control devices, choose customizable 3D roof types (Gable, Sloped, Flat, Hip), draw custom polygon room shapes with live `m²` & `W/m²`, or import your own floorplan image.
@@ -79,7 +79,7 @@ Paired tablets have limited access compared with Ingress:
 
 - **Read:** entity states, area/device/entity registries, history, statistics, logbook and automation traces.
 - **Control:** turn on/off/toggle for `light`, `switch`, `fan`, `input_boolean` and `humidifier`, temperature and HVAC mode for `climate`, and open/close/stop/position for `cover`, only for entities used in the project's bindings, layout or floorplan. Locks, alarm panels and other services are never available from tablets.
-- **Read-only project:** layout, floorplan, bindings and Vanaheim graphs can only be changed through Ingress. A tablet can still change its own language.
+- **Read-only project:** layout, floorplan, bindings and Blueprints (`Vanaheim`) graphs can only be changed through Ingress. A tablet can still change its own language.
 - **Not available:** backups, deployment, archive and certificate download.
 
 To sign out every paired device at once, open **HA Setup** through Ingress and choose **Disconnect all tablets**. Live connections close immediately.
@@ -104,20 +104,20 @@ CSV supports semicolon, comma and tab separators, decimal commas in quoted or se
 
 The report applies [Elvia residential tiers 1–5](https://www.elvia.no/nettleie/alt-om-nettleiepriser/nettleie-pris/) to every selected month as a comparison. A three-day average of exactly 5.00 kW starts tier 3. The separate dashboard budget is 4.9 kWh per clock hour. Existing HA automations and cut thresholds remain unchanged. Check historical tariffs independently. The report does not calculate invoice charges or synchronize imported data to a server.
 
-## Mímir · Backup
+## Backup (`Mímir`)
 
-Open the **Mímir · Backup** tab through Ingress or use the shortcut in **HA Setup**. The development server also exposes this panel on loopback. Paired tablets cannot use the archive endpoints.
+Open the **Backup** tab (project module `Mímir`) through Ingress or use the shortcut in **HA Setup**. The development server also exposes this panel on loopback. Paired tablets cannot use the archive endpoints.
 
 ### Automatic backups
 
 1. Add the [Google Drive integration](https://www.home-assistant.io/integrations/google_drive/) (or OneDrive / network storage) in Home Assistant and authorize your account there. The dashboard never asks for cloud credentials.
-2. Open **Mímir · Backup** via Ingress to configure Home Assistant's built-in automatic backup settings directly via HA Core's `backup/config/info`, `backup/config/update`, `backup/agents/info`, `backup/info`, and `backup/delete` WebSocket APIs: schedule (daily, selected weekdays, or off), backup time, retention (copies or days), database/add-on inclusion, and target destinations with per-location encryption toggles (preserving any existing HA encryption key). Use the direct link to **Settings → System → Backups** to add new OAuth cloud accounts or download your emergency kit.
-3. Click **Start backup now** to initiate an automatic backup asynchronously via `backup/generate_with_automatic_settings` (with fallback to `backup.create_automatic`). Because Yggdrasil Home uses `backup: cold` to protect SQLite consistency, the app briefly pauses and reconnects during backup. Check the existing backups list in Mímir and verify delivery at your external provider.
+2. Open **Backup** via Ingress to configure Home Assistant's built-in automatic backup settings directly via HA Core's `backup/config/info`, `backup/config/update`, `backup/agents/info`, `backup/info`, and `backup/delete` WebSocket APIs: schedule (daily, selected weekdays, or off), backup time, retention (copies or days), database/add-on inclusion, and target destinations with per-location encryption toggles (preserving any existing HA encryption key). Use the direct link to **Settings → System → Backups** to add new OAuth cloud accounts or download your emergency kit.
+3. Click **Start backup now** to initiate an automatic backup asynchronously via `backup/generate_with_automatic_settings` (with fallback to `backup.create_automatic`). Because Yggdrasil Home uses `backup: cold` to protect SQLite consistency, the app briefly pauses and reconnects during backup. Check the existing backups list in **Backup** and verify delivery at your external provider.
 4. Test a restore on an isolated HA installation before relying on backups. Include the whole app data directory including logs, graphs, and tablet key material. Protect archives as secrets.
 
 ### Local snapshots and recovery
 
-The server checks at startup and every 15 minutes. After the first nonempty project it takes a snapshot when the newest daily copy is at least 24 hours old. It retains seven daily snapshots and the latest manual, pre-reset, and pre-restore copy in `/data/recovery`. In **Mímir · Backup**, you can create snapshots, download JSON copies, restore any saved snapshot in 1 click, or import and restore a previously downloaded `.json` snapshot file (`POST /api/archive/restore`, Ingress-only). Live restore validates the SHA-256 digest and schema in an isolated staging check before modifying live data, automatically creates a pre-restore safety snapshot first, and preserves `/data/tablet-tls` and `/data/history/usage.sqlite`.
+The server checks at startup and every 15 minutes. After the first nonempty project it takes a snapshot when the newest daily copy is at least 24 hours old. It retains seven daily snapshots and the latest manual, pre-reset, and pre-restore copy in `/data/recovery`. In **Backup**, you can create snapshots, download JSON copies, restore any saved snapshot in 1 click, or import and restore a previously downloaded `.json` snapshot file (`POST /api/archive/restore`, Ingress-only). Live restore validates the SHA-256 digest and schema in an isolated staging check before modifying live data, automatically creates a pre-restore safety snapshot first, and preserves `/data/tablet-tls` and `/data/history/usage.sqlite`.
 
 For offline project recovery, run the following in a trusted source checkout with a trusted snapshot and an existing private output directory.
 
@@ -135,6 +135,6 @@ The private SQLite file /data/history/usage.sqlite requires Node 22.13 or later 
 
 Choose a UTC start date and interval to download CSV or JSON. The 10-second export spans one day, minutes span seven days and hours and events span 31 days. Each interval is identified by start, end, method and a pseudonymous source. Compare only one series at a time. The Elhub audit prefers live statistics and falls back to archived observations or complete estimates for current bindings. Missing data is never counted as zero by the archive.
 
-## Vanaheim automation deploy and snapshots
+## Blueprints (`Vanaheim`) automation deploy and snapshots
 
-Vanaheim graphs are stored under `/data/vanaheim/` and compiled to standard Home Assistant automation YAML. Direct deployment to Home Assistant Core (`/api/vanaheim/deploy/:id`) is restricted to Home Assistant Ingress (paired standalone tablets receive `403`). Every deployed automation is forced to use the `vanaheim_<graph_id>` ID prefix so Vanaheim can never overwrite or remove non-Vanaheim automations. Before each deploy, the server saves a version snapshot under `/data/vanaheim/snapshots/<graph_id>/` (up to 15 per graph) for 1-click rollback. Existing HA automation YAML can also be imported one-way via **Import YAML** in the Vanaheim toolbar.
+Blueprints (`Vanaheim`) graphs are stored under `/data/vanaheim/` and compiled to standard Home Assistant automation YAML. Direct deployment to Home Assistant Core (`/api/vanaheim/deploy/:id`) is restricted to Home Assistant Ingress (paired standalone tablets receive `403`). Every deployed automation is forced to use the `vanaheim_<graph_id>` ID prefix so Blueprints can never overwrite or remove non-Vanaheim automations. Before each deploy, the server saves a version snapshot under `/data/vanaheim/snapshots/<graph_id>/` (up to 15 per graph) for 1-click rollback. Existing HA automation YAML can also be imported one-way via **Import YAML** in the Blueprints toolbar.

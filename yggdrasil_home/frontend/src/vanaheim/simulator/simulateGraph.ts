@@ -1102,7 +1102,7 @@ export function formatSimulationAsText(
       ? 'OK (FULLFØRT)'
       : 'OK (COMPLETED)'
   const lines: string[] = [
-    `[${timestampIso}] Vanaheim Simulator · ${graphName} · ${status} · ${sim.steps.length} ${lang === 'nb' ? 'steg' : 'steps'} (${formatVirtualClock(sim.totalVirtualTimeSec)})`,
+    `[${timestampIso}] Blueprints Simulator · ${graphName} · ${status} · ${sim.steps.length} ${lang === 'nb' ? 'steg' : 'steps'} (${formatVirtualClock(sim.totalVirtualTimeSec)})`,
   ]
   for (const step of sim.steps) {
     const detail = lang === 'nb' ? step.detailNb : step.detailEn

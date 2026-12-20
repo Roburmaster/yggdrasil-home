@@ -211,7 +211,7 @@ export function ConnectionModal({
             >
               <span className="flex items-center gap-2">
                 <Archive className="w-4 h-4 text-sky-300 shrink-0" />
-                <span>{t.archive.tab} · {t.archive.title}</span>
+                <span>{t.archive.title}</span>
               </span>
               <span>→</span>
             </button>

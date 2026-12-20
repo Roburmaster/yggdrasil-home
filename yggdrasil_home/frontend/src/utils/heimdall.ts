@@ -27,7 +27,7 @@ export function higherSeverity(a: Category | undefined, b: Category | undefined)
 }
 
 export function graphReferences(refs: References, graph: VanaheimGraph) {
-  const source = 'Vanaheim · ' + graph.name
+  const source = 'Blueprints · ' + graph.name
   for (const group of [graph, ...(graph.macros ?? [])]) {
     for (const node of group.nodes) {
       if (node.disabled || node.yamlOverride?.enabled) continue
