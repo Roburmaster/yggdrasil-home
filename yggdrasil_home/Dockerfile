@@ -1,5 +1,5 @@
 # Steg 1: Bygg React/TypeScript-frontend
-FROM node:22-alpine AS builder
+FROM node:25-alpine AS builder
 WORKDIR /build
 
 COPY frontend/package.json frontend/package-lock.json ./
@@ -9,7 +9,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # Steg 2: Lettvekts produksjonsserver for HAOS (statisk frontend + /data synk + HAOS WS-bro)
-FROM node:22-alpine AS runtime
+FROM node:25-alpine AS runtime
 WORKDIR /app
 RUN apk add --no-cache openssl
 
