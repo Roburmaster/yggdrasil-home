@@ -31,7 +31,7 @@ export interface ServerInfo {
   canPair?: boolean
   canReset?: boolean
   canDeploy?: boolean
-  /** false on paired tablets: the shared project is read-only there (except language). */
+  /** false on paired tablets and for non-admin Home Assistant users: the shared project is read-only there (except language). */
   canEdit?: boolean
   tablet?: TabletStatus
 }
@@ -172,7 +172,7 @@ export async function resetToFreshInstall() {
 // restore an older server copy while a debounced edit is still pending.
 export function saveShared(key: Key, value: unknown, delay = 0) {
   Object.assign(shared, { [key]: value })
-  // Paired tablets cannot change the shared project; keep the edit local to this tab.
+  // Limited clients cannot change the shared project; keep the edit local to this tab.
   if (info?.canEdit === false && key !== 'lang') return
   clearTimeout(pending.get(key))
   pending.set(key, setTimeout(() => {

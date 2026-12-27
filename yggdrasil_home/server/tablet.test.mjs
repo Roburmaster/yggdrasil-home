@@ -20,12 +20,15 @@ function generate(dir, days) {
 }
 
 // Simulate a request received from the Supervisor without exposing a real Ingress port.
-function ingress(server, url, method = 'GET', body) {
+function ingress(server, url, method = 'GET', body, user = 'demo-admin') {
   return new Promise(resolve => {
     const req = {
       method,
       url,
-      headers: body !== undefined ? { 'content-type': 'application/json' } : {},
+      headers: {
+        ...(body !== undefined && { 'content-type': 'application/json' }),
+        ...(user && { 'x-remote-user-id': user }),
+      },
       socket: { remoteAddress: '172.30.32.2' },
       on(event, fn) {
         if (event === 'data' && body !== undefined) fn(Buffer.from(JSON.stringify(body)))
@@ -54,12 +57,22 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
     mock.close()
   })
   const secret = randomUUID()
+  const users = [
+    { id: 'demo-admin', is_owner: false, is_active: true, group_ids: ['system-admin'] },
+    { id: 'demo-user', is_owner: false, is_active: true, group_ids: ['system-users'] },
+    { id: 'demo-inactive', is_owner: false, is_active: false, group_ids: ['system-admin'] },
+  ]
   mock.on('connection', ws => {
     ws.send(JSON.stringify({ type: 'auth_required' }))
     ws.once('message', text => {
       assert.equal(JSON.parse(text).access_token, secret)
       ws.send(JSON.stringify({ type: 'auth_ok' }))
-      ws.on('message', data => ws.send(data.toString()))
+      ws.on('message', data => {
+        const msg = JSON.parse(data.toString())
+        if (msg.type === 'config/auth/list') {
+          ws.send(JSON.stringify({ id: msg.id, type: 'result', success: true, result: users }))
+        } else ws.send(data.toString())
+      })
     })
   })
   Object.assign(process.env, {
@@ -224,7 +237,7 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
     return JSON.parse((await once(ws, 'message'))[0].toString())
   }
   const denied403 = id => ({ id, type: 'result', success: false,
-    error: { code: 'unauthorized', message: 'Not allowed for paired tablets' } })
+    error: { code: 'unauthorized', message: 'Not allowed with limited access' } })
   assert.deepEqual(await roundTrip({ id: 1, type: 'get_states' }), { id: 1, type: 'get_states' })
   assert.deepEqual(await roundTrip({ id: 2, type: 'subscribe_events', event_type: 'state_changed' }),
     { id: 2, type: 'subscribe_events', event_type: 'state_changed' })
@@ -284,6 +297,45 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
     id++
     assert.deepEqual(await roundTrip({ id, ...message }), denied403(id), JSON.stringify(message))
   }
+  // Ingress is open to every Home Assistant user, but only admins get full access.
+  for (const user of ['demo-user', 'demo-inactive', 'unknown', 'demo-admin, demo-user', null]) {
+    const as = (path, method, body) => ingress(server, path, method, body, user)
+    const info = (await as('/api/info')).data
+    assert.deepEqual([info.canEdit, info.canPair, info.canReset, info.canDeploy], [false, false, false, false])
+    assert.equal((await as('/api/storage')).status, 200)
+    assert.equal((await as('/api/storage', 'PUT', { bindings: {}, revisions: { bindings: null } })).status, 403)
+    assert.equal((await as('/api/storage/reset', 'POST', { confirm: true })).status, 403)
+    assert.equal((await as('/api/energy/reset', 'POST', { confirm: true })).status, 403)
+    assert.equal((await as('/api/tablet-sessions/revoke', 'POST', { confirm: true })).status, 403)
+    assert.equal((await as('/api/pair-code', 'POST')).status, 404)
+    assert.equal((await as('/api/tablet-ca')).status, 403)
+    assert.equal((await as('/api/archive/status')).status, 403)
+    assert.equal((await as('/api/vanaheim/deploy/demo')).status, 403)
+    assert.equal((await as('/api/vanaheim/graphs/demo', 'PUT', { id: 'demo' })).status, 403)
+  }
+  // Real sockets, presented as the Supervisor's address, cover the Ingress WebSocket bridge.
+  server.on('connection', socket => Object.defineProperty(socket, 'remoteAddress', { value: '172.30.32.2' }))
+  server.listen(0, loopback)
+  await once(server, 'listening')
+  t.after(() => { server.closeAllConnections(); server.close() })
+  const bridge = async user => {
+    const client = new WebSocket('ws://' + loopback + ':' + server.address().port + '/api/ha-ws',
+      { headers: { 'x-remote-user-id': user } })
+    t.after(() => client.terminate())
+    assert.equal(JSON.parse((await once(client, 'message'))[0]).type, 'auth_ok')
+    return async message => {
+      client.send(JSON.stringify(message))
+      return JSON.parse((await once(client, 'message'))[0])
+    }
+  }
+  const unlock = { id: 1, type: 'call_service', domain: 'lock', service: 'unlock', target: { entity_id: 'lock.demo_door' } }
+  const admin = await bridge('demo-admin')
+  assert.deepEqual(await admin(unlock), unlock)
+  const member = await bridge('demo-user')
+  assert.deepEqual(await member(unlock), denied403(1))
+  assert.deepEqual(await member({ id: 2, type: 'config/auth/list' }), denied403(2))
+  assert.deepEqual(await member(toggle), toggle)
+
   // Raw text, batched arrays, auth frames and binary frames are dropped without forwarding.
   ws.send('test')
   ws.send(JSON.stringify([{ id: 200, type: 'call_service', domain: 'lock', service: 'unlock' }]))
@@ -298,6 +350,7 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   const revokedClosed = Promise.all([once(revokedWs, 'close'), once(ws, 'close')])
   assert.equal((await ingress(server, '/api/tablet-sessions/revoke', 'POST', { confirm: true })).status, 200)
   await revokedClosed
+  assert.deepEqual(await member(toggle), toggle, 'revoking tablets keeps Ingress users connected')
   assert.equal((await ask('/api/info', null, session)).status, 401)
   const second = (await ingress(server, '/api/pair-code', 'POST')).data.code
   const session2 = (await ask('/api/pair', { code: second })).data.session

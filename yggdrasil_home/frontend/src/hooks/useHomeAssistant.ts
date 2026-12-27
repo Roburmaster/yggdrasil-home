@@ -705,7 +705,7 @@ export function useHomeAssistant(historyHours: number) {
   }, [canManageHaBackup])
 
   // Ratatosk talks to registries and ZHA with admin commands, so it is never offered on
-  // paired tablets (the bridge allowlist rejects these commands there anyway).
+  // paired tablets or to non-admin users (the bridge allowlist rejects these commands there anyway).
   const ratatosk = useMemo<RatatoskApi | null>(() => {
     if (config.mode === 'demo') return demoRatatosk()
     const client = clientRef.current

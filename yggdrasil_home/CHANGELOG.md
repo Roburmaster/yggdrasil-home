@@ -5,6 +5,13 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## Unreleased
+
+### Added
+- **Access for non-admin Home Assistant users:** Yggdrasil Home now appears in the sidebar and companion app for every Home Assistant user, not only administrators. Non-admin users get the same limited access as paired tablets: they can view the project and control its lights, switches, fans, climate and covers. Locks, alarm panels, project editing, backups, deployment, device pairing and other administrator functions stay blocked by the server. The server checks each user's role with Home Assistant and denies administrator access when the role cannot be confirmed.
+
+---
+
 ## v0.1.2-alpha.7 (2026-12-20)
 
 ### Fixed

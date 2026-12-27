@@ -17,11 +17,24 @@ async function fixture(t) {
   return { dir, file, store: createStorage(file) }
 }
 
-test('only Supervisor can issue codes, paired sessions cover HTTP and WebSocket', t => {
+test('only Supervisor can issue codes, paired sessions cover HTTP and WebSocket', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: 1000 })
-  const access = createAccess(true)
+  const access = createAccess(true, async id => id === 'demo-admin')
   const req = { socket: { remoteAddress: '127.0.0.1', encrypted: true }, headers: { host: 'localhost:8099' } }
-  assert.equal(access.trusted({ ...req, socket: { remoteAddress: '172.30.32.2' } }), true)
+  const ingress = id => ({ headers: { 'x-remote-user-id': id }, socket: { remoteAddress: '172.30.32.2' } })
+  const admin = ingress('demo-admin')
+  assert.equal(access.trusted(admin), false, 'not admin before the user is identified')
+  await access.identify(admin)
+  assert.equal(access.trusted(admin), true)
+  const member = ingress('demo-user')
+  await access.identify(member)
+  assert.equal(access.trusted(member), false)
+  assert.equal(access.authorized(member), true)
+  // The user header is worthless on any other socket.
+  const spoofed = { ...admin, socket: { remoteAddress: '172.30.32.3' } }
+  await access.identify(spoofed)
+  assert.equal(access.trusted(spoofed), false)
+  assert.equal(access.authorized(spoofed), false)
   assert.equal(access.trusted(req), false)
   assert.equal(access.authorized(req), false)
   const expired = access.issue()

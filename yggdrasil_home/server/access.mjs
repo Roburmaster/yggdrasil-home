@@ -1,12 +1,24 @@
 import { randomBytes, randomInt } from 'node:crypto'
 
-export function createAccess(supervised) {
+export function createAccess(supervised, isAdmin = async () => false) {
   let challenge
   const sessions = new Map()
+  const adminRequests = new WeakSet()
 
+  // Only the Supervisor's socket counts as Ingress. Never use forwarded headers for this.
+  function fromIngress(req) {
+    return supervised && !req.socket.encrypted && req.socket.remoteAddress === '172.30.32.2'
+  }
+
+  // Must run before trusted(): Ingress is open to every Home Assistant user, so the
+  // Supervisor-provided user ID decides who is an admin.
+  async function identify(req) {
+    if (fromIngress(req) && await isAdmin(req.headers['x-remote-user-id'])) adminRequests.add(req)
+  }
+
+  // Full access: Home Assistant admins through Ingress, or loopback in development.
   function trusted(req) {
-    // Only the Supervisor's socket is trusted. Never use forwarded headers.
-    if (supervised) return !req.socket.encrypted && req.socket.remoteAddress === '172.30.32.2'
+    if (supervised) return fromIngress(req) && adminRequests.has(req)
     return req.socket.remoteAddress === '127.0.0.1' &&
       /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? '')
   }
@@ -17,7 +29,7 @@ export function createAccess(supervised) {
   }
 
   function authorized(req) {
-    if (supervised && trusted(req)) return true
+    if (fromIngress(req)) return true
     if (supervised && !req.socket.encrypted) return false
     if (!sameOrigin(req)) return false
     if (!supervised) return trusted(req)
@@ -53,5 +65,5 @@ export function createAccess(supervised) {
     sessions.clear()
   }
 
-  return { authorized, trusted, sameOrigin, issue, redeem, clearSessions }
+  return { authorized, identify, fromIngress, trusted, sameOrigin, issue, redeem, clearSessions }
 }

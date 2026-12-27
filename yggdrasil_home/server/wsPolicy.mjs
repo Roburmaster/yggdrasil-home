@@ -1,13 +1,13 @@
 // Command policy for the /api/ha-ws bridge.
 //
 // The bridge authenticates upstream with an admin-level token (SUPERVISOR_TOKEN or
-// HA_TOKEN). Ingress users are Home Assistant admins and keep full access. Paired
-// tablets only get a read-mostly allowlist plus simple device control on entities
+// HA_TOKEN). Home Assistant admins on Ingress keep full access. Paired tablets and
+// non-admin Ingress users only get a read-mostly allowlist plus simple device control on entities
 // that the admin placed in the shared project (bindings, layout, floorplan).
 
 const ENTITY_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/
 
-const TABLET_READ_COMMANDS = new Set([
+const LIMITED_READ_COMMANDS = new Set([
   'ping',
   'supported_features',
   'get_states',
@@ -25,8 +25,8 @@ const TABLET_READ_COMMANDS = new Set([
 ])
 
 const SWITCHING = ['turn_on', 'turn_off', 'toggle']
-// Locks and alarm panels are deliberately absent: tablets must never unlock or disarm.
-export const TABLET_SERVICES = {
+// Locks and alarm panels are deliberately absent: limited clients must never unlock or disarm.
+export const LIMITED_SERVICES = {
   cover: new Set(['open_cover', 'close_cover', 'stop_cover', 'toggle', 'set_cover_position',
     'open_cover_tilt', 'close_cover_tilt', 'stop_cover_tilt', 'set_cover_tilt_position']),
   light: new Set(SWITCHING),
@@ -48,7 +48,7 @@ const DATA_KEYS = {
 
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
-// Every entity id string found anywhere in the stored project. Tablets cannot write
+// Every entity id string found anywhere in the stored project. Limited clients cannot write
 // these fields, so the set is controlled by the Ingress admin.
 export function projectEntities(state) {
   const found = new Set()
@@ -87,7 +87,7 @@ function allowedCall(msg, entities) {
   return ids.every(id => {
     if (!entities.has(id)) return false
     const entityDomain = id.split('.')[0]
-    const services = Object.hasOwn(TABLET_SERVICES, entityDomain) ? TABLET_SERVICES[entityDomain] : null
+    const services = Object.hasOwn(LIMITED_SERVICES, entityDomain) ? LIMITED_SERVICES[entityDomain] : null
     if (!services) return false
     if (msg.domain === 'homeassistant') return GENERIC_SERVICES.has(msg.service) && services.has(msg.service)
     return msg.domain === entityDomain && services.has(msg.service)
@@ -96,7 +96,7 @@ function allowedCall(msg, entities) {
 
 // Returns { forward: string } with a canonical re-serialized message, or
 // { reject: object|null } with an HA-shaped error to send back (null = drop silently).
-export async function checkTabletMessage(text, isBinary, loadEntities) {
+export async function checkLimitedMessage(text, isBinary, loadEntities) {
   if (isBinary) return { reject: null }
   let msg
   try {
@@ -104,7 +104,7 @@ export async function checkTabletMessage(text, isBinary, loadEntities) {
   } catch {
     return { reject: null }
   }
-  // HA accepts batched arrays; tablets never need them, so fail closed.
+  // HA accepts batched arrays; limited clients never need them, so fail closed.
   if (!record(msg) || typeof msg.type !== 'string') return { reject: null }
   if (msg.type === 'auth') return { reject: null }
   const deny = () => ({
@@ -112,11 +112,11 @@ export async function checkTabletMessage(text, isBinary, loadEntities) {
       ...(Number.isSafeInteger(msg.id) ? { id: msg.id } : {}),
       type: 'result',
       success: false,
-      error: { code: 'unauthorized', message: 'Not allowed for paired tablets' },
+      error: { code: 'unauthorized', message: 'Not allowed with limited access' },
     },
   })
   if (!Number.isSafeInteger(msg.id)) return deny()
-  let allowed = TABLET_READ_COMMANDS.has(msg.type)
+  let allowed = LIMITED_READ_COMMANDS.has(msg.type)
   if (msg.type === 'subscribe_events') {
     allowed = msg.event_type === 'state_changed'
   } else if (msg.type === 'call_service') {

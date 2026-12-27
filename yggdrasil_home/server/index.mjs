@@ -2,11 +2,12 @@ import { openHistory } from './history.mjs'
 import { createRecovery } from './recovery.mjs'
 import { createTablet } from './tablet.mjs'
 import { createAccess } from './access.mjs'
+import { createAdminLookup } from './haUsers.mjs'
 import { createStorage } from './storage.mjs'
 import { createVanaheimStorage, isValidGraphId } from './vanaheimStorage.mjs'
 import { createVanaheimDeployer } from './vanaheimDeploy.mjs'
 import { createEnergyEngine, createHaEnergyCollector } from './energyEngine.mjs'
-import { checkTabletMessage, projectEntities } from './wsPolicy.mjs'
+import { checkLimitedMessage, projectEntities } from './wsPolicy.mjs'
 import http from 'node:http'
 import fs from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -79,7 +80,7 @@ const MIME_TYPES = {
 
 const supervised = Boolean(SUPERVISOR_TOKEN) || process.env.NODE_ENV === 'production'
 const PORT = Number.parseInt(process.env.PORT ?? (supervised ? '8100' : '8099'), 10)
-const access = createAccess(supervised)
+const access = createAccess(supervised, createAdminLookup(getUpstreamConfig))
 const storage = createStorage(STATE_FILE)
 const vanaheim = createVanaheimStorage(path.join(DATA_DIR, 'vanaheim'))
 const vanaheimDeployer = createVanaheimDeployer({ getUpstreamConfig })
@@ -177,9 +178,9 @@ async function serveStaticFile(reqPath, res) {
   }
 }
 
-// Paired tablets (port 8099) may read the shared project but never change it,
-// except for their own UI language. Ingress (Home Assistant admins) may edit.
-function tabletReadOnly(req) {
+// Paired tablets (port 8099) and non-admin Ingress users may read the shared project
+// but never change it, except for the UI language. Home Assistant admins may edit.
+function readOnly(req) {
   return supervised && !access.trusted(req)
 }
 
@@ -194,11 +195,12 @@ function revokeTablets() {
 }
 
 async function handleRequest(req, res) {
-  if (supervised && !req.socket.encrypted && !access.trusted(req)) {
+  if (supervised && !req.socket.encrypted && !access.fromIngress(req)) {
     res.writeHead(401).end()
     return
   }
   const urlPath = (req.url ?? '/').split('?')[0]
+  if (urlPath.startsWith('/api/') && access.fromIngress(req)) await access.identify(req)
 
   if (urlPath === '/api/pair' && req.method === 'POST' && supervised && req.socket.encrypted && access.sameOrigin(req)) {
     try {
@@ -268,7 +270,7 @@ async function handleRequest(req, res) {
       canPair: supervised && access.trusted(req),
       canReset: !supervised || access.trusted(req),
       canDeploy: access.trusted(req) && Boolean(upstream),
-      canEdit: !tabletReadOnly(req),
+      canEdit: !readOnly(req),
       tablet: supervised ? tablet.status() : undefined,
       haosManaged: Boolean(upstream),
       managedBy: upstream?.managedBy ?? 'browser_direct',
@@ -376,7 +378,7 @@ async function handleRequest(req, res) {
           return
         }
         const body = await readJsonBody(req).catch(() => null)
-        if (tabletReadOnly(req) && body && typeof body === 'object' &&
+        if (readOnly(req) && body && typeof body === 'object' &&
             Object.keys(body).some(key => key !== 'lang' && key !== 'revisions')) {
           sendJson(res, 403, { ok: false })
           return
@@ -576,7 +578,7 @@ async function handleRequest(req, res) {
             return
           }
           if (req.method === 'POST') {
-            if (tabletReadOnly(req)) {
+            if (readOnly(req)) {
               sendJson(res, 403, { ok: false })
               return
             }
@@ -620,7 +622,7 @@ async function handleRequest(req, res) {
       sendJson(res, 404, { ok: false })
       return
     }
-    if ((req.method === 'PUT' || req.method === 'DELETE') && tabletReadOnly(req)) {
+    if ((req.method === 'PUT' || req.method === 'DELETE') && readOnly(req)) {
       sendJson(res, 403, { ok: false })
       return
     }
@@ -681,7 +683,7 @@ async function handleRequest(req, res) {
 // WebSocket-bro for automatisk HAOS-tilkobling uten manuelt token i nettleser/nettbrett
 const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_CLIENT_PAYLOAD })
 
-function handleUpgrade(req, socket, head) {
+async function handleUpgrade(req, socket, head) {
   const urlPath = (req.url ?? '').split('?')[0]
   if (urlPath !== '/api/ha-ws') {
     socket.destroy()
@@ -692,6 +694,11 @@ function handleUpgrade(req, socket, head) {
     socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n')
     return
   }
+  const ignoreError = () => {}
+  socket.on('error', ignoreError)
+  if (access.fromIngress(req)) await access.identify(req)
+  socket.off('error', ignoreError)
+  if (socket.destroyed) return
   const upstreamCfg = getUpstreamConfig()
   if (!upstreamCfg) {
     socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n')
@@ -699,13 +706,13 @@ function handleUpgrade(req, socket, head) {
     return
   }
 
-  // Ingress users are HA admins (panel_admin). Everything else that got this far
-  // is a paired tablet and is limited by the command allowlist in wsPolicy.mjs.
-  const isTablet = supervised && !access.trusted(req)
+  // Home Assistant admins get the full bridge. Non-admin Ingress users and paired
+  // tablets are limited by the command allowlist in wsPolicy.mjs.
+  const limited = readOnly(req)
 
   wss.handleUpgrade(req, socket, head, (clientWs) => {
     const upstreamWs = new WebSocket(upstreamCfg.wsUrl)
-    if (isTablet) {
+    if (limited && !access.fromIngress(req)) {
       tabletSockets.add(clientWs)
       clientWs.once('close', () => tabletSockets.delete(clientWs))
     }
@@ -741,15 +748,15 @@ function handleUpgrade(req, socket, head) {
       }
     })
 
-    // Tablet checks may read storage, so chain them to keep message order intact.
-    let tabletQueue = Promise.resolve()
+    // Allowlist checks may read storage, so chain them to keep message order intact.
+    let limitedQueue = Promise.resolve()
     const loadEntities = async () => projectEntities(await storage.read())
 
     clientWs.on('message', (data, isBinary) => {
       const text = data.toString()
-      if (isTablet) {
-        tabletQueue = tabletQueue.then(async () => {
-          const verdict = await checkTabletMessage(text, isBinary, loadEntities)
+      if (limited) {
+        limitedQueue = limitedQueue.then(async () => {
+          const verdict = await checkLimitedMessage(text, isBinary, loadEntities)
             .catch(() => ({ reject: null }))
           if (verdict.forward !== undefined) {
             if (upstreamWs.readyState === WebSocket.OPEN) upstreamWs.send(verdict.forward)

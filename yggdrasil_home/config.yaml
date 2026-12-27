@@ -18,6 +18,7 @@ ingress: true
 ingress_port: 8100
 panel_icon: "mdi:home-automation"
 panel_title: "Yggdrasil Home"
+panel_admin: false
 homeassistant_api: true
 map:
   - type: ssl

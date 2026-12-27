@@ -31,7 +31,7 @@ In live mode, **Check Blueprints and HA traces** reads saved graphs and the late
 
 ## Devices & Network (`Ratatosk`)
 
-**Devices & Network** (project module `Ratatosk`) is available in Home Assistant Ingress and with your own access token. It is hidden on paired tablets, and the tablet bridge rejects its commands.
+**Devices & Network** (project module `Ratatosk`) is available to administrators in Home Assistant Ingress and with your own access token. It is hidden with limited access, and the server rejects its commands there.
 
 - **New devices:** Follows the Home Assistant device and entity registries live. Devices added since you last pressed **Acknowledge all** appear in the inbox. There you can set a name and area, open the device in Home Assistant, or dismiss it. The first visit shows devices added in the last 7 days. Only the acknowledgement time and dismissed device IDs are stored. The inbox needs a Home Assistant version that reports when devices were added.
 - **Network map (ZHA only):** shows the coordinator, routers and end devices, with device LQI/RSSI and each neighbour link coloured by the weaker direction (good ≥ 170, fair 100–169, weak < 100). Dashed lines are router-to-router links. The map uses the last neighbour scan that ZHA stored. **Scan now** asks ZHA for a new scan, which adds traffic and can slow the Zigbee network for up to a couple of minutes.
@@ -53,7 +53,7 @@ Zigbee2MQTT and Z-Wave JS networks are not shown yet. Network data is kept in me
 3. Click **Start**.
 
 ## Accessing Yggdrasil Home
-- **Inside Home Assistant:** Open **Yggdrasil Home** from the sidebar (Ingress).
+- **Inside Home Assistant:** Open **Yggdrasil Home** from the sidebar (Ingress), also in the companion app. All Home Assistant users can open it. Users who are not administrators get [limited access](#limited-access).
 - **Standalone tablet:** Open **HA Setup** through Ingress to find the HTTPS link and pairing code.
 
 ### Set up encrypted tablet access
@@ -75,12 +75,16 @@ Zigbee2MQTT and Z-Wave JS networks are not shown yet. Network data is kept in me
 
 From the Home Assistant sidebar, open Yggdrasil Home → **HA Setup** and generate a tablet pairing code. Enter it on the standalone device. Each code works once, expires after five minutes and allows five attempts. A paired tab can view the shared project and control the devices placed in it. Pair only trusted devices. Pair again after closing the tab, restarting the add-on or reaching the 24-hour session limit.
 
-Paired tablets have limited access compared with Ingress:
+#### Limited access
+
+Paired tablets, and Home Assistant users who are not administrators, have limited access:
 
 - **Read:** entity states, area/device/entity registries, history, statistics, logbook and automation traces.
-- **Control:** turn on/off/toggle for `light`, `switch`, `fan`, `input_boolean` and `humidifier`, temperature and HVAC mode for `climate`, and open/close/stop/position for `cover`, only for entities used in the project's bindings, layout or floorplan. Locks, alarm panels and other services are never available from tablets.
-- **Read-only project:** layout, floorplan, bindings and Blueprints (`Vanaheim`) graphs can only be changed through Ingress. A tablet can still change its own language.
-- **Not available:** backups, deployment, archive and certificate download.
+- **Control:** turn on/off/toggle for `light`, `switch`, `fan`, `input_boolean` and `humidifier`, temperature and HVAC mode for `climate`, and open/close/stop/position for `cover`, only for entities used in the project's bindings, layout or floorplan. Locks, alarm panels and other services are never available with limited access.
+- **Read-only project:** layout, floorplan, bindings and Blueprints (`Vanaheim`) graphs can only be changed by an administrator through Ingress. The language can still be changed.
+- **Not available:** backups, deployment, archive, tablet pairing and certificate download.
+
+The server asks Home Assistant for the user's role. If the role cannot be confirmed, access is limited. After changing a user's role, reload the page. A role change can take up to 30 seconds to apply, and pages that are already open keep their old access until they reload.
 
 To sign out every paired device at once, open **HA Setup** through Ingress and choose **Disconnect all tablets**. Live connections close immediately.
 

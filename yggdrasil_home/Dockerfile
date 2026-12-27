@@ -16,7 +16,7 @@ RUN apk add --no-cache openssl
 COPY server/package.json server/package-lock.json ./
 RUN npm ci --omit=dev
 
-COPY server/index.mjs server/access.mjs server/storage.mjs server/tablet.mjs server/certificates.mjs server/vanaheimStorage.mjs server/vanaheimDeploy.mjs server/energyEngine.mjs server/history.mjs server/recovery.mjs server/wsPolicy.mjs ./
+COPY server/index.mjs server/access.mjs server/haUsers.mjs server/storage.mjs server/tablet.mjs server/certificates.mjs server/vanaheimStorage.mjs server/vanaheimDeploy.mjs server/energyEngine.mjs server/history.mjs server/recovery.mjs server/wsPolicy.mjs ./
 COPY --from=builder /build/dist ./public
 
 ENV NODE_ENV=production
