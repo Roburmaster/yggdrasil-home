@@ -336,6 +336,56 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   assert.deepEqual(await member({ id: 2, type: 'config/auth/list' }), denied403(2))
   assert.deepEqual(await member(toggle), toggle)
 
+  // Administrators can narrow what those users see and control. Open connections follow at once.
+  const put = (body, user) => ingress(server, '/api/storage', 'PUT', body, user)
+  const view = (id, entityId) => ({ id, name: id, cards: [{ id: id + '-card', type: 'entity', entityId }] })
+  const views = [view('open', 'light.demo_open'), view('secret', 'light.demo_secret')]
+  const floor = { rooms: [], nodes: [{ entityId: 'light.demo_floor' }] }
+  assert.equal((await put({ layout: { setupDone: true, views }, floorplan: floor,
+    revisions: { layout: null, floorplan: null } })).status, 200)
+  const lamp = (id, entityId) => ({ id, type: 'call_service', domain: 'light', service: 'turn_on', target: { entity_id: entityId } })
+  assert.deepEqual(await member(lamp(10, 'light.demo_secret')), lamp(10, 'light.demo_secret'))
+  assert.equal((await ingress(server, '/api/info')).data.limits, undefined)
+  const choice = { hiddenModules: ['floorplan', 'activity'], hiddenViews: ['secret'], controls: ['light'] }
+  for (const bad of [null, {}, { ...choice, controls: ['lock'] }, { ...choice, hiddenModules: ['mimir'] },
+    { ...choice, controls: ['light', 'light'] }, { ...choice, hiddenViews: [1] }, { ...choice, extra: true }]) {
+    assert.equal((await put({ userAccess: bad, revisions: { userAccess: null } })).status, 400, JSON.stringify(bad))
+  }
+  assert.equal((await put({ userAccess: choice, revisions: { userAccess: null } }, 'demo-user')).status, 403)
+  assert.equal((await ask('/api/storage', { userAccess: choice, revisions: { userAccess: null } }, session, 'PUT')).status, 403)
+  const savedChoice = await put({ userAccess: choice, revisions: { userAccess: null } })
+  assert.equal(savedChoice.status, 200)
+  assert.deepEqual((await ingress(server, '/api/info', 'GET', undefined, 'demo-user')).data.limits,
+    { hiddenModules: choice.hiddenModules, controls: choice.controls })
+  assert.equal((await ask('/api/info', null, session)).data.limits, undefined)
+  const seen = (await ingress(server, '/api/storage', 'GET', undefined, 'demo-user')).data
+  assert.deepEqual(seen.layout.views.map(v => v.id), ['open'])
+  assert.equal(seen.floorplan, undefined)
+  assert.equal(seen.userAccess, undefined)
+  const full = (await ingress(server, '/api/storage')).data
+  assert.deepEqual([full.layout.views.length, full.floorplan, full.userAccess], [2, floor, choice])
+  const onTablet = (await ask('/api/storage', null, session)).data
+  assert.deepEqual([onTablet.layout.views.length, onTablet.floorplan, onTablet.userAccess], [2, floor, undefined])
+  assert.deepEqual(await member(lamp(11, 'light.demo_open')), lamp(11, 'light.demo_open'))
+  assert.deepEqual(await member(lamp(12, 'light.demo_secret')), denied403(12))
+  assert.deepEqual(await member(lamp(13, 'light.demo_floor')), denied403(13))
+  assert.deepEqual(await member({ ...heat, id: 14 }), denied403(14))
+  assert.deepEqual(await member({ ...generic, id: 15, target: { entity_id: 'climate.demo_heater' } }), denied403(15))
+  assert.deepEqual(await member({ id: 16, type: 'logbook/get_events' }), denied403(16))
+  assert.deepEqual(await member({ id: 17, type: 'trace/list' }), { id: 17, type: 'trace/list' })
+  assert.deepEqual(await roundTrip({ ...heat, id: 18 }), { ...heat, id: 18 })
+  assert.deepEqual(await roundTrip(lamp(19, 'light.demo_secret')), lamp(19, 'light.demo_secret'))
+  assert.equal((await ingress(server, '/api/vanaheim/graphs', 'GET', undefined, 'demo-user')).status, 200)
+  // Hiding everything leaves an empty overview and closes graphs and traces.
+  assert.equal((await put({ userAccess: { hiddenModules: ['vanaheim', 'heimdall', 'activity'], hiddenViews: ['open', 'secret'], controls: [] },
+    revisions: { userAccess: savedChoice.data.revisions.userAccess } })).status, 200)
+  assert.deepEqual((await ingress(server, '/api/storage', 'GET', undefined, 'demo-user')).data.layout.views.map(v => v.cards), [[]])
+  assert.equal((await ingress(server, '/api/vanaheim/graphs', 'GET', undefined, 'demo-user')).status, 403)
+  assert.equal((await ingress(server, '/api/vanaheim/graphs/demo', 'GET', undefined, 'demo-user')).status, 403)
+  assert.equal((await ask('/api/vanaheim/graphs', null, session)).status, 200)
+  assert.deepEqual(await member({ id: 20, type: 'trace/list' }), denied403(20))
+  assert.deepEqual(await member({ ...toggle, id: 21 }), denied403(21))
+
   // Raw text, batched arrays, auth frames and binary frames are dropped without forwarding.
   ws.send('test')
   ws.send(JSON.stringify([{ id: 200, type: 'call_service', domain: 'lock', service: 'unlock' }]))
@@ -350,7 +400,7 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   const revokedClosed = Promise.all([once(revokedWs, 'close'), once(ws, 'close')])
   assert.equal((await ingress(server, '/api/tablet-sessions/revoke', 'POST', { confirm: true })).status, 200)
   await revokedClosed
-  assert.deepEqual(await member(toggle), toggle, 'revoking tablets keeps Ingress users connected')
+  assert.deepEqual(await member({ id: 3, type: 'ping' }), { id: 3, type: 'ping' }, 'revoking tablets keeps Ingress users connected')
   assert.equal((await ask('/api/info', null, session)).status, 401)
   const second = (await ingress(server, '/api/pair-code', 'POST')).data.code
   const session2 = (await ask('/api/pair', { code: second })).data.session

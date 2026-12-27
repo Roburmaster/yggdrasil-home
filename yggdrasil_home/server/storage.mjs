@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
+import { validUserAccess } from './userAccess.mjs'
 
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const validFloor = floor => record(floor) && Array.isArray(floor.rooms) &&
@@ -11,6 +12,7 @@ const validators = {
   layout: value => record(value) && Array.isArray(value.views) && value.views.length > 0 &&
     value.views.every(view => record(view) && Array.isArray(view.cards) && view.cards.every(record)),
   bindings: value => record(value) && Object.values(value).every(id => typeof id === 'string'),
+  userAccess: validUserAccess,
   lang: value => value === 'en' || value === 'nb',
   // Ratatosk inbox acknowledgement: a timestamp (seconds) and up to 500 dismissed device ids.
   ratatosk: value => record(value) && Number.isFinite(value.acknowledgedAt) && value.acknowledgedAt >= 0 &&

@@ -15,6 +15,7 @@ import { useLanguage } from '../i18n/LanguageContext'
 import type { HAEntityState } from '../types/ha'
 import { buildPowerBreakdown } from '../utils/consumers'
 import { formatNumberNb } from '../utils/format'
+import { canControl } from '../services/serverSync'
 
 interface PowerConsumersViewProps {
   states: Record<string, HAEntityState>
@@ -370,7 +371,7 @@ export function PowerConsumersView({
                         {c.linkedControl && (
                           <button
                             type="button"
-                            disabled={serviceBusy === c.linkedControl.entityId}
+                            disabled={serviceBusy === c.linkedControl.entityId || !canControl(c.linkedControl.entityId)}
                             onClick={() =>
                               handleToggleLinked(
                                 c.linkedControl!.domain,
@@ -582,7 +583,7 @@ export function PowerConsumersView({
 
                     <button
                       type="button"
-                      disabled={serviceBusy === dev.entityId}
+                      disabled={serviceBusy === dev.entityId || !canControl(dev.entityId)}
                       onClick={() => handleToggleLinked(dev.domain, dev.entityId, isOn)}
                       className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer disabled:opacity-40 ${
                         isOn

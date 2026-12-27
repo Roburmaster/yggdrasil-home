@@ -3,6 +3,7 @@ import { EFFEKTVAKT_RULES } from '../config/haEntities'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { HAEntityState } from '../types/ha'
 import { formatNumberNb, bindingValue, parseNumericState } from '../utils/format'
+import { canControl } from '../services/serverSync'
 
 interface EffektvaktCardProps {
   onLoadPlan?: () => void
@@ -90,7 +91,7 @@ export function EffektvaktCard({
 
         <button
           type="button"
-          disabled={serviceBusy === 'effektkutt'}
+          disabled={serviceBusy === 'effektkutt' || !canControl(effektkuttEntity?.entity_id)}
           onClick={onToggleEffektkutt}
           className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer disabled:opacity-50 ${
             isCutActive
@@ -136,7 +137,7 @@ export function EffektvaktCard({
 
           <button
             type="button"
-            disabled={serviceBusy === 'tv_mode' || !tvClimate}
+            disabled={serviceBusy === 'tv_mode' || !tvClimate || !canControl(tvClimate.entity_id)}
             onClick={() => onSetMode(isHeatingMode ? 'off' : 'heat')}
             className={`w-10 h-10 rounded-xl flex items-center justify-center border transition cursor-pointer disabled:opacity-40 ${
               isHeatingMode
@@ -151,7 +152,7 @@ export function EffektvaktCard({
         <div className="flex items-center justify-between gap-3 bg-slate-950/60 border border-slate-800/80 rounded-xl px-3 py-2">
           <button
             type="button"
-            disabled={targetTemp === null || serviceBusy === 'tv_temp'}
+            disabled={targetTemp === null || serviceBusy === 'tv_temp' || !canControl(tvClimate?.entity_id)}
             onClick={() => targetTemp !== null && onSetTemp(targetTemp - 0.5)}
             aria-label="-0.5"
             className="w-11 h-11 rounded-lg bg-slate-900 border border-slate-700/80 hover:border-slate-500 text-slate-200 flex items-center justify-center active:scale-95 transition cursor-pointer disabled:opacity-40"
@@ -169,7 +170,7 @@ export function EffektvaktCard({
 
           <button
             type="button"
-            disabled={targetTemp === null || serviceBusy === 'tv_temp'}
+            disabled={targetTemp === null || serviceBusy === 'tv_temp' || !canControl(tvClimate?.entity_id)}
             onClick={() => targetTemp !== null && onSetTemp(targetTemp + 0.5)}
             aria-label="+0.5"
             className="w-11 h-11 rounded-lg bg-slate-900 border border-slate-700/80 hover:border-slate-500 text-slate-200 flex items-center justify-center active:scale-95 transition cursor-pointer disabled:opacity-40"

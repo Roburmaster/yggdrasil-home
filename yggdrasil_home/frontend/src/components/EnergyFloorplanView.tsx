@@ -50,6 +50,7 @@ import { buildFloorplanFromHaStructure, type HAStructureSnapshot } from '../util
 import { AddFloorplanNodeModal } from './AddFloorplanNodeModal'
 import { FootprintControlCard } from './FootprintControlCard'
 import { House3DView } from './House3DView'
+import { canControl } from '../services/serverSync'
 
 interface EnergyFloorplanViewProps {
   healthReady: boolean
@@ -1856,7 +1857,7 @@ export function EnergyFloorplanView({
                     </span>
                     <button
                       type="button"
-                      disabled={serviceBusy === selectedNode.controlEntity.entity_id}
+                      disabled={serviceBusy === selectedNode.controlEntity.entity_id || !canControl(selectedNode.controlEntity.entity_id)}
                       onClick={() =>
                         onCallService(
                           'climate',
@@ -1880,6 +1881,7 @@ export function EnergyFloorplanView({
                     <div className="flex items-center justify-between gap-2 bg-slate-950/70 rounded-lg p-1.5 border border-slate-800">
                       <button
                         type="button"
+                        disabled={!canControl(selectedNode.controlEntity.entity_id)}
                         onClick={() =>
                           onCallService(
                             'climate',
@@ -1888,7 +1890,7 @@ export function EnergyFloorplanView({
                             selectedNode.controlEntity!.entity_id
                           )
                         }
-                        className="w-9 h-9 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center text-slate-200 hover:border-slate-500 cursor-pointer"
+                        className="w-9 h-9 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center text-slate-200 hover:border-slate-500 cursor-pointer disabled:opacity-40"
                       >
                         <Minus className="w-3.5 h-3.5" />
                       </button>
@@ -1897,6 +1899,7 @@ export function EnergyFloorplanView({
                       </span>
                       <button
                         type="button"
+                        disabled={!canControl(selectedNode.controlEntity.entity_id)}
                         onClick={() =>
                           onCallService(
                             'climate',
@@ -1905,7 +1908,7 @@ export function EnergyFloorplanView({
                             selectedNode.controlEntity!.entity_id
                           )
                         }
-                        className="w-9 h-9 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center text-slate-200 hover:border-slate-500 cursor-pointer"
+                        className="w-9 h-9 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center text-slate-200 hover:border-slate-500 cursor-pointer disabled:opacity-40"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
@@ -1918,7 +1921,7 @@ export function EnergyFloorplanView({
                 /^(switch|light|input_boolean)\./.test(selectedNode.controlEntity.entity_id) && (
                   <button
                     type="button"
-                    disabled={serviceBusy === selectedNode.controlEntity.entity_id}
+                    disabled={serviceBusy === selectedNode.controlEntity.entity_id || !canControl(selectedNode.controlEntity.entity_id)}
                     onClick={() =>
                       onCallService(
                         selectedNode.controlEntity!.entity_id.split('.')[0],
@@ -1927,7 +1930,7 @@ export function EnergyFloorplanView({
                         selectedNode.controlEntity!.entity_id
                       )
                     }
-                    className="w-full py-2 rounded-xl bg-cyan-500/15 border border-cyan-500/35 text-cyan-200 text-xs font-semibold flex items-center justify-center gap-2 hover:bg-cyan-500/25 cursor-pointer"
+                    className="w-full py-2 rounded-xl bg-cyan-500/15 border border-cyan-500/35 text-cyan-200 text-xs font-semibold flex items-center justify-center gap-2 hover:bg-cyan-500/25 cursor-pointer disabled:opacity-40"
                   >
                     <Power className="w-3.5 h-3.5" />
                     {selectedNode.controlEntity.state === 'on' ? t.turnOffInHa : t.turnOnInHa}

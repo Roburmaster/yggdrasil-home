@@ -1,3 +1,5 @@
+import { mayControl, type UserAccess, type UserLimits } from '../utils/userAccess'
+
 export type TabletStatus =
   | {
       state: 'ready'
@@ -33,6 +35,8 @@ export interface ServerInfo {
   canDeploy?: boolean
   /** false on paired tablets and for non-admin Home Assistant users: the shared project is read-only there (except language). */
   canEdit?: boolean
+  /** Only set for Home Assistant users who are not administrators. */
+  limits?: UserLimits
   tablet?: TabletStatus
 }
 
@@ -43,6 +47,7 @@ interface SharedServerState {
   lang?: 'nb' | 'en'
   /** Ratatosk inbox: when new devices were last acknowledged. */
   ratatosk?: unknown
+  userAccess?: UserAccess
 }
 
 type Key = keyof SharedServerState
@@ -126,6 +131,20 @@ export function startSync() {
 
 export function serverInfo() {
   return info
+}
+
+export function canControl(entityId: string | undefined) {
+  return mayControl(info?.limits, entityId)
+}
+
+export async function saveUserAccess(userAccess: UserAccess) {
+  const res = await request('storage', {
+    userAccess,
+    revisions: { userAccess: revisions.userAccess ?? null },
+  })
+  if (!res.ok) throw new Error(String(res.status))
+  revisions.userAccess = (await res.json()).revisions.userAccess
+  shared.userAccess = userAccess
 }
 
 let queue = Promise.resolve()

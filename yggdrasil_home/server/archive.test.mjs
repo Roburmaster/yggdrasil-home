@@ -197,4 +197,18 @@ test('live project restore validates checksum, takes pre-restore safety snapshot
   const res2 = await rec.run(() => rec.restore({ envelope: snapEnvelope }))
   assert.equal(res2.ok, true)
   assert.equal((await storage.read()).lang, 'nb')
+
+  // A snapshot from before the access settings existed must not widen user access.
+  advance(60000)
+  const narrow = { hiddenModules: ['activity'], hiddenViews: [], controls: [] }
+  assert.ok((await storage.write({ userAccess: narrow, revisions: { userAccess: null } })).ok)
+  await rec.run(() => rec.restore({ envelope: snapEnvelope }))
+  assert.deepEqual((await storage.read()).userAccess, narrow)
+  // Newer snapshots carry their own settings.
+  const withAccess = await rec.run(() => rec.save('manual'))
+  const { revisions } = await storage.read()
+  assert.ok((await storage.write({ userAccess: { ...narrow, controls: ['light'] }, revisions: { userAccess: revisions.userAccess } })).ok)
+  advance(60000)
+  await rec.run(() => rec.restore({ name: withAccess }))
+  assert.deepEqual((await storage.read()).userAccess, narrow)
 })

@@ -8,6 +8,7 @@ import { createVanaheimStorage, isValidGraphId } from './vanaheimStorage.mjs'
 import { createVanaheimDeployer } from './vanaheimDeploy.mjs'
 import { createEnergyEngine, createHaEnergyCollector } from './energyEngine.mjs'
 import { checkLimitedMessage, projectEntities } from './wsPolicy.mjs'
+import { canSee, controlDomains, userAccess, visibleProject } from './userAccess.mjs'
 import http from 'node:http'
 import fs from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -184,6 +185,11 @@ function readOnly(req) {
   return supervised && !access.trusted(req)
 }
 
+// Home Assistant users on Ingress who are not administrators.
+function ordinaryUser(req) {
+  return access.fromIngress(req) && !access.trusted(req)
+}
+
 // Open /api/ha-ws bridges that belong to paired tablets, so revoking sessions
 // also cuts live connections instead of waiting for the 24 h expiry timer.
 const tabletSockets = new Set()
@@ -265,8 +271,20 @@ async function handleRequest(req, res) {
   // 1. Server- og HAOS-status
   if (urlPath === '/api/info' && req.method === 'GET') {
     const upstream = getUpstreamConfig()
+    let limits
+    if (ordinaryUser(req)) {
+      try {
+        const { hiddenModules, controls } = userAccess(await storage.read())
+        limits = { hiddenModules, controls }
+      } catch (error) {
+        console.error('Storage unavailable:', error.code ?? error.name)
+        sendJson(res, 503, { ok: false })
+        return
+      }
+    }
     sendJson(res, 200, {
       serverMode: true,
+      limits,
       canPair: supervised && access.trusted(req),
       canReset: !supervised || access.trusted(req),
       canDeploy: access.trusted(req) && Boolean(upstream),
@@ -371,7 +389,12 @@ async function handleRequest(req, res) {
   if (urlPath === '/api/storage') {
     try {
       if (req.method === 'GET') {
-        sendJson(res, 200, await storage.read())
+        const state = await storage.read()
+        if (ordinaryUser(req)) sendJson(res, 200, visibleProject(state))
+        else {
+          if (readOnly(req)) delete state.userAccess
+          sendJson(res, 200, state)
+        }
       } else if (req.method === 'PUT' || req.method === 'POST') {
         if (!req.headers['content-type']?.startsWith('application/json')) {
           sendJson(res, 415, { ok: false })
@@ -477,6 +500,16 @@ async function handleRequest(req, res) {
       sendJson(res, 503, { ok: false })
     }
     return
+  }
+
+  if (urlPath.startsWith('/api/vanaheim/') && ordinaryUser(req)) {
+    // System Health reads saved graphs too, so either module needs them.
+    const allowed = await storage.read()
+      .then(state => canSee(userAccess(state), 'vanaheim', 'heimdall'), () => false)
+    if (!allowed) {
+      sendJson(res, 403, { ok: false })
+      return
+    }
   }
 
   if (urlPath === '/api/vanaheim/graphs') {
@@ -750,13 +783,24 @@ async function handleUpgrade(req, socket, head) {
 
     // Allowlist checks may read storage, so chain them to keep message order intact.
     let limitedQueue = Promise.resolve()
-    const loadEntities = async () => projectEntities(await storage.read())
+    // Read on every check so that changed settings apply to open connections at once.
+    const loadPolicy = async () => {
+      const state = await storage.read()
+      if (!ordinaryUser(req)) return { entities: projectEntities(state) }
+      const choice = userAccess(state)
+      return {
+        entities: projectEntities(visibleProject(state)),
+        domains: controlDomains(choice),
+        logbook: canSee(choice, 'activity'),
+        traces: canSee(choice, 'activity', 'heimdall', 'vanaheim'),
+      }
+    }
 
     clientWs.on('message', (data, isBinary) => {
       const text = data.toString()
       if (limited) {
         limitedQueue = limitedQueue.then(async () => {
-          const verdict = await checkLimitedMessage(text, isBinary, loadEntities)
+          const verdict = await checkLimitedMessage(text, isBinary, loadPolicy)
             .catch(() => ({ reject: null }))
           if (verdict.forward !== undefined) {
             if (upstreamWs.readyState === WebSocket.OPEN) upstreamWs.send(verdict.forward)

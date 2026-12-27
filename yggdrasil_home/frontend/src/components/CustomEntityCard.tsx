@@ -4,6 +4,7 @@ import type { HAEntityState } from '../types/ha'
 import type { DashboardCardConfig } from '../types/layout'
 import { formatNumberNb, parseNumericState, secondsSince } from '../utils/format'
 import { ArcGauge } from './ArcGauge'
+import { canControl } from '../services/serverSync'
 
 interface CustomEntityCardProps {
   card: DashboardCardConfig
@@ -85,7 +86,7 @@ export function CustomEntityCard({
 
           <button
             type="button"
-            disabled={!entity || serviceBusy === entityId}
+            disabled={!entity || serviceBusy === entityId || !canControl(entityId)}
             onClick={() =>
               onCallService('climate', 'set_hvac_mode', { hvac_mode: isOn ? 'off' : 'heat' }, entityId)
             }
@@ -102,7 +103,7 @@ export function CustomEntityCard({
         <div className="flex items-center justify-between gap-3 bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-2">
           <button
             type="button"
-            disabled={targetTemp === null || serviceBusy === entityId}
+            disabled={targetTemp === null || serviceBusy === entityId || !canControl(entityId)}
             onClick={() =>
               targetTemp !== null &&
               onCallService('climate', 'set_temperature', { temperature: targetTemp - 0.5 }, entityId)
@@ -119,7 +120,7 @@ export function CustomEntityCard({
           </div>
           <button
             type="button"
-            disabled={targetTemp === null || serviceBusy === entityId}
+            disabled={targetTemp === null || serviceBusy === entityId || !canControl(entityId)}
             onClick={() =>
               targetTemp !== null &&
               onCallService('climate', 'set_temperature', { temperature: targetTemp + 0.5 }, entityId)
@@ -154,7 +155,7 @@ export function CustomEntityCard({
 
         <button
           type="button"
-          disabled={!entity || serviceBusy === entityId}
+          disabled={!entity || serviceBusy === entityId || !canControl(entityId)}
           onClick={() => onCallService(domain || 'homeassistant', 'toggle', {}, entityId)}
           className={`mr-8 px-3.5 py-2.5 rounded-xl border flex items-center gap-2 text-xs font-semibold transition cursor-pointer disabled:opacity-40 ${
             isOn

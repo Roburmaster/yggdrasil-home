@@ -65,6 +65,7 @@ import {
   secondsSince,
 } from './utils/format'
 import { buildFloorplanFromHaStructure } from './utils/haFloorplanImport'
+import { visibleTab, type UserModule } from './utils/userAccess'
 import { computeRemainingHourBudgetKwh, resolveHybridEnergy } from './utils/hybridEnergy'
 
 export function App() {
@@ -116,7 +117,7 @@ export function App() {
   const {
     setupDone,
     views,
-    activeTab,
+    activeTab: savedTab,
     collapsedCards,
     setActiveTab,
     toggleCardCollapsed,
@@ -262,6 +263,9 @@ export function App() {
     hourlyEnergyKwh !== null ? Math.min(100, Math.max(0, (hourlyEnergyKwh / EFFEKTVAKT_RULES.targetTierLimitKw) * 100)) : 0
   const isCutActive = bindings.peakGuardToggle ? states[bindings.peakGuardToggle]?.state === 'on' : false
 
+  const canEdit = serverInfo.canEdit !== false
+  const shows = (module: UserModule) => !serverInfo.limits?.hiddenModules.includes(module)
+  const activeTab = visibleTab(serverInfo.limits, savedTab, views.map((v) => v.id))
   const activeView = views.find((v) => v.id === activeTab) ?? null
   const isConsumersTab = activeTab === 'consumers'
   const healthReady = config.mode === 'demo' || (snapshotReady && status === 'connected')
@@ -864,121 +868,133 @@ export function App() {
             </span>
 
             {/* 2D/3D Energikart */}
-            <button
-              type="button"
-              onClick={() => {
-                setEditMode(false)
-                setActiveTab('floorplan')
-              }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
-                isFloorplanTab
-                  ? 'bg-gradient-to-r from-cyan-500/25 via-blue-500/25 to-violet-500/25 border-cyan-400/55 text-white shadow-[0_0_20px_-6px_rgba(34,211,238,0.6)]'
-                  : 'bg-gradient-to-r from-cyan-500/10 to-violet-500/10 border-cyan-500/30 text-cyan-200 hover:border-cyan-400/60 hover:text-white'
-              }`}
-            >
-              <Box className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{t.navFloorplan}</span>
-            </button>
-
-            {/* Strømbrukere */}
-            <button
-              type="button"
-              onClick={() => {
-                setEditMode(false)
-                setActiveTab('consumers')
-              }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
-                isConsumersTab
-                  ? 'bg-gradient-to-r from-amber-500/25 via-cyan-500/25 to-violet-500/25 border-amber-400/50 text-white shadow-[0_0_20px_-6px_rgba(245,158,11,0.55)]'
-                  : 'bg-gradient-to-r from-amber-500/10 to-cyan-500/10 border-amber-500/30 text-amber-200 hover:border-amber-400/60 hover:text-white'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span>{t.navConsumers}</span>
-              {powerBreakdown.activeCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-md bg-amber-500/20 text-amber-300 text-[10px] tabular-nums">
-                  {powerBreakdown.activeCount}
-                </span>
-              )}
-            </button>
-
-            {/* Smart laststyring */}
-            <button
-              type="button"
-              onClick={() => setLoadOpen(true)}
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border border-amber-500/35 bg-gradient-to-r from-amber-500/10 to-orange-500/10 text-amber-200 hover:border-amber-400/60 hover:text-white transition cursor-pointer"
-            >
-              <Zap className="w-3.5 h-3.5 text-amber-400" />
-              <span>{t.loadControl.title}</span>
-            </button>
-
-            {/* Vanaheim (Blueprint-automasjon) */}
-            <button
-              type="button"
-              title={t.vanaheimSubtitle}
-              onClick={() => {
-                setEditMode(false)
-                setActiveTab('vanaheim')
-              }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
-                isVanaheimTab
-                  ? 'bg-gradient-to-r from-violet-500/30 via-fuchsia-500/25 to-cyan-500/25 border-violet-400/60 text-white shadow-[0_0_20px_-6px_rgba(139,92,246,0.65)]'
-                  : 'bg-gradient-to-r from-violet-500/10 to-cyan-500/10 border-violet-500/35 text-violet-200 hover:border-violet-400/60 hover:text-white'
-              }`}
-            >
-              <Workflow className="w-3.5 h-3.5 text-violet-400" />
-              <span>{t.navVanaheim}</span>
-            </button>
-
-            {/* Heimdall (Systemhelse) */}
-            <button
-              type="button"
-              aria-pressed={isHeimdallTab}
-              title={t.heimdall.title}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
-                isHeimdallTab
-                  ? 'bg-gradient-to-r from-teal-500/30 via-emerald-500/20 to-cyan-500/25 border-teal-400/60 text-white shadow-[0_0_20px_-6px_rgba(45,212,191,0.6)]'
-                  : 'bg-gradient-to-r from-teal-500/10 to-cyan-500/10 border-teal-500/35 text-teal-200 hover:border-teal-400/60 hover:text-white'
-              }`}
-              onClick={() => { setEditMode(false); setActiveTab('heimdall') }}
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-teal-300" />
-              <span>{t.heimdall.tab}</span>
-            </button>
-
-            {/* Ratatosk · Enheter og Zigbee-nett (ikke på sammenkoblede nettbrett) */}
-            {serverInfo.canEdit !== false && (
+            {shows('floorplan') && (
               <button
                 type="button"
-                aria-pressed={isRatatoskTab}
-                title={t.ratatosk.title}
+                onClick={() => {
+                  setEditMode(false)
+                  setActiveTab('floorplan')
+                }}
                 className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
-                  isRatatoskTab
-                    ? 'bg-gradient-to-r from-lime-500/30 via-green-500/20 to-emerald-500/25 border-lime-400/60 text-white shadow-[0_0_20px_-6px_rgba(163,230,53,0.6)]'
-                    : 'bg-gradient-to-r from-lime-500/10 to-emerald-500/10 border-lime-500/35 text-lime-200 hover:border-lime-400/60 hover:text-white'
+                  isFloorplanTab
+                    ? 'bg-gradient-to-r from-cyan-500/25 via-blue-500/25 to-violet-500/25 border-cyan-400/55 text-white shadow-[0_0_20px_-6px_rgba(34,211,238,0.6)]'
+                    : 'bg-gradient-to-r from-cyan-500/10 to-violet-500/10 border-cyan-500/30 text-cyan-200 hover:border-cyan-400/60 hover:text-white'
                 }`}
-                onClick={() => { setEditMode(false); setActiveTab('ratatosk') }}
               >
-                <Radio className="w-3.5 h-3.5 text-lime-300" />
-                <span>{t.ratatosk.tab}</span>
+                <Box className="w-3.5 h-3.5 text-cyan-400" />
+                <span>{t.navFloorplan}</span>
               </button>
             )}
 
+            {/* Strømbrukere */}
+            {shows('consumers') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditMode(false)
+                  setActiveTab('consumers')
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                  isConsumersTab
+                    ? 'bg-gradient-to-r from-amber-500/25 via-cyan-500/25 to-violet-500/25 border-amber-400/50 text-white shadow-[0_0_20px_-6px_rgba(245,158,11,0.55)]'
+                    : 'bg-gradient-to-r from-amber-500/10 to-cyan-500/10 border-amber-500/30 text-amber-200 hover:border-amber-400/60 hover:text-white'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                <span>{t.navConsumers}</span>
+                {powerBreakdown.activeCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-md bg-amber-500/20 text-amber-300 text-[10px] tabular-nums">
+                    {powerBreakdown.activeCount}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {/* Smart laststyring */}
+            {shows('load') && (
+              <button
+                type="button"
+                onClick={() => setLoadOpen(true)}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border border-amber-500/35 bg-gradient-to-r from-amber-500/10 to-orange-500/10 text-amber-200 hover:border-amber-400/60 hover:text-white transition cursor-pointer"
+              >
+                <Zap className="w-3.5 h-3.5 text-amber-400" />
+                <span>{t.loadControl.title}</span>
+              </button>
+            )}
+
+            {/* Vanaheim (Blueprint-automasjon) */}
+            {shows('vanaheim') && (
+              <button
+                type="button"
+                title={t.vanaheimSubtitle}
+                onClick={() => {
+                  setEditMode(false)
+                  setActiveTab('vanaheim')
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                  isVanaheimTab
+                    ? 'bg-gradient-to-r from-violet-500/30 via-fuchsia-500/25 to-cyan-500/25 border-violet-400/60 text-white shadow-[0_0_20px_-6px_rgba(139,92,246,0.65)]'
+                    : 'bg-gradient-to-r from-violet-500/10 to-cyan-500/10 border-violet-500/35 text-violet-200 hover:border-violet-400/60 hover:text-white'
+                }`}
+              >
+                <Workflow className="w-3.5 h-3.5 text-violet-400" />
+                <span>{t.navVanaheim}</span>
+              </button>
+            )}
+
+            {/* Heimdall (Systemhelse) */}
+            {shows('heimdall') && (
+              <button
+                type="button"
+                aria-pressed={isHeimdallTab}
+                title={t.heimdall.title}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                  isHeimdallTab
+                    ? 'bg-gradient-to-r from-teal-500/30 via-emerald-500/20 to-cyan-500/25 border-teal-400/60 text-white shadow-[0_0_20px_-6px_rgba(45,212,191,0.6)]'
+                    : 'bg-gradient-to-r from-teal-500/10 to-cyan-500/10 border-teal-500/35 text-teal-200 hover:border-teal-400/60 hover:text-white'
+                }`}
+                onClick={() => { setEditMode(false); setActiveTab('heimdall') }}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-teal-300" />
+                <span>{t.heimdall.tab}</span>
+              </button>
+            )}
+
+            {/* Ratatosk · Enheter og Zigbee-nett (ikke på sammenkoblede nettbrett) */}
+            {canEdit && (
+              <button
+                  type="button"
+                  aria-pressed={isRatatoskTab}
+                  title={t.ratatosk.title}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                    isRatatoskTab
+                      ? 'bg-gradient-to-r from-lime-500/30 via-green-500/20 to-emerald-500/25 border-lime-400/60 text-white shadow-[0_0_20px_-6px_rgba(163,230,53,0.6)]'
+                      : 'bg-gradient-to-r from-lime-500/10 to-emerald-500/10 border-lime-500/35 text-lime-200 hover:border-lime-400/60 hover:text-white'
+                  }`}
+                  onClick={() => { setEditMode(false); setActiveTab('ratatosk') }}
+                >
+                  <Radio className="w-3.5 h-3.5 text-lime-300" />
+                  <span>{t.ratatosk.tab}</span>
+                </button>
+            )}
+
             {/* Hugin · Logg (Aktivitetslogg) */}
-            <button
-              type="button"
-              aria-pressed={isActivityTab}
-              title={t.activityLog.title}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
-                isActivityTab
-                  ? 'bg-gradient-to-r from-emerald-500/30 via-green-500/20 to-teal-500/25 border-emerald-400/60 text-white shadow-[0_0_20px_-6px_rgba(52,211,153,0.6)]'
-                  : 'bg-gradient-to-r from-emerald-500/10 to-teal-500/10 border-emerald-500/35 text-emerald-200 hover:border-emerald-400/60 hover:text-white'
-              }`}
-              onClick={() => { setEditMode(false); setActiveTab('activity') }}
-            >
-              <ScrollText className="w-3.5 h-3.5 text-emerald-300" />
-              <span>{t.activityLog.tab}</span>
-            </button>
+            {shows('activity') && (
+              <button
+                type="button"
+                aria-pressed={isActivityTab}
+                title={t.activityLog.title}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                  isActivityTab
+                    ? 'bg-gradient-to-r from-emerald-500/30 via-green-500/20 to-teal-500/25 border-emerald-400/60 text-white shadow-[0_0_20px_-6px_rgba(52,211,153,0.6)]'
+                    : 'bg-gradient-to-r from-emerald-500/10 to-teal-500/10 border-emerald-500/35 text-emerald-200 hover:border-emerald-400/60 hover:text-white'
+                }`}
+                onClick={() => { setEditMode(false); setActiveTab('activity') }}
+              >
+                <ScrollText className="w-3.5 h-3.5 text-emerald-300" />
+                <span>{t.activityLog.tab}</span>
+              </button>
+            )}
 
             {/* Mímir · Backup (Ingress-beskyttet) */}
             {serverInfo.canReset && (
@@ -1029,14 +1045,16 @@ export function App() {
               })}
 
               {/* + Ny visning */}
-              <button
-                type="button"
-                onClick={() => setNewViewOpen(true)}
-                className="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900/50 border border-dashed border-slate-700 text-slate-300 hover:text-cyan-200 hover:border-cyan-500/50 flex items-center gap-1.5 transition cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{t.newView}</span>
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setNewViewOpen(true)}
+                  className="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900/50 border border-dashed border-slate-700 text-slate-300 hover:text-cyan-200 hover:border-cyan-500/50 flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{t.newView}</span>
+                </button>
+              )}
             </div>
 
             {/* Høyre kontroller for aktiv kortvisning */}
@@ -1062,27 +1080,31 @@ export function App() {
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => setAddCardOpen(true)}
-                  className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-500/15 border border-cyan-500/35 hover:bg-cyan-500/25 text-cyan-200 flex items-center gap-1.5 transition cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{t.addCard}</span>
-                </button>
+                {canEdit && (
+                  <>
+                    <button
+                    type="button"
+                    onClick={() => setAddCardOpen(true)}
+                    className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-500/15 border border-cyan-500/35 hover:bg-cyan-500/25 text-cyan-200 flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{t.addCard}</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => setEditMode((v) => !v)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition cursor-pointer ${
-                    editMode
-                      ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200'
-                      : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:text-white'
-                  }`}
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                  <span>{editMode ? t.doneCustomizing : t.customizeView}</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditMode((v) => !v)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition cursor-pointer ${
+                      editMode
+                        ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200'
+                        : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>{editMode ? t.doneCustomizing : t.customizeView}</span>
+                  </button>
+                  </>
+                )}
 
                 {editMode && activeView.isDefaultOverview && (
                   <button
@@ -1281,14 +1303,16 @@ export function App() {
                 </div>
                 <h2 className="text-base font-semibold text-white">{t.emptyCustomViewTitle}</h2>
                 <p className="text-xs text-slate-400 max-w-md">{t.emptyCustomViewDesc}</p>
-                <button
-                  type="button"
-                  onClick={() => setAddCardOpen(true)}
-                  className="mt-1 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-semibold flex items-center gap-2 transition cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  {t.addCard}
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setAddCardOpen(true)}
+                    className="mt-1 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-semibold flex items-center gap-2 transition cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    {t.addCard}
+                  </button>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
@@ -1333,6 +1357,7 @@ export function App() {
         canPair={serverInfo.canPair}
         canReset={serverInfo.canReset}
         onOpenMimir={() => { setSettingsOpen(false); setEditMode(false); setActiveTab('mimir') }}
+        views={views}
         tablet={serverInfo.tablet}
         onUpdateBindings={updateBindings}
         onReopenSetup={reopenSetup}

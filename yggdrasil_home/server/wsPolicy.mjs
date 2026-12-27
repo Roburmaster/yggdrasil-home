@@ -3,7 +3,8 @@
 // The bridge authenticates upstream with an admin-level token (SUPERVISOR_TOKEN or
 // HA_TOKEN). Home Assistant admins on Ingress keep full access. Paired tablets and
 // non-admin Ingress users only get a read-mostly allowlist plus simple device control on entities
-// that the admin placed in the shared project (bindings, layout, floorplan).
+// that the admin placed in the shared project (bindings, layout, floorplan). For
+// non-admin users the admin can narrow this further (userAccess.mjs).
 
 const ENTITY_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/
 
@@ -74,7 +75,7 @@ function targetEntities(msg) {
   return ids
 }
 
-function allowedCall(msg, entities) {
+function allowedCall(msg, { entities, domains }) {
   if (Object.keys(msg).some(key => !CALL_KEYS.has(key))) return false
   if (typeof msg.domain !== 'string' || typeof msg.service !== 'string') return false
   const data = msg.service_data ?? {}
@@ -87,6 +88,7 @@ function allowedCall(msg, entities) {
   return ids.every(id => {
     if (!entities.has(id)) return false
     const entityDomain = id.split('.')[0]
+    if (domains && !domains.has(entityDomain)) return false
     const services = Object.hasOwn(LIMITED_SERVICES, entityDomain) ? LIMITED_SERVICES[entityDomain] : null
     if (!services) return false
     if (msg.domain === 'homeassistant') return GENERIC_SERVICES.has(msg.service) && services.has(msg.service)
@@ -96,7 +98,7 @@ function allowedCall(msg, entities) {
 
 // Returns { forward: string } with a canonical re-serialized message, or
 // { reject: object|null } with an HA-shaped error to send back (null = drop silently).
-export async function checkLimitedMessage(text, isBinary, loadEntities) {
+export async function checkLimitedMessage(text, isBinary, loadPolicy) {
   if (isBinary) return { reject: null }
   let msg
   try {
@@ -120,7 +122,11 @@ export async function checkLimitedMessage(text, isBinary, loadEntities) {
   if (msg.type === 'subscribe_events') {
     allowed = msg.event_type === 'state_changed'
   } else if (msg.type === 'call_service') {
-    allowed = allowedCall(msg, await loadEntities())
+    allowed = allowedCall(msg, await loadPolicy())
+  } else if (msg.type === 'logbook/get_events') {
+    allowed = (await loadPolicy()).logbook !== false
+  } else if (allowed && msg.type.startsWith('trace/')) {
+    allowed = (await loadPolicy()).traces !== false
   }
   if (!allowed) return deny()
   return { forward: JSON.stringify(msg) }

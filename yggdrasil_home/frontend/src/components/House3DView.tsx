@@ -27,6 +27,7 @@ import { FootprintControlCard } from './FootprintControlCard'
 import { Roof3D } from './Roof3D'
 
 import { diagnose, higherSeverity, reference, type Category, type References } from '../utils/heimdall'
+import { canControl } from '../services/serverSync'
 
 interface House3DViewProps {
   healthReady: boolean
@@ -836,7 +837,7 @@ export function House3DView({
                                 {n.ctrl && (
                                   <button
                                     type="button"
-                                    disabled={serviceBusy === n.ctrl.entity_id}
+                                    disabled={serviceBusy === n.ctrl.entity_id || !canControl(n.ctrl.entity_id)}
                                     onClick={() => {
                                       const dom = n.ctrl!.entity_id.split('.')[0]
                                       if (dom === 'climate') {
@@ -850,7 +851,7 @@ export function House3DView({
                                         onCallService(dom, 'toggle', {}, n.ctrl!.entity_id)
                                       }
                                     }}
-                                    className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 cursor-pointer"
+                                    className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 cursor-pointer disabled:opacity-40"
                                   >
                                     <Power className="w-3 h-3" />
                                   </button>

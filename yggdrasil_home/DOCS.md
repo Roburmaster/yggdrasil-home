@@ -84,6 +84,15 @@ Paired tablets, and Home Assistant users who are not administrators, have limite
 - **Read-only project:** layout, floorplan, bindings and Blueprints (`Vanaheim`) graphs can only be changed by an administrator through Ingress. The language can still be changed.
 - **Not available:** backups, deployment, archive, tablet pairing and certificate download.
 
+#### Access for regular users
+
+Open **HA Setup → Access for regular users** as an administrator to narrow what users who are not administrators can see and control. The choice applies to all such users, not to one person, and does not affect administrators or paired tablets.
+
+- **Views and modules:** untick what they should not see. At least one view must stay visible. New views are visible until you hide them.
+- **Devices:** choose which device types they can control. Only devices in the project that are visible to the user can be controlled. Sensors chosen under **Select sensors and controls** always count as visible.
+
+Changes to device control apply at once. Menus update when the user reloads the page. Hiding a view removes it from Yggdrasil Home for these users. It does not hide its entities elsewhere in Home Assistant.
+
 The server asks Home Assistant for the user's role. If the role cannot be confirmed, access is limited. After changing a user's role, reload the page. A role change can take up to 30 seconds to apply, and pages that are already open keep their old access until they reload.
 
 To sign out every paired device at once, open **HA Setup** through Ingress and choose **Disconnect all tablets**. Live connections close immediately.
