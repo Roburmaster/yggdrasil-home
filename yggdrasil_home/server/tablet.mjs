@@ -1,4 +1,4 @@
-import { tabletCredentials } from './certificates.mjs'
+import { DEFAULT_HOST, tabletCredentials } from './certificates.mjs'
 import https from 'node:https'
 import { X509Certificate } from 'node:crypto'
 import { isIP } from 'node:net'
@@ -21,7 +21,7 @@ function certificateHost(cert, configured) {
 
 // HTTP Ingress runs on a separate, unpublished listener. Never downgrade
 // the tablet listener to HTTP, including during certificate renewal.
-export function createTablet({ directory, dataDir, host, port, request, upgrade }) {
+export function createTablet({ directory, dataDir, host, port, request, upgrade, lanAddress = async () => null }) {
   let server
   let status = { state: 'disabled' }
   let publicRoot
@@ -41,7 +41,7 @@ export function createTablet({ directory, dataDir, host, port, request, upgrade 
     try {
       const options = JSON.parse(await readFile(join(dataDir, 'options.json'), 'utf8'))
       if (options.ssl === false) return stop('disabled')
-      const { cert, key, root, retry } = await tabletCredentials(directory, dataDir, options)
+      const { cert, key, root, retry } = await tabletCredentials(directory, dataDir, options, lanAddress)
       const leaf = new X509Certificate(cert)
       const expiresAt = Date.parse(leaf.validTo)
       if (Date.now() >= expiresAt) return stop('expired', expiresAt)
@@ -66,6 +66,8 @@ export function createTablet({ directory, dataDir, host, port, request, upgrade 
         fingerprint: root.fingerprint256,
         expiresAt: Date.parse(root.validTo),
         retry: Boolean(retry),
+        // The name keeps working next to the IP address, for devices already paired with it.
+        alternative: hostname !== DEFAULT_HOST && leaf.checkHost(DEFAULT_HOST) ? DEFAULT_HOST : undefined,
       }
       if (root && local.fingerprint !== status.local?.fingerprint) {
         console.log('[Yggdrasil Home] Local CA SHA-256:', local.fingerprint)

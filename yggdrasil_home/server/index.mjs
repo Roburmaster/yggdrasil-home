@@ -1,6 +1,7 @@
 import { openHistory } from './history.mjs'
 import { createRecovery } from './recovery.mjs'
 import { createTablet } from './tablet.mjs'
+import { createLanLookup } from './lanAddress.mjs'
 import { createAccess } from './access.mjs'
 import { createAdminLookup } from './haUsers.mjs'
 import { createStorage } from './storage.mjs'
@@ -844,6 +845,7 @@ export const tablet = createTablet({
   port: Number(process.env.TABLET_PORT ?? 8099),
   request: handleRequest,
   upgrade: handleUpgrade,
+  lanAddress: createLanLookup(getUpstreamConfig),
 })
 
 async function refreshTablet() {

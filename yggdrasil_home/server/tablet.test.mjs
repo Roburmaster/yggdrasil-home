@@ -8,8 +8,28 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import WebSocket, { WebSocketServer } from 'ws'
+import { tabletCredentials } from './certificates.mjs'
+import { pickLanAddress } from './lanAddress.mjs'
 
 const loopback = '127.0.0.1'
+
+test('LAN address selection and certificate memory', async t => {
+  const adapter = (name, address, extra) => ({ name, enabled: true, default: false, ipv4: [{ address }], ...extra })
+  assert.equal(pickLanAddress(undefined), null)
+  assert.equal(pickLanAddress([adapter('eth0', '203.0.113.5'), adapter('hassio', '172.30.32.1'), adapter('eth1', '169.254.1.1')]), null)
+  assert.equal(pickLanAddress([adapter('eth0', '10.0.0.5', { enabled: false }), adapter('eth1', '10.0.0.6')]), '10.0.0.6')
+  assert.equal(pickLanAddress([adapter('eth0', '10.0.0.5'), adapter('eth1', '10.0.0.6', { default: true })]), '10.0.0.6')
+  const dir = await mkdtemp(join(tmpdir(), 'yggdrasil-lan-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const issue = async (address, options = {}) => new X509Certificate(
+    (await tabletCredentials(dir, dir, options, async () => address)).cert)
+  const first = await issue('10.0.0.5')
+  assert.equal((await issue(null)).serialNumber, first.serialNumber, 'an unknown address keeps the certificate')
+  const moved = await issue('10.0.0.6')
+  assert.ok(moved.checkIP('10.0.0.6') && !moved.checkIP('10.0.0.5') && moved.checkHost('homeassistant.local'))
+  const fixed = await issue('10.0.0.6', { tablet_host: 'tablet.example' })
+  assert.ok(fixed.checkHost('tablet.example') && !fixed.checkIP('10.0.0.6'))
+})
 
 function generate(dir, days) {
   execFileSync(process.env.OPENSSL ?? 'openssl', [
@@ -57,6 +77,7 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
     mock.close()
   })
   const secret = randomUUID()
+  let adapters // Home Assistant cannot report its network yet
   const users = [
     { id: 'demo-admin', is_owner: false, is_active: true, group_ids: ['system-admin'] },
     { id: 'demo-user', is_owner: false, is_active: true, group_ids: ['system-users'] },
@@ -69,7 +90,9 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
       ws.send(JSON.stringify({ type: 'auth_ok' }))
       ws.on('message', data => {
         const msg = JSON.parse(data.toString())
-        if (msg.type === 'config/auth/list') {
+        if (msg.type === 'network') {
+          ws.send(JSON.stringify({ id: msg.id, type: 'result', success: Boolean(adapters), result: { adapters } }))
+        } else if (msg.type === 'config/auth/list') {
           ws.send(JSON.stringify({ id: msg.id, type: 'result', success: true, result: users }))
         } else ws.send(data.toString())
       })
@@ -107,6 +130,19 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   assert.equal(await configure({}), 'ready')
   assert.equal(new X509Certificate(await readFile(file)).serialNumber, first.serialNumber)
   assert.equal(tablet.status().local.fingerprint, root.fingerprint256)
+  // Once the LAN address is known it joins the certificate, and the name keeps working.
+  adapters = [
+    { name: 'docker0', enabled: true, default: false, ipv4: [{ address: '172.17.0.1' }] },
+    { name: 'eth0', enabled: true, default: true, ipv4: [{ address: '10.0.0.5' }] },
+  ]
+  await tablet.refresh()
+  assert.equal(tablet.status().hostname, '10.0.0.5')
+  assert.equal(tablet.status().local.alternative, 'homeassistant.local')
+  assert.equal(tablet.status().local.fingerprint, root.fingerprint256)
+  const both = new X509Certificate(await readFile(file))
+  assert.ok(both.checkIP('10.0.0.5') && both.checkHost('homeassistant.local') && both.verify(root.publicKey))
+  await tablet.refresh()
+  assert.equal(new X509Certificate(await readFile(file)).serialNumber, both.serialNumber)
   const hostOptions = { tablet_host: loopback }
   assert.equal(await configure(hostOptions), 'ready')
   const changed = new X509Certificate(await readFile(file))

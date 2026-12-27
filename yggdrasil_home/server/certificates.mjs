@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 
 const run = promisify(execFile)
 const day = 86400000
+export const DEFAULT_HOST = 'homeassistant.local'
 
 async function optional(path) {
   try {
@@ -26,12 +27,12 @@ function subject(host) {
   return 'DNS:' + host
 }
 
-async function issue(dir, host, days) {
-  const extensions = host ? [
+async function issue(dir, hosts, days) {
+  const extensions = hosts ? [
     'basicConstraints=critical,CA:FALSE',
     'keyUsage=critical,digitalSignature',
     'extendedKeyUsage=serverAuth',
-    'subjectAltName=' + subject(host),
+    'subjectAltName=' + hosts.map(subject).join(','),
   ] : [
     'basicConstraints=critical,CA:TRUE,pathlen:0',
     'keyUsage=critical,keyCertSign,cRLSign',
@@ -40,10 +41,10 @@ async function issue(dir, host, days) {
   const args = [
     'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1',
     '-sha256', '-noenc', '-days', String(days), '-keyout', 'key.pem', '-out', 'cert.pem',
-    '-subj', host ? '/CN=Yggdrasil Tablet' : '/CN=Yggdrasil Home ' + randomUUID().slice(0, 12),
+    '-subj', hosts ? '/CN=Yggdrasil Tablet' : '/CN=Yggdrasil Home ' + randomUUID().slice(0, 12),
     ...extensions.flatMap(value => ['-addext', value]),
   ]
-  if (host) args.push('-CA', '../authority/cert.pem', '-CAkey', '../authority/key.pem')
+  if (hosts) args.push('-CA', '../authority/cert.pem', '-CAkey', '../authority/key.pem')
   await run(process.env.OPENSSL || 'openssl', args, { cwd: dir, windowsHide: true, timeout: 15000 })
   await chmod(join(dir, 'key.pem'), 0o600)
 }
@@ -78,7 +79,13 @@ function matches(leaf, root, host, pem) {
     (isIP(host) ? leaf.checkIP(host) : leaf.checkHost(host, { subject: 'never' }))
 }
 
-async function localPair(base, host) {
+// Address issued next to the default name. Lets the certificate itself remember the
+// address when the app restarts before Home Assistant does.
+function issuedAddress(leaf) {
+  return leaf.subjectAltName?.match(/IP Address:([\d.]+)/)?.[1] ?? null
+}
+
+async function localPair(base, host, lanAddress) {
   subject(host)
   await mkdir(base, { recursive: true, mode: 0o700 })
   const root = await authority(base)
@@ -87,16 +94,22 @@ async function localPair(base, host) {
   const leaf = old && new X509Certificate(old)
   const remaining = leaf ? Date.parse(leaf.validTo) - Date.now() : 0
   const usable = leaf && matches(leaf, root, host, old) && remaining > 0 && Date.now() >= Date.parse(leaf.validFrom)
+  const address = lanAddress && (await lanAddress() ?? (usable ? issuedAddress(leaf) : null))
+  const complete = usable && (!address || Boolean(leaf.checkIP(address)))
   const days = Math.min(90, Math.floor((Date.parse(root.validTo) - Date.now()) / day))
-  if (usable && (remaining > 30 * day || days <= 30)) return { cert: old, key: old, root }
+  if (complete && (remaining > 30 * day || days <= 30)) return { cert: old, key: old, root }
   if (days < 1) throw Object.assign(new Error('Authority expiring'), { code: 'ROOT_DATE' })
 
   const temp = await mkdtemp(join(base, 'renew-'))
   try {
-    await issue(temp, host, days)
+    // The address comes first: phones often cannot resolve .local names.
+    await issue(temp, address ? [address, host] : [host], days)
     const cert = await readFile(join(temp, 'cert.pem'))
     const key = await readFile(join(temp, 'key.pem'))
-    if (!matches(new X509Certificate(cert), root, host, key)) throw new Error('Invalid new certificate')
+    const issued = new X509Certificate(cert)
+    if (![host, address ?? host].every(name => matches(issued, root, name, key))) {
+      throw new Error('Invalid new certificate')
+    }
     // Keep each leaf and key in one private file to survive an interrupted renewal.
     const bundle = join(temp, 'pair.pem')
     await writeFile(bundle, Buffer.concat([cert, key]), { mode: 0o600, flush: true })
@@ -110,7 +123,7 @@ async function localPair(base, host) {
   }
 }
 
-export async function tabletCredentials(directory, dataDir, options) {
+export async function tabletCredentials(directory, dataDir, options, lanAddress) {
   const certfile = options.certfile?.trim() || 'fullchain.pem'
   const keyfile = options.keyfile?.trim() || 'privkey.pem'
   if (![certfile, keyfile].every(name => /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(name))) {
@@ -128,7 +141,9 @@ export async function tabletCredentials(directory, dataDir, options) {
     throw Object.assign(new Error('External credentials missing'), { code: 'ENOENT' })
   }
   try {
-    return await localPair(join(dataDir, 'tablet-tls'), options.tablet_host?.trim() || 'homeassistant.local')
+    // An explicit tablet_host always wins over the detected address.
+    const configured = options.tablet_host?.trim()
+    return await localPair(join(dataDir, 'tablet-tls'), configured || DEFAULT_HOST, configured ? null : lanAddress)
   } catch (error) {
     // A lost CA key or a missing OpenSSL binary is not an absent external certificate.
     if (error.code === 'ENOENT') throw new Error('Local certificate setup incomplete')

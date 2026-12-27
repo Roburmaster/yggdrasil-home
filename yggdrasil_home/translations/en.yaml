@@ -13,7 +13,7 @@ configuration:
     description: Matching PEM filename in /ssl. Never paste the key here.
   tablet_host:
     name: Tablet server hostname
-    description: Leave blank for homeassistant.local or automatic detection with external certificates. For wildcard certificates enter a matching hostname without a port or scheme.
+    description: Leave blank to use the Home Assistant IP address and homeassistant.local, or automatic detection with external certificates. For wildcard certificates enter a matching hostname without a port or scheme.
   ha_url:
     name: Home Assistant URL
     description: The built-in HAOS bridge uses the Supervisor automatically.

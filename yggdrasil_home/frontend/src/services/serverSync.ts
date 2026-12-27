@@ -6,12 +6,12 @@ export type TabletStatus =
       hostname: string
       expiresAt: number
       port: number
-      local?: { fingerprint: string; expiresAt: number; retry: boolean }
+      local?: { fingerprint: string; expiresAt: number; retry: boolean; alternative?: string }
     }
   | { state: 'rootDate' | 'disabled' | 'expired' | 'future' | 'missing' | 'hostname' | 'invalid' | 'busy' }
 
-export function tabletUrl(tablet?: TabletStatus) {
-  return tablet?.state === 'ready' ? 'https://' + tablet.hostname + ':' + tablet.port + '/' : ''
+export function tabletUrl(tablet?: TabletStatus, hostname?: string) {
+  return tablet?.state === 'ready' ? 'https://' + (hostname ?? tablet.hostname) + ':' + tablet.port + '/' : ''
 }
 
 export function renewalDue(tablet?: TabletStatus) {

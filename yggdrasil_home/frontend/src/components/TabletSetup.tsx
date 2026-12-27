@@ -209,6 +209,13 @@ export function TabletSetup({ tablet, canPair }: { tablet: TabletStatus; canPair
               </a>
             </div>
 
+            {tablet.local?.alternative && (
+              <p className="text-[11px] text-slate-400">
+                {t.tls.alternative}{' '}
+                <span className="font-mono break-all select-all">{tabletUrl(tablet, tablet.local.alternative)}</span>
+              </p>
+            )}
+
             {canPair && (
               <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
                 <p className="text-[11px] text-slate-300">{t.tls.quickPairDesc}</p>
