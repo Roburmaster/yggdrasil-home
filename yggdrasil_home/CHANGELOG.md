@@ -5,7 +5,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.2-alpha.10 (2026-12-28)
 
 ### Fixed
 - **"Open Standalone" on phones and tablets:** The button, link and QR code opened `homeassistant.local`, which many phones and tablets cannot find ("site can't be reached"). Yggdrasil Home now asks Home Assistant for its local IPv4 address, adds it to the automatic certificate and uses it for the link. `homeassistant.local` still works, so paired devices keep their address, and the trusted root certificate is unchanged. A configured `tablet_host` and external certificates work as before.
