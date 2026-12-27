@@ -5,7 +5,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.2-alpha.9 (2026-12-28)
 
 ### Added
 - **Access settings for regular users:** Administrators can now choose in **HA Setup → Access for regular users** which views and modules non-admin Home Assistant users see, and which device types they can control (lights, switches and peak guard, climate, fans and humidifiers, covers). The server enforces the choice for device control, hidden views, the floorplan, Blueprints and the activity log. Without a saved choice, access is unchanged. Locks, alarm panels and project editing stay blocked. Paired tablets are not affected.
