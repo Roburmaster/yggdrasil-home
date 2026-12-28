@@ -1,4 +1,5 @@
 import { clock, monthSlots } from '../utils/energyAudit.mjs'
+import { statisticsPoints, type StatisticsRow } from '../utils/sensors'
 import { checkTabletSession, sessionProtocol } from './serverSync'
 import type {
   HAAutomationTraceDetail,
@@ -329,7 +330,30 @@ export class HAWebSocketClient {
     }
   }
 
-  async fetchHistory(entityIds: string[], hoursBack: number): Promise<Record<string, HistoryPoint[]>> {
+  /**
+   * Readings for sensor cards. NaN marks an outage. Longer periods use the recorder's
+   * 5-minute averages, with raw history for entities that have no statistics.
+   */
+  async fetchSensorHistory(entityIds: string[], hoursBack: number): Promise<Record<string, HistoryPoint[]>> {
+    const result: Record<string, HistoryPoint[]> = {}
+    if (hoursBack >= 24) {
+      const raw = await this.sendCommand<Record<string, StatisticsRow[]>>({
+        type: 'recorder/statistics_during_period',
+        start_time: new Date(Date.now() - hoursBack * 3600 * 1000).toISOString(),
+        statistic_ids: entityIds,
+        period: '5minute',
+        types: ['mean', 'state'],
+      }).catch(() => ({} as Record<string, StatisticsRow[]>))
+      for (const id of entityIds) {
+        const points = statisticsPoints(raw?.[id] ?? [])
+        if (points.length) result[id] = points
+      }
+    }
+    const missing = entityIds.filter(id => !result[id])
+    return missing.length ? { ...result, ...await this.fetchHistory(missing, hoursBack, true) } : result
+  }
+
+  async fetchHistory(entityIds: string[], hoursBack: number, keepGaps = false): Promise<Record<string, HistoryPoint[]>> {
     const end = new Date()
     const start = new Date(end.getTime() - hoursBack * 3600 * 1000)
 
@@ -350,7 +374,7 @@ export class HAWebSocketClient {
       for (const item of list) {
         const stateStr = String(item.s ?? item.state ?? '')
         const val = Number.parseFloat(stateStr)
-        if (!Number.isFinite(val)) continue
+        if (!Number.isFinite(val) && !keepGaps) continue
 
         let ts: number
         if (typeof item.lu === 'number') {

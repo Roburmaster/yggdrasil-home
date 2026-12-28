@@ -41,7 +41,7 @@ Zigbee2MQTT and Z-Wave JS networks are not shown yet. Network data is kept in me
 
 ## Features in Alpha 0.1
 - **Interactive 3D House & 2D Floorplan:** Stack multiple floors in 3D, click any floor to lift upper levels and inspect/control devices, choose customizable 3D roof types (Gable, Sloped, Flat, Hip), draw custom polygon room shapes with live `m²` & `W/m²`, or import your own floorplan image.
-- **Universal Custom Views & Cards:** Create unlimited custom views and add built-in modules or **any Home Assistant entity** (thermostats, switches, lights, sensors, gauges), with per-card and global minimize controls.
+- **Universal Custom Views & Cards:** Create unlimited custom views and add built-in modules or **any Home Assistant entity** (thermostats, switches, lights, sensors, gauges), with per-card and global minimize controls. Sensor cards can combine up to six measurements with trend and graph, and the pencil button in customize mode edits a card later.
 - **Real-Time Energy & Peak Guard Module:** Live power gauges, hourly forecast, interactive power history, animated power flow breakdown ("Consumers" + What-If load simulator), Peak Guard controls, and capacity-tariff tracking.
 - **Zero-Token HAOS Integration:** Uses `homeassistant_api` (`SUPERVISOR_TOKEN`) to bridge WebSocket telemetry and controls automatically inside HAOS.
 - **Centralized Multi-Device Sync:** Layouts, 3D house geometry, rooms, roof settings, and custom views are persisted in `/data/yggdrasil-state.json` on HAOS and included in Home Assistant backups — sharing settings across devices on reload.

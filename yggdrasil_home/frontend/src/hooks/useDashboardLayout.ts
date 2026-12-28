@@ -6,9 +6,9 @@ import type {
   ActiveTabId,
   BuiltinCardKind,
   CardWidth,
-  CustomEntityStyle,
   DashboardCardConfig,
   DashboardViewConfig,
+  EntityCardInput,
 } from '../types/layout'
 
 const LAYOUT_STORAGE_KEY = 'yggdrasil_layout_v1'
@@ -22,6 +22,11 @@ export function createDefaultOverviewCards(): DashboardCardConfig[] {
     { id: 'builtin-effektvakt', type: 'builtin', builtinKind: 'effektvakt', width: 'half' },
     { id: 'builtin-elvia', type: 'builtin', builtinKind: 'elvia', width: 'half' },
     { id: 'builtin-additional', type: 'builtin', builtinKind: 'additional_entities', width: 'half' },
+    {
+      id: 'demo-indoor-climate', type: 'entity', entityStyle: 'stat', width: 'half',
+      entityId: 'sensor.demo_climate_temperature',
+      extraEntityIds: ['sensor.demo_climate_humidity', 'sensor.demo_climate_pressure'],
+    },
   ]
 }
 
@@ -296,31 +301,28 @@ export function useDashboardLayout() {
     }))
   }, [])
 
-  const addEntityCard = useCallback(
-    (
-      viewId: string,
-      entityId: string,
-      entityStyle: CustomEntityStyle,
-      width: CardWidth,
-      customTitle?: string,
-      gaugeMax?: number
-    ) => {
-      const card: DashboardCardConfig = {
-        id: `entity-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-        type: 'entity',
-        entityId,
-        entityStyle,
-        customTitle: customTitle?.trim() || undefined,
-        gaugeMax: gaugeMax && Number.isFinite(gaugeMax) ? gaugeMax : undefined,
-        width,
-      }
-      setLayout((prev) => ({
-        ...prev,
-        views: prev.views.map((v) => (v.id === viewId ? { ...v, cards: [...v.cards, card] } : v)),
-      }))
-    },
-    []
-  )
+  const addEntityCard = useCallback((viewId: string, input: EntityCardInput) => {
+    const card: DashboardCardConfig = {
+      ...input,
+      id: `entity-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      type: 'entity',
+    }
+    setLayout((prev) => ({
+      ...prev,
+      views: prev.views.map((v) => (v.id === viewId ? { ...v, cards: [...v.cards, card] } : v)),
+    }))
+  }, [])
+
+  const updateEntityCard = useCallback((viewId: string, cardId: string, input: EntityCardInput) => {
+    setLayout((prev) => ({
+      ...prev,
+      views: prev.views.map((v) =>
+        v.id === viewId
+          ? { ...v, cards: v.cards.map((c) => (c.id === cardId ? { ...input, id: c.id, type: 'entity' } : c)) }
+          : v
+      ),
+    }))
+  }, [])
 
   const removeCard = useCallback((viewId: string, cardId: string) => {
     setLayout((prev) => ({
@@ -381,6 +383,7 @@ export function useDashboardLayout() {
     reopenSetup,
     addBuiltinCard,
     addEntityCard,
+    updateEntityCard,
     removeCard,
     moveCard,
     toggleCardWidth,

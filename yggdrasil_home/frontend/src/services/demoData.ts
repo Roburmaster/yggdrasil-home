@@ -186,6 +186,27 @@ export function createInitialDemoStates(now = new Date()): Record<string, HAEnti
       last_changed: iso,
       last_updated: iso,
     },
+    'sensor.demo_climate_temperature': {
+      entity_id: 'sensor.demo_climate_temperature',
+      state: '21.6',
+      attributes: { friendly_name: 'Living Room Climate Temperature', unit_of_measurement: '°C', device_class: 'temperature' },
+      last_changed: iso,
+      last_updated: iso,
+    },
+    'sensor.demo_climate_humidity': {
+      entity_id: 'sensor.demo_climate_humidity',
+      state: '43.8',
+      attributes: { friendly_name: 'Living Room Climate Humidity', unit_of_measurement: '%', device_class: 'humidity' },
+      last_changed: iso,
+      last_updated: iso,
+    },
+    'sensor.demo_climate_pressure': {
+      entity_id: 'sensor.demo_climate_pressure',
+      state: '1009',
+      attributes: { friendly_name: 'Living Room Climate Pressure', unit_of_measurement: 'hPa', device_class: 'atmospheric_pressure' },
+      last_changed: iso,
+      last_updated: iso,
+    },
     'climate.demo_bedroom_heater': {
       entity_id: 'climate.demo_bedroom_heater',
       state: 'heat',
@@ -267,6 +288,29 @@ export function createDemoPowerHistory(hoursBack = 6, now = new Date()): Record<
     [DEMO_ENTITY_BINDINGS.totalPower]: totalPoints,
     [DEMO_ENTITY_BINDINGS.primaryClimatePower]: heaterPoints,
   }
+}
+
+/** Plausible curves that end at the current demo value. */
+export function createDemoSensorHistory(
+  ids: string[], hours: number, states: Record<string, HAEntityState>, now = Date.now()
+): Record<string, HistoryPoint[]> {
+  const step = 5 * 60 * 1000
+  const swing = (ts: number, seed: number) => {
+    const hour = ts / 3600000
+    return Math.sin((hour / 24) * 2 * Math.PI + seed) * 0.7 + Math.sin(hour / 17 + seed * 3) * 0.6 + Math.sin(hour * 1.9 + seed) * 0.12
+  }
+  return Object.fromEntries(ids.map(id => {
+    const value = Number.parseFloat(states[id]?.state ?? '')
+    if (!Number.isFinite(value)) return [id, []]
+    const seed = [...id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 7
+    const unit = states[id].attributes.unit_of_measurement
+    const size = unit === '°C' ? 1.3 : unit === '%' ? 5 : unit === 'hPa' ? 6 : value * 0.15
+    const count = Math.round((hours * 3600000) / step)
+    return [id, Array.from({ length: count + 1 }, (_, i) => {
+      const ts = now - (count - i) * step
+      return { ts, value: value + (swing(ts, seed) - swing(now, seed)) * size }
+    })]
+  }))
 }
 
 export function createDemoMonthlyStats(now = new Date()): HourlyStatEntry[] {

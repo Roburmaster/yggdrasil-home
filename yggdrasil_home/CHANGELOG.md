@@ -5,6 +5,18 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## Unreleased
+
+### Added
+- **Combined sensor cards with graphs:** One card can now show up to six measurements, for example temperature, humidity and air pressure from the same weather sensor, or just one of them. When you pick a sensor, other measurements from the same device are suggested. Choose no graph, a small graph or a large graph, and a period of 6 hours, 24 hours, 3 days or 7 days. The period of a large graph can also be changed directly on the card. Measurements with different units get separate panels on a shared timeline, and outages show as gaps.
+- **Edit existing entity cards:** In customize mode, the pencil button changes the measurements, title, style, graph and width of a card you already have.
+
+### Changed
+- **New look for sensor value cards:** Existing value cards for numeric sensors get an icon, the change over the last 3 hours and a 24-hour graph automatically. Entity IDs are shown as a tooltip instead of on the card.
+- Time since the last update is shown in minutes, hours or days instead of only seconds.
+
+---
+
 ## v0.1.3-alpha.1 (2026-12-28)
 
 ### Added

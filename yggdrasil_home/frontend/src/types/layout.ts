@@ -10,6 +10,8 @@ export type BuiltinCardKind =
 
 export type CustomEntityStyle = 'stat' | 'gauge' | 'toggle' | 'climate'
 
+export type SensorGraph = 'none' | 'small' | 'large'
+
 export type CardWidth = 'half' | 'full'
 
 export interface DashboardCardConfig {
@@ -20,7 +22,17 @@ export interface DashboardCardConfig {
   entityStyle?: CustomEntityStyle
   customTitle?: string
   gaugeMax?: number
+  /** More measurements on the same 'stat' card, after entityId. */
+  extraEntityIds?: string[]
+  graph?: SensorGraph
+  graphHours?: number
   width: CardWidth
+}
+
+/** What the user chooses for an entity card. */
+export type EntityCardInput = Omit<DashboardCardConfig, 'id' | 'type' | 'builtinKind'> & {
+  entityId: string
+  entityStyle: CustomEntityStyle
 }
 
 export interface DashboardViewConfig {

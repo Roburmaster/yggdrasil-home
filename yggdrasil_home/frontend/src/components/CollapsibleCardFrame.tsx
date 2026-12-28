@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Columns2, Square, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Columns2, Pencil, Square, Trash2 } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { CardWidth } from '../types/layout'
 
@@ -17,6 +17,7 @@ interface CollapsibleCardFrameProps {
   onMoveDown: () => void
   onToggleWidth: () => void
   onRemove: () => void
+  onEdit?: () => void
   children: ReactNode
 }
 
@@ -42,6 +43,7 @@ export function CollapsibleCardFrame({
   onMoveDown,
   onToggleWidth,
   onRemove,
+  onEdit,
   children,
 }: CollapsibleCardFrameProps) {
   const { t } = useLanguage()
@@ -57,6 +59,17 @@ export function CollapsibleCardFrame({
         <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 mb-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-xs">
           <span className="font-medium text-cyan-200 truncate">{title}</span>
           <div className="flex items-center gap-1 shrink-0">
+            {onEdit && (
+              <button
+                type="button"
+                onClick={onEdit}
+                title={t.editCard}
+                aria-label={t.editCard}
+                className="p-1.5 rounded-lg bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/30 cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               type="button"
               disabled={!canMoveUp}

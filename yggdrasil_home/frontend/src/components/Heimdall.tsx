@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { cardEntityIds } from '../utils/sensors'
 import { Download, ScanLine, ShieldCheck, TriangleAlert } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
 import { loadFloorplan } from '../hooks/useFloorplan'
@@ -48,7 +49,9 @@ export default function Heimdall({ states, views, bindings, minute, demo, traces
   const refs = useMemo(() => {
     const map: References = new Map()
     for (const id of Object.values(bindings)) reference(map, id, h.setup)
-    for (const view of views) for (const card of view.cards) reference(map, card.entityId, view.name)
+    for (const view of views) for (const card of view.cards) {
+      for (const id of cardEntityIds(card)) reference(map, id, view.name)
+    }
     for (const floor of plan.floors) for (const node of floor.nodes) {
       for (const id of [node.entityId, node.linkedControlEntityId]) reference(map, id, floor.name + ' · ' + node.label)
     }

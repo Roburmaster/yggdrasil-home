@@ -7,11 +7,14 @@ import { ArcGauge } from './ArcGauge'
 import { ClimateCard } from './ClimateCard'
 import { DeviceCardHeader } from './DeviceCardHeader'
 import { LightCard } from './LightCard'
+import { SensorCard, type LoadSensorHistory } from './SensorCard'
+import { isNumericSensor } from '../utils/sensors'
 import { canControl } from '../services/serverSync'
 
 interface CustomEntityCardProps {
   card: DashboardCardConfig
-  entity?: HAEntityState
+  states: Record<string, HAEntityState>
+  loadHistory: LoadSensorHistory
   nowMs: number
   serviceBusy: string | null
   onCallService: (
@@ -24,13 +27,15 @@ interface CustomEntityCardProps {
 
 export function CustomEntityCard({
   card,
-  entity,
+  states,
+  loadHistory,
   nowMs,
   serviceBusy,
   onCallService,
 }: CustomEntityCardProps) {
   const { t, locale } = useLanguage()
   const entityId = card.entityId ?? ''
+  const entity = states[entityId] as HAEntityState | undefined
   const domain = entityId.split('.')[0] ?? ''
   const title = card.customTitle || String(entity?.attributes.friendly_name ?? entityId)
   const unit = String(entity?.attributes.unit_of_measurement ?? '')
@@ -108,7 +113,12 @@ export function CustomEntityCard({
     )
   }
 
-  // Stil 4 (Standard): Rent verdikort
+  // Stil 4 (Standard): Én eller flere målinger med graf
+  if (isNumericSensor(entity) || card.extraEntityIds?.length) {
+    return <SensorCard card={card} states={states} nowMs={nowMs} loadHistory={loadHistory} />
+  }
+
+  // Tekstverdier og entiteter uten tall
   return (
     <section className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3 pr-11">
       <div className="flex items-center gap-2 text-xs text-slate-400">

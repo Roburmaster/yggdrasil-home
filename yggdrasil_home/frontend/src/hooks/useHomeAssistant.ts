@@ -6,7 +6,7 @@ import {
   EMPTY_ENTITY_BINDINGS,
   type EntityBindings,
 } from '../config/haEntities'
-import { createDemoMonthlyStats, createDemoPowerHistory, createInitialDemoStates } from '../services/demoData'
+import { createDemoMonthlyStats, createDemoPowerHistory, createDemoSensorHistory, createInitialDemoStates } from '../services/demoData'
 import { computeElviaMonthlySummary } from '../services/elvia'
 import { fetchEnergySnapshot, pushEnergySample, resetEnergyEngine } from '../services/energyApi'
 import { HAWebSocketClient } from '../services/haWebSocket'
@@ -163,6 +163,13 @@ export function useHomeAssistant(historyHours: number) {
       setHistoryLoading(false)
     }
   }, [])
+
+  // Historikk for sensorkort. Ny identitet når tilkoblingen er klar, så kortene henter på nytt.
+  const loadSensorHistory = useCallback(async (ids: string[], hours: number) => {
+    if (config.mode === 'demo') return createDemoSensorHistory(ids, hours, statesRef.current)
+    if (!snapshotReady || !clientRef.current) throw Error()
+    return clientRef.current.fetchSensorHistory(ids, hours)
+  }, [config.mode, snapshotReady])
 
   // Hent månedens klokketime-statistikk for kapasitetsledd
   const refreshLiveMonthlyStats = useCallback(async (bindingsOverride?: EntityBindings) => {
@@ -801,6 +808,7 @@ export function useHomeAssistant(historyHours: number) {
       if (config.mode !== 'live' || !clientRef.current) return []
       return clientRef.current.fetchLogbookEvents(hoursBack)
     },
+    loadSensorHistory,
     refreshHistory: () => refreshLiveHistory(historyHours),
   }
 }

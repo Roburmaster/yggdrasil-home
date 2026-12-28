@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Activity,
   Award,
@@ -14,41 +14,105 @@ import {
 } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { HAEntityState } from '../types/ha'
-import type { BuiltinCardKind, CardWidth, CustomEntityStyle, DashboardCardConfig } from '../types/layout'
+import type {
+  BuiltinCardKind, CardWidth, CustomEntityStyle, DashboardCardConfig, EntityCardInput, SensorGraph,
+} from '../types/layout'
+import type { HAStructureSnapshot } from '../utils/haFloorplanImport'
+import {
+  cardEntityIds, DEFAULT_GRAPH_HOURS, GRAPH_HOURS, isNumericSensor, MAX_CARD_SENSORS, sensorLabels, siblingSensors, suggestedTitle,
+} from '../utils/sensors'
+import { SensorCard, type LoadSensorHistory } from './SensorCard'
 
 interface AddCardModalProps {
-  open: boolean
+  /** The entity card to change, or null to add a new card. */
+  editing: DashboardCardConfig | null
   onClose: () => void
   states: Record<string, HAEntityState>
   existingCards: DashboardCardConfig[]
   onAddBuiltin: (kind: BuiltinCardKind, width: CardWidth) => void
-  onAddEntity: (
-    entityId: string,
-    style: CustomEntityStyle,
-    width: CardWidth,
-    customTitle?: string,
-    gaugeMax?: number
-  ) => void
+  onSaveEntity: (input: EntityCardInput) => void
+  fetchHaStructure: () => Promise<HAStructureSnapshot | null>
+  loadHistory: LoadSensorHistory
+}
+
+function Choice<T extends string | number>({ label, value, options, onChange }: {
+  label: string
+  value: T
+  options: readonly (readonly [T, string])[]
+  onChange: (value: T) => void
+}) {
+  return (
+    <div role="group" aria-label={label}>
+      <span className="text-xs text-slate-400 block mb-1">{label}</span>
+      <div className="flex gap-1.5">
+        {options.map(([option, name]) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={option === value}
+            onClick={() => onChange(option)}
+            className={`flex-1 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
+              option === value
+                ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-200'
+                : 'bg-slate-950 border-slate-700 text-slate-400'
+            }`}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 const TOGGLE_DOMAINS = new Set(['switch', 'light', 'input_boolean', 'fan', 'automation'])
 
 export function AddCardModal({
-  open,
+  editing,
   onClose,
   states,
   existingCards,
   onAddBuiltin,
-  onAddEntity,
+  onSaveEntity,
+  fetchHaStructure,
+  loadHistory,
 }: AddCardModalProps) {
   const { t } = useLanguage()
-  const [tab, setTab] = useState<'builtin' | 'entity'>('builtin')
+  const [tab, setTab] = useState<'builtin' | 'entity'>(editing ? 'entity' : 'builtin')
   const [query, setQuery] = useState('')
-  const [selectedEntityId, setSelectedEntityId] = useState<string>('')
-  const [entityStyle, setEntityStyle] = useState<CustomEntityStyle>('stat')
-  const [customTitle, setCustomTitle] = useState('')
-  const [gaugeMax, setGaugeMax] = useState('3000')
-  const [width, setWidth] = useState<CardWidth>('half')
+  const [selected, setSelected] = useState<string[]>(() => (editing ? cardEntityIds(editing) : []))
+  const [entityStyle, setEntityStyle] = useState<CustomEntityStyle>(editing?.entityStyle ?? 'stat')
+  // Null until the user types a title, so the suggestion can follow the chosen measurements.
+  const [typedTitle, setTypedTitle] = useState<string | null>(() => {
+    if (!editing?.customTitle) return null
+    return editing.customTitle === suggestedTitle(cardEntityIds(editing), states, null) ? null : editing.customTitle
+  })
+  const [gaugeMax, setGaugeMax] = useState(String(editing?.gaugeMax ?? 3000))
+  const [width, setWidth] = useState<CardWidth>(editing?.width ?? 'half')
+  const [graph, setGraph] = useState<SensorGraph>(editing?.graph ?? 'large')
+  const [graphHours, setGraphHours] = useState<number>(editing?.graphHours ?? DEFAULT_GRAPH_HOURS)
+  const [structure, setStructure] = useState<HAStructureSnapshot | null>(null)
+  const [previewNow] = useState(Date.now)
+
+  useEffect(() => {
+    let stale = false
+    void fetchHaStructure().then((result) => { if (!stale) setStructure(result) })
+    return () => { stale = true }
+  }, [fetchHaStructure])
+
+  const primary = selected[0] ?? ''
+  const suggestion = suggestedTitle(selected, states, structure)
+  const customTitle = typedTitle ?? suggestion
+  const combinable = entityStyle === 'stat' && (selected.length > 1 || isNumericSensor(states[primary]))
+  const siblings = useMemo(
+    () => (combinable ? siblingSensors(primary, states, structure) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [combinable, primary, structure]
+  )
+  const names = (ids: string[]) =>
+    sensorLabels(ids.map((id) => states[id] ?? {
+      entity_id: id, state: 'unavailable', attributes: {}, last_changed: '', last_updated: '',
+    }), t.sensor.classes)
 
   const existingBuiltins = useMemo(
     () => new Set(existingCards.filter((c) => c.type === 'builtin').map((c) => c.builtinKind)),
@@ -83,11 +147,19 @@ export function AddCardModal({
     return matched.sort((a, b) => a.entity_id.localeCompare(b.entity_id)).slice(0, 60)
   }, [states, query])
 
-  if (!open) return null
+  const toggleSensor = (id: string) => {
+    setSelected((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : prev.length < MAX_CARD_SENSORS ? [...prev, id] : prev
+    )
+  }
 
   const handleSelectEntity = (e: HAEntityState) => {
-    setSelectedEntityId(e.entity_id)
-    setCustomTitle(String(e.attributes.friendly_name ?? ''))
+    if (selected.includes(e.entity_id) || (combinable && isNumericSensor(e))) {
+      toggleSensor(e.entity_id)
+      return
+    }
+    setSelected([e.entity_id])
+    setTypedTitle(null)
     const domain = e.entity_id.split('.')[0] ?? ''
     if (domain === 'climate') {
       setEntityStyle('climate')
@@ -103,18 +175,24 @@ export function AddCardModal({
     else setGaugeMax('10')
   }
 
+  const max = Number.parseFloat(gaugeMax)
+  const input: EntityCardInput = {
+    entityId: primary,
+    entityStyle,
+    width,
+    customTitle: customTitle.trim() || undefined,
+    ...(entityStyle === 'gauge' && max > 0 && { gaugeMax: max }),
+    ...(combinable && {
+      ...(selected.length > 1 && { extraEntityIds: selected.slice(1) }),
+      graph,
+      graphHours,
+    }),
+  }
+
   const handleConfirmEntity = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selectedEntityId) return
-    onAddEntity(
-      selectedEntityId,
-      entityStyle,
-      width,
-      customTitle,
-      entityStyle === 'gauge' ? Number.parseFloat(gaugeMax) : undefined
-    )
-    setSelectedEntityId('')
-    setCustomTitle('')
+    if (!primary) return
+    onSaveEntity(input)
     onClose()
   }
 
@@ -130,7 +208,7 @@ export function AddCardModal({
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-2.5">
             <Plus className="w-5 h-5 text-cyan-400" />
-            <h2 className="text-base font-semibold text-white">{t.addCardTitle}</h2>
+            <h2 className="text-base font-semibold text-white">{editing ? t.sensor.editTitle : t.addCardTitle}</h2>
           </div>
           <button
             type="button"
@@ -142,7 +220,7 @@ export function AddCardModal({
         </div>
 
         {/* Fanevelger */}
-        <div className="px-5 pt-4 shrink-0">
+        {!editing && <div className="px-5 pt-4 shrink-0">
           <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-900 border border-slate-800">
             <button
               type="button"
@@ -167,7 +245,7 @@ export function AddCardModal({
               {t.haEntityCardsTab} ({Object.keys(states).length})
             </button>
           </div>
-        </div>
+        </div>}
 
         <div className="p-5 overflow-y-auto flex-1">
           {tab === 'builtin' ? (
@@ -223,15 +301,16 @@ export function AddCardModal({
                   <div className="p-4 text-xs text-slate-500 text-center">{t.noEntitiesMatch}</div>
                 ) : (
                   filteredEntities.map((e) => {
-                    const selected = selectedEntityId === e.entity_id
+                    const isSelected = selected.includes(e.entity_id)
                     const unit = String(e.attributes.unit_of_measurement ?? '')
                     return (
                       <button
                         key={e.entity_id}
                         type="button"
+                        aria-pressed={isSelected}
                         onClick={() => handleSelectEntity(e)}
                         className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition cursor-pointer ${
-                          selected ? 'bg-cyan-500/15 text-white' : 'hover:bg-slate-900/80 text-slate-300'
+                          isSelected ? 'bg-cyan-500/15 text-white' : 'hover:bg-slate-900/80 text-slate-300'
                         }`}
                       >
                         <div className="min-w-0">
@@ -250,15 +329,58 @@ export function AddCardModal({
               </div>
 
               {/* Konfigurasjon av valgt entitet */}
-              {selectedEntityId && (
+              {primary && (
                 <div className="rounded-xl bg-slate-900/70 border border-slate-800 p-4 flex flex-col gap-3">
+                  {combinable && (
+                    <div className="flex flex-col gap-2.5">
+                      <div>
+                        <span className="text-xs text-slate-400 block mb-1.5">{t.sensor.onCard}</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {names(selected).map((name, i) => (
+                            <button
+                              key={selected[i]}
+                              type="button"
+                              title={selected[i]}
+                              aria-label={t.sensor.remove(name)}
+                              onClick={() => toggleSensor(selected[i])}
+                              className="min-h-8 px-2.5 rounded-lg text-xs font-medium border bg-cyan-500/20 border-cyan-500/40 text-cyan-100 flex items-center gap-1.5 cursor-pointer"
+                            >
+                              {name}
+                              <X className="w-3 h-3" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      {siblings.some((id) => !selected.includes(id)) && (
+                        <div>
+                          <span className="text-xs text-slate-400 block mb-1.5">{t.sensor.sameDevice}</span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {names(siblings).map((name, i) => !selected.includes(siblings[i]) && (
+                              <button
+                                key={siblings[i]}
+                                type="button"
+                                title={siblings[i]}
+                                disabled={selected.length >= MAX_CARD_SENSORS}
+                                onClick={() => toggleSensor(siblings[i])}
+                                className="min-h-8 px-2.5 rounded-lg text-xs font-medium border border-dashed bg-slate-950 border-slate-600 text-slate-300 hover:text-white flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                              >
+                                <Plus className="w-3 h-3" />
+                                {name}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <p className="text-[11px] text-slate-500">{t.sensor.addHint(MAX_CARD_SENSORS)}</p>
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="text-xs text-slate-400 block mb-1">{t.customTitleLabel}</label>
                       <input
                         type="text"
                         value={customTitle}
-                        onChange={(e) => setCustomTitle(e.target.value)}
+                        onChange={(e) => setTypedTitle(e.target.value)}
                         className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
                       />
                     </div>
@@ -289,41 +411,49 @@ export function AddCardModal({
                         />
                       </div>
                     )}
-                    <div>
-                      <label className="text-xs text-slate-400 block mb-1">{t.cardWidthLabel}</label>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setWidth('half')}
-                          className={`py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
-                            width === 'half'
-                              ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-200'
-                              : 'bg-slate-950 border-slate-700 text-slate-400'
-                          }`}
-                        >
-                          {t.widthHalf}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setWidth('full')}
-                          className={`py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
-                            width === 'full'
-                              ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-200'
-                              : 'bg-slate-950 border-slate-700 text-slate-400'
-                          }`}
-                        >
-                          {t.widthFull}
-                        </button>
-                      </div>
-                    </div>
+                    {combinable && (
+                      <Choice
+                        label={t.sensor.graph}
+                        value={graph}
+                        options={[['none', t.sensor.graphs.none], ['small', t.sensor.graphs.small], ['large', t.sensor.graphs.large]]}
+                        onChange={setGraph}
+                      />
+                    )}
+                    {combinable && graph !== 'none' && (
+                      <Choice
+                        label={t.sensor.period}
+                        value={graphHours}
+                        options={GRAPH_HOURS.map((hours) => [hours, t.sensor.hours(hours)] as const)}
+                        onChange={setGraphHours}
+                      />
+                    )}
+                    <Choice
+                      label={t.cardWidthLabel}
+                      value={width}
+                      options={[['half', t.widthHalf], ['full', t.widthFull]]}
+                      onChange={setWidth}
+                    />
                   </div>
+
+                  {combinable && (
+                    <div>
+                      <span className="text-xs text-slate-400 block mb-1.5">{t.sensor.preview}</span>
+                      <SensorCard
+                        key={graphHours}
+                        card={{ ...input, id: 'preview', type: 'entity' }}
+                        states={states}
+                        nowMs={previewNow}
+                        loadHistory={loadHistory}
+                      />
+                    </div>
+                  )}
 
                   <div className="flex justify-end pt-1">
                     <button
                       type="submit"
                       className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-semibold transition cursor-pointer"
                     >
-                      {t.addToViewBtn}
+                      {editing ? t.sensor.saveCard : t.addToViewBtn}
                     </button>
                   </div>
                 </div>

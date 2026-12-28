@@ -29,6 +29,7 @@ import {
   Workflow,
   Zap,
 } from 'lucide-react'
+import { cardEntityIds, sensorDecimals, suggestedTitle } from './utils/sensors'
 import { AddCardModal } from './components/AddCardModal'
 import { AdditionalEntitiesPanel } from './components/AdditionalEntitiesPanel'
 import { ArcGauge } from './components/ArcGauge'
@@ -76,6 +77,7 @@ export function App() {
   const [loadOpen, setLoadOpen] = useState<boolean | null>(null)
   const [packageModalOpen, setPackageModalOpen] = useState(false)
   const [addCardOpen, setAddCardOpen] = useState(false)
+  const [editingCard, setEditingCard] = useState<DashboardCardConfig | null>(null)
   const [newViewOpen, setNewViewOpen] = useState(false)
   const [editMode, setEditMode] = useState(false)
   const [now, setNow] = useState(() => new Date())
@@ -113,6 +115,7 @@ export function App() {
     liveLogEvents,
     fetchLogbookEvents,
     refreshHistory,
+    loadSensorHistory,
   } = useHomeAssistant(historyHours)
 
   const {
@@ -132,6 +135,7 @@ export function App() {
     reopenSetup,
     addBuiltinCard,
     addEntityCard,
+    updateEntityCard,
     removeCard,
     moveCard,
     toggleCardWidth,
@@ -289,6 +293,17 @@ export function App() {
   ): { title: string; summary?: string; tone: 'cyan' | 'emerald' | 'amber' | 'rose' | 'slate' } => {
     if (card.type === 'entity') {
       const e = card.entityId ? states[card.entityId] : undefined
+      const ids = cardEntityIds(card)
+      if (ids.length > 1) {
+        return {
+          title: card.customTitle || suggestedTitle(ids, states, null),
+          summary: ids.slice(0, 3).map((id) => {
+            const unit = String(states[id]?.attributes.unit_of_measurement ?? '')
+            return `${formatNumberNb(parseNumericState(states[id]), sensorDecimals(states[id]?.state ?? '', unit), locale)} ${unit}`.trim()
+          }).join(' · '),
+          tone: 'cyan',
+        }
+      }
       const title = card.customTitle || String(e?.attributes.friendly_name ?? card.entityId ?? 'Entitet')
       const unit = String(e?.attributes.unit_of_measurement ?? '')
       const num = parseNumericState(e)
@@ -365,7 +380,8 @@ export function App() {
       return (
         <CustomEntityCard
           card={card}
-          entity={card.entityId ? states[card.entityId] : undefined}
+          states={states}
+          loadHistory={loadSensorHistory}
           nowMs={now.getTime()}
           serviceBusy={serviceBusy}
           onCallService={callEntityService}
@@ -1338,6 +1354,7 @@ export function App() {
                       onMoveDown={() => moveCard(activeView.id, card.id, 1)}
                       onToggleWidth={() => toggleCardWidth(activeView.id, card.id)}
                       onRemove={() => removeCard(activeView.id, card.id)}
+                      onEdit={card.type === 'entity' ? () => setEditingCard(card) : undefined}
                     >
                       {renderCardContent(card)}
                     </CollapsibleCardFrame>
@@ -1394,15 +1411,22 @@ export function App() {
         </Suspense>
       )}
 
-      {activeView && (
+      {activeView && (addCardOpen || editingCard) && (
         <AddCardModal
-          open={addCardOpen}
-          onClose={() => setAddCardOpen(false)}
+          editing={editingCard}
+          onClose={() => {
+            setAddCardOpen(false)
+            setEditingCard(null)
+          }}
+          fetchHaStructure={fetchHaStructure}
+          loadHistory={loadSensorHistory}
           states={states}
           existingCards={activeView.cards}
           onAddBuiltin={(kind, width) => addBuiltinCard(activeView.id, kind, width)}
-          onAddEntity={(entityId, style, width, customTitle, gaugeMax) =>
-            addEntityCard(activeView.id, entityId, style, width, customTitle, gaugeMax)
+          onSaveEntity={(input) =>
+            editingCard
+              ? updateEntityCard(activeView.id, editingCard.id, input)
+              : addEntityCard(activeView.id, input)
           }
         />
       )}
