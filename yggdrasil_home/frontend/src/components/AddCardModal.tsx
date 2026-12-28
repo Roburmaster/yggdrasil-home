@@ -21,7 +21,11 @@ import type { HAStructureSnapshot } from '../utils/haFloorplanImport'
 import {
   cardEntityIds, DEFAULT_GRAPH_HOURS, GRAPH_HOURS, isNumericSensor, MAX_CARD_SENSORS, sensorLabels, siblingSensors, suggestedTitle,
 } from '../utils/sensors'
+import { isShowcase, showcaseStyleFor } from '../utils/showcase'
+import { LazyShowcase } from './LazyShowcase'
+import { RoomCardForm } from './RoomCardForm'
 import { SensorCard, type LoadSensorHistory } from './SensorCard'
+import type { ShowcaseContext } from './showcase/parts'
 
 interface AddCardModalProps {
   /** The entity card to change, or null to add a new card. */
@@ -33,6 +37,7 @@ interface AddCardModalProps {
   onSaveEntity: (input: EntityCardInput) => void
   fetchHaStructure: () => Promise<HAStructureSnapshot | null>
   loadHistory: LoadSensorHistory
+  showcase: ShowcaseContext
 }
 
 function Choice<T extends string | number>({ label, value, options, onChange }: {
@@ -76,9 +81,12 @@ export function AddCardModal({
   onSaveEntity,
   fetchHaStructure,
   loadHistory,
+  showcase,
 }: AddCardModalProps) {
   const { t } = useLanguage()
-  const [tab, setTab] = useState<'builtin' | 'entity'>(editing ? 'entity' : 'builtin')
+  const [tab, setTab] = useState<'builtin' | 'entity' | 'room'>(
+    editing ? (editing.entityStyle === 'room' ? 'room' : 'entity') : 'builtin'
+  )
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<string[]>(() => (editing ? cardEntityIds(editing) : []))
   const [entityStyle, setEntityStyle] = useState<CustomEntityStyle>(editing?.entityStyle ?? 'stat')
@@ -104,6 +112,7 @@ export function AddCardModal({
   const suggestion = suggestedTitle(selected, states, structure)
   const customTitle = typedTitle ?? suggestion
   const combinable = entityStyle === 'stat' && (selected.length > 1 || isNumericSensor(states[primary]))
+  const showcaseStyle = primary ? showcaseStyleFor(primary, states[primary]) : null
   const siblings = useMemo(
     () => (combinable ? siblingSensors(primary, states, structure) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -166,7 +175,9 @@ export function AddCardModal({
     } else if (TOGGLE_DOMAINS.has(domain)) {
       setEntityStyle('toggle')
     } else {
-      setEntityStyle('stat')
+      // Weather, media players and covers have no standard card of their own.
+      const style = showcaseStyleFor(e.entity_id, e)
+      setEntityStyle(style && style !== 'orbit' ? style : 'stat')
     }
     const unit = String(e.attributes.unit_of_measurement ?? '')
     if (unit === 'W') setGaugeMax('3000')
@@ -221,7 +232,7 @@ export function AddCardModal({
 
         {/* Fanevelger */}
         {!editing && <div className="px-5 pt-4 shrink-0">
-          <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-900 border border-slate-800">
+          <div className="grid grid-cols-3 gap-2 p-1 rounded-xl bg-slate-900 border border-slate-800">
             <button
               type="button"
               onClick={() => setTab('builtin')}
@@ -243,6 +254,17 @@ export function AddCardModal({
               }`}
             >
               {t.haEntityCardsTab} ({Object.keys(states).length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('room')}
+              className={`py-2 px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                tab === 'room'
+                  ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
+                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+              }`}
+            >
+              {t.showcase.tab}
             </button>
           </div>
         </div>}
@@ -281,6 +303,16 @@ export function AddCardModal({
                 )
               })}
             </div>
+          ) : tab === 'room' ? (
+            <RoomCardForm
+              editing={editing}
+              structure={structure}
+              context={showcase}
+              onSave={(room) => {
+                onSaveEntity(room)
+                onClose()
+              }}
+            />
           ) : (
             <form onSubmit={handleConfirmEntity} className="flex flex-col gap-4">
               {/* Søk i alle HA-entiteter */}
@@ -395,6 +427,11 @@ export function AddCardModal({
                         <option value="gauge">{t.styleGauge}</option>
                         <option value="toggle">{t.styleToggle}</option>
                         <option value="climate">{t.styleClimate}</option>
+                        {showcaseStyle && (
+                          <optgroup label={t.showcase.group}>
+                            <option value={showcaseStyle}>{t.showcase.styles[showcaseStyle]}</option>
+                          </optgroup>
+                        )}
                       </select>
                     </div>
                   </div>
@@ -445,6 +482,15 @@ export function AddCardModal({
                         nowMs={previewNow}
                         loadHistory={loadHistory}
                       />
+                    </div>
+                  )}
+
+                  {isShowcase(entityStyle) && (
+                    <div>
+                      <span className="text-xs text-slate-400 block mb-1.5">{t.sensor.preview}</span>
+                      <div inert className="flex">
+                        <LazyShowcase card={{ ...input, id: 'preview', type: 'entity' }} context={showcase} />
+                      </div>
                     </div>
                   )}
 

@@ -5,6 +5,27 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## Unreleased
+
+### Added
+- **Advanced animated cards:** Eight new card types are available next to the existing ones. Cards you already have are not changed.
+  - **Light:** a color wheel or white tone wheel inside a brightness ring, with quick settings for night, evening, reading and focus. The card takes on the color of the lamp.
+  - **Thermostat:** a round dial that shows the measured and set temperature, with embers while heating and cold particles while cooling.
+  - **Blinds, curtains and garage doors:** a drawn window or door that follows the real position, with the current sky outside. Drag the blind or curtain to move it. Garage doors, gates and doors must be pressed and held, so they never start by accident.
+  - **Fan:** a rotor that turns with the real speed, with speed ring, presets, oscillation and direction.
+  - **Weather:** a living sky with sun height, clouds, rain, snow, lightning, stars and moon phase, plus hourly and daily forecasts. Drag along the hours to see the sky change.
+  - **Media player:** cover art, progress, playback, volume and source.
+  - **24-hour ring:** the last 24 hours of any numeric sensor as a clock face around a glowing orb.
+  - **Room card:** up to 16 devices from one room, filled from a Home Assistant area. Dim all lights together, and open the full card for each device.
+- To use them, choose the card type under **Advanced** when you add or edit a card, or use the new **Room card** tab. Weather, media players and covers use the new cards by default when you add them, since they had no card of their own.
+- Paired tablets and regular users can set fan speed and control playback and volume for devices in the project. The server checks every value and never allows them to play arbitrary addresses. **Media players** is a new choice under **Access for regular users**. If you have already saved your own access settings, it is off until you turn it on.
+
+### Changed
+- Animations stop while a card is off screen, use fewer frames on slow devices and respect the reduced motion setting.
+- Demo mode includes blinds, a garage door, a fan, a speaker and weather.
+
+---
+
 ## v0.1.3-alpha.2 (2026-12-28)
 
 ### Added

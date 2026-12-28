@@ -246,7 +246,8 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   assert.equal((await ask('/api/info', null, session)).data.canEdit, false)
   assert.equal((await ingress(server, '/api/info')).data.canEdit, true)
   const project = { lamp: 'light.demo_lamp', heater: 'climate.demo_heater', door: 'lock.demo_door',
-    blind: 'cover.demo_blind', alarm: 'alarm_control_panel.demo_alarm' }
+    blind: 'cover.demo_blind', alarm: 'alarm_control_panel.demo_alarm',
+    fan: 'fan.demo_showcase', speaker: 'media_player.demo_showcase', weather: 'weather.demo_home' }
   assert.equal((await ask('/api/storage', { bindings: project, revisions: { bindings: null } }, session, 'PUT')).status, 403)
   assert.equal((await ask('/api/storage', { lang: 'en', bindings: project, revisions: { lang: null, bindings: null } }, session, 'PUT')).status, 403)
   assert.equal((await ingress(server, '/api/storage', 'PUT', { bindings: project, revisions: { bindings: null } })).status, 200)
@@ -294,6 +295,22 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
       target: { entity_id: 'light.demo_lamp' } }
     assert.deepEqual(await roundTrip(glow), glow)
   }
+  for (const [domain, service, service_data] of [
+    ['fan', 'set_percentage', { percentage: 40 }],
+    ['fan', 'oscillate', { oscillating: true }],
+    ['fan', 'set_direction', { direction: 'reverse' }],
+    ['fan', 'set_preset_mode', { preset_mode: 'Sleep' }],
+    ['media_player', 'media_pause', {}],
+    ['media_player', 'media_seek', { seek_position: 63 }],
+    ['media_player', 'volume_set', { volume_level: 0.4 }],
+    ['media_player', 'volume_mute', { is_volume_muted: true }],
+    ['media_player', 'select_source', { source: 'Radio' }],
+  ]) {
+    const call = { id: 9, type: 'call_service', domain, service, service_data, target: { entity_id: `${domain}.demo_showcase` } }
+    assert.deepEqual(await roundTrip(call), call)
+  }
+  const forecast = { id: 10, type: 'weather/subscribe_forecast', entity_id: 'weather.demo_home', forecast_type: 'hourly' }
+  assert.deepEqual(await roundTrip(forecast), forecast)
   const traces = { id: 7, type: 'trace/list', domain: 'automation' }
   assert.deepEqual(await roundTrip(traces), traces)
   const blocked = [
@@ -321,6 +338,15 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
     { type: 'call_service', domain: 'homeassistant', service: 'toggle', target: { entity_id: 'alarm_control_panel.demo_alarm' } },
     { type: 'call_service', domain: 'cover', service: 'set_cover_position', service_data: { position: 40, entity_id: 'cover.x' },
       target: { entity_id: 'cover.demo_blind' } },
+    ...[['fan', 'set_percentage', { percentage: 101 }], ['fan', 'oscillate', { oscillating: 'yes' }], ['fan', 'set_direction', { direction: 'up' }],
+      ['media_player', 'play_media', { media_content_id: 'http://example.test/x', media_content_type: 'music' }],
+      ['media_player', 'volume_set', { volume_level: 2 }], ['media_player', 'media_pause', { extra: 1 }],
+      ['media_player', 'select_source', { source: ['x'] }]].map(([domain, service, service_data]) => (
+      { type: 'call_service', domain, service, service_data, target: { entity_id: `${domain}.demo_showcase` } })),
+    { type: 'call_service', domain: 'media_player', service: 'media_pause', target: { entity_id: 'media_player.not_in_project' } },
+    { type: 'weather/subscribe_forecast', entity_id: 'weather.not_in_project', forecast_type: 'daily' },
+    { type: 'weather/subscribe_forecast', entity_id: 'weather.demo_home', forecast_type: 'other' },
+    { type: 'weather/subscribe_forecast', entity_id: 'light.demo_lamp', forecast_type: 'daily' },
     { type: 'call_service', domain: 'homeassistant', service: 'stop' },
     { type: 'call_service', domain: 'homeassistant', service: 'restart', target: { entity_id: 'light.demo_lamp' } },
     { type: 'call_service', domain: 'light', service: 'turn_on', target: { entity_id: 'light.not_in_project' } },

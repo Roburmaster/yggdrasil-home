@@ -4,23 +4,23 @@ const SEND_DELAY_MS = 250
 // How long the chosen value is shown while waiting for Home Assistant to report it.
 const HOLD_MS = 2500
 
-export interface DraftValue {
+export interface DraftValue<T = number> {
   /** The value being chosen, otherwise the reported one. */
-  shown: number | null
+  shown: T | null
   /** Choose a value. It is sent when no new choice follows shortly, or on flush. */
-  change: (value: number) => void
+  change: (value: T) => void
   flush: () => void
   cancel: () => void
 }
 
 /** Local value for sliders and steppers, so that only the final choice is sent to the device. */
-export function useDraftValue(
-  reported: number | null,
-  onCommit: (value: number) => void,
+export function useDraftValue<T = number>(
+  reported: T | null,
+  onCommit: (value: T) => void,
   delayMs = SEND_DELAY_MS
-): DraftValue {
-  const [draft, setDraft] = useState<number | null>(null)
-  const pending = useRef<number | null>(null)
+): DraftValue<T> {
+  const [draft, setDraft] = useState<T | null>(null)
+  const pending = useRef<T | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -33,9 +33,9 @@ export function useDraftValue(
     timer.current = setTimeout(() => setDraft(null), HOLD_MS)
     onCommit(value)
   }
-  const change = (value: number) => {
+  const change = (value: T) => {
     pending.current = value
-    setDraft(value)
+    setDraft(() => value)
     clearTimeout(timer.current)
     timer.current = setTimeout(flush, delayMs)
   }

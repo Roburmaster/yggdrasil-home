@@ -8,7 +8,10 @@ export type BuiltinCardKind =
   | 'additional_entities'
   | 'consumers_mini'
 
-export type CustomEntityStyle = 'stat' | 'gauge' | 'toggle' | 'climate'
+/** Large animated cards, offered next to the standard styles. */
+export type ShowcaseStyle = 'aura' | 'dial' | 'window' | 'turbine' | 'sky' | 'stage' | 'orbit' | 'room'
+
+export type CustomEntityStyle = 'stat' | 'gauge' | 'toggle' | 'climate' | ShowcaseStyle
 
 export type SensorGraph = 'none' | 'small' | 'large'
 
@@ -22,7 +25,7 @@ export interface DashboardCardConfig {
   entityStyle?: CustomEntityStyle
   customTitle?: string
   gaugeMax?: number
-  /** More measurements on the same 'stat' card, after entityId. */
+  /** More entities on the same 'stat' or 'room' card, after entityId. */
   extraEntityIds?: string[]
   graph?: SensorGraph
   graphHours?: number

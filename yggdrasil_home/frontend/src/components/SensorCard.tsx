@@ -13,7 +13,7 @@ import { SensorChart, Sparkline, type SensorSeries } from './SensorChart'
 
 export type LoadSensorHistory = (entityIds: string[], hours: number) => Promise<Record<string, HistoryPoint[]>>
 
-const ICONS: Record<string, LucideIcon> = {
+export const SENSOR_ICONS: Record<string, LucideIcon> = {
   temperature: Thermometer, humidity: Droplets, moisture: Droplets, pressure: Gauge, atmospheric_pressure: Gauge,
   illuminance: Sun, power: Zap, energy: Zap, current: Zap, voltage: Zap, battery: Battery,
   wind_speed: Wind, precipitation: CloudRain, precipitation_intensity: CloudRain,
@@ -21,7 +21,7 @@ const ICONS: Record<string, LucideIcon> = {
 const REFRESH_MS = 5 * 60 * 1000
 const TREND_HOURS = 3
 
-function useSensorHistory(ids: string[], hours: number, enabled: boolean, load: LoadSensorHistory) {
+export function useSensorHistory(ids: string[], hours: number, enabled: boolean, load: LoadSensorHistory) {
   const key = ids.join()
   const [result, setResult] = useState<{ key: string; hours: number; data: Record<string, HistoryPoint[]> } | null>(null)
   const [failed, setFailed] = useState(false)
@@ -89,7 +89,7 @@ export function SensorCard({ card, states, nowMs, loadHistory }: SensorCardProps
   const title = card.customTitle || suggestedTitle(ids, states, null)
   const ages = entities.flatMap(entity => secondsSince(entity?.last_updated, nowMs) ?? [])
   const single = ids.length === 1
-  const HeadIcon = single ? ICONS[String(entities[0]?.attributes.device_class)] ?? Activity : Activity
+  const HeadIcon = single ? SENSOR_ICONS[String(entities[0]?.attributes.device_class)] ?? Activity : Activity
 
   return (
     <section className="glass-card rounded-2xl p-4 sm:p-5 flex-1 flex flex-col gap-4">
@@ -119,7 +119,7 @@ export function SensorCard({ card, states, nowMs, loadHistory }: SensorCardProps
         {series.map((item, i) => {
           const entity = entities[i]
           const value = parseNumericState(entity)
-          const Icon = ICONS[String(entity?.attributes.device_class)] ?? Activity
+          const Icon = SENSOR_ICONS[String(entity?.attributes.device_class)] ?? Activity
           const before = history.data ? valueAt(item.points, nowMs - TREND_HOURS * 3600 * 1000) : null
           const change = value !== null && before !== null ? value - before : null
           const changeText = change === null ? '' : formatNumberNb(Math.abs(change), item.decimals, locale)

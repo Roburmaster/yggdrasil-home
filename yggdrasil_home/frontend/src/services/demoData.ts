@@ -1,5 +1,6 @@
 import { DEMO_ENTITY_BINDINGS } from '../config/haEntities'
 import type { HAEntityState, HistoryPoint, HourlyStatEntry } from '../types/ha'
+import type { ForecastKind, ForecastPoint } from '../utils/showcase'
 
 /**
  * Generisk, anonym demo-simulering for forhåndsvisning av Yggdrasil Home
@@ -250,6 +251,95 @@ export function createInitialDemoStates(now = new Date()): Record<string, HAEnti
       last_changed: iso,
       last_updated: iso,
     },
+    'cover.demo_blinds': {
+      entity_id: 'cover.demo_blinds',
+      state: 'open',
+      attributes: {
+        friendly_name: 'Living Room Blinds',
+        device_class: 'blind',
+        current_position: 60,
+        current_tilt_position: 40,
+        supported_features: 143,
+      },
+      last_changed: iso,
+      last_updated: iso,
+    },
+    'cover.demo_curtain': {
+      entity_id: 'cover.demo_curtain',
+      state: 'open',
+      attributes: {
+        friendly_name: 'Living Room Curtain',
+        device_class: 'curtain',
+        current_position: 70,
+        supported_features: 15,
+      },
+      last_changed: iso,
+      last_updated: iso,
+    },
+    'cover.demo_garage': {
+      entity_id: 'cover.demo_garage',
+      state: 'closed',
+      attributes: {
+        friendly_name: 'Garage Door',
+        device_class: 'garage',
+        current_position: 0,
+        supported_features: 15,
+      },
+      last_changed: iso,
+      last_updated: iso,
+    },
+    'fan.demo_ceiling': {
+      entity_id: 'fan.demo_ceiling',
+      state: 'on',
+      attributes: {
+        friendly_name: 'Ceiling Fan',
+        percentage: 50,
+        percentage_step: 1,
+        oscillating: false,
+        direction: 'forward',
+        supported_features: 55,
+      },
+      last_changed: iso,
+      last_updated: iso,
+    },
+    'media_player.demo_speaker': {
+      entity_id: 'media_player.demo_speaker',
+      state: 'playing',
+      attributes: {
+        friendly_name: 'Living Room Speaker',
+        media_title: 'Demo Song',
+        media_artist: 'Demo Artist',
+        media_album_name: 'Demo Album',
+        media_duration: 245,
+        media_position: 63,
+        media_position_updated_at: iso,
+        volume_level: 0.35,
+        is_volume_muted: false,
+        source: 'Radio',
+        source_list: ['Radio', 'TV', 'Bluetooth'],
+        supported_features: 18879,
+      },
+      last_changed: iso,
+      last_updated: iso,
+    },
+    'weather.demo_home': {
+      entity_id: 'weather.demo_home',
+      state: 'partlycloudy',
+      attributes: {
+        friendly_name: 'Weather',
+        temperature: 6.4,
+        temperature_unit: '°C',
+        humidity: 71,
+        pressure: 1009,
+        pressure_unit: 'hPa',
+        wind_speed: 4.2,
+        wind_speed_unit: 'm/s',
+        precipitation_unit: 'mm',
+        supported_features: 3,
+      },
+      last_changed: iso,
+      last_updated: iso,
+    },
   }
 }
 
@@ -311,6 +401,25 @@ export function createDemoSensorHistory(
       return { ts, value: value + (swing(ts, seed) - swing(now, seed)) * size }
     })]
   }))
+}
+
+export function createDemoForecast(kind: ForecastKind, now = Date.now()): ForecastPoint[] {
+  const conditions = ['partlycloudy', 'cloudy', 'rainy', 'pouring', 'rainy', 'cloudy', 'sunny', 'snowy']
+  if (kind === 'daily') {
+    return Array.from({ length: 7 }, (_, i) => ({
+      time: now + i * 86400000, condition: conditions[(i * 3) % conditions.length],
+      temperature: Math.round(7 + 3 * Math.sin(i * 1.3)), low: Math.round(1 + 2 * Math.cos(i * 1.7)), rain: null, chance: null,
+    }))
+  }
+  const start = Math.floor(now / 3600000) * 3600000
+  return Array.from({ length: 30 }, (_, i) => {
+    const condition = conditions[Math.floor(i / 4) % conditions.length]
+    const wet = condition === 'pouring' ? 2.4 : condition === 'rainy' || condition === 'snowy' ? 0.8 : 0
+    return {
+      time: start + i * 3600000, condition, low: null, rain: wet && Number((wet + Math.sin(i) * 0.4).toFixed(1)), chance: wet ? 80 : 10,
+      temperature: Number((5 + 3.5 * Math.sin(((new Date(start).getHours() + i - 9) / 24) * 2 * Math.PI)).toFixed(1)),
+    }
+  })
 }
 
 export function createDemoMonthlyStats(now = new Date()): HourlyStatEntry[] {

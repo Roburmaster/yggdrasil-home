@@ -1,5 +1,5 @@
 export const USER_MODULES = ['floorplan', 'consumers', 'load', 'vanaheim', 'heimdall', 'activity'] as const
-export const USER_CONTROLS = ['light', 'switch', 'climate', 'fan', 'cover'] as const
+export const USER_CONTROLS = ['light', 'switch', 'climate', 'fan', 'cover', 'media'] as const
 
 export type UserModule = (typeof USER_MODULES)[number]
 export type UserControl = (typeof USER_CONTROLS)[number]
@@ -24,6 +24,7 @@ const CONTROL_BY_DOMAIN: Record<string, UserControl> = {
   fan: 'fan',
   humidifier: 'fan',
   cover: 'cover',
+  media_player: 'media',
 }
 
 export function mayControl(limits: UserLimits | undefined, entityId: string | undefined) {

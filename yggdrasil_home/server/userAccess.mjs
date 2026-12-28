@@ -11,6 +11,7 @@ const CONTROL_DOMAINS = {
   climate: ['climate'],
   fan: ['fan', 'humidifier'],
   cover: ['cover'],
+  media: ['media_player'],
 }
 export const USER_CONTROLS = Object.keys(CONTROL_DOMAINS)
 

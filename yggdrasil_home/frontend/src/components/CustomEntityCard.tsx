@@ -10,10 +10,14 @@ import { LightCard } from './LightCard'
 import { SensorCard, type LoadSensorHistory } from './SensorCard'
 import { isNumericSensor } from '../utils/sensors'
 import { canControl } from '../services/serverSync'
+import { isShowcase } from '../utils/showcase'
+import { LazyShowcase } from './LazyShowcase'
+import type { ShowcaseContext } from './showcase/parts'
 
 interface CustomEntityCardProps {
   card: DashboardCardConfig
   states: Record<string, HAEntityState>
+  showcase: ShowcaseContext
   loadHistory: LoadSensorHistory
   nowMs: number
   serviceBusy: string | null
@@ -28,6 +32,7 @@ interface CustomEntityCardProps {
 export function CustomEntityCard({
   card,
   states,
+  showcase,
   loadHistory,
   nowMs,
   serviceBusy,
@@ -42,6 +47,8 @@ export function CustomEntityCard({
   const numericVal = parseNumericState(entity)
   const ageSec = secondsSince(entity?.last_updated, nowMs)
   const style = card.entityStyle ?? 'stat'
+
+  if (isShowcase(style)) return <LazyShowcase card={card} context={showcase} />
 
   // Stil 1: Buemåler for numerisk sensor
   if (style === 'gauge') {

@@ -75,3 +75,62 @@
 .floorplan-blueprint-filter {
   filter: invert(1) hue-rotate(185deg) saturate(1.4) brightness(0.82) contrast(1.15);
 }
+
+/* Showcase cards */
+.showcase {
+  --glow: #38bdf8;
+  --power: 0;
+  border-color: color-mix(in srgb, var(--glow) calc(var(--power) * 38%), rgba(148, 163, 184, 0.13));
+  box-shadow:
+    0 12px 32px -12px rgba(0, 0, 0, 0.65),
+    0 0 calc(var(--power) * 46px) -14px var(--glow),
+    inset 0 1px 0 color-mix(in srgb, var(--glow) calc(var(--power) * 40%), rgba(255, 255, 255, 0.05));
+  transition: border-color 600ms, box-shadow 600ms;
+}
+
+.showcase-ambient {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--power);
+  transition: opacity 600ms;
+  background:
+    radial-gradient(ellipse 75% 85% at 28% 42%, color-mix(in srgb, var(--glow) 34%, transparent), transparent 72%),
+    radial-gradient(ellipse 60% 50% at 100% 100%, color-mix(in srgb, var(--glow) 13%, transparent), transparent 70%);
+}
+
+.showcase-panel {
+  background: rgba(2, 6, 23, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.showcase-bar {
+  transform-origin: bottom;
+  animation: showcaseBar 900ms ease-in-out infinite alternate;
+}
+
+.showcase-pulse {
+  animation: showcasePulse 1.8s ease-in-out infinite;
+}
+
+.showcase-rise {
+  animation: showcaseRise 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes showcaseBar {
+  from { transform: scaleY(0.25); }
+  to { transform: scaleY(1); }
+}
+
+@keyframes showcasePulse {
+  0%, 100% { opacity: 0.22; }
+  50% { opacity: 1; }
+}
+
+@keyframes showcaseRise {
+  from { transform: translateY(24px) scale(0.98); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .showcase-bar, .showcase-pulse, .showcase-rise { animation: none; }
+}

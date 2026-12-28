@@ -32,10 +32,13 @@ export const LIMITED_SERVICES = {
     'open_cover_tilt', 'close_cover_tilt', 'stop_cover_tilt', 'set_cover_tilt_position']),
   light: new Set(SWITCHING),
   switch: new Set(SWITCHING),
-  fan: new Set(SWITCHING),
+  fan: new Set([...SWITCHING, 'set_percentage', 'oscillate', 'set_direction', 'set_preset_mode']),
   input_boolean: new Set(SWITCHING),
   humidifier: new Set(SWITCHING),
   climate: new Set(['turn_on', 'turn_off', 'set_temperature', 'set_hvac_mode']),
+  // Playback only: play_media could make a speaker fetch any address.
+  media_player: new Set(['turn_on', 'turn_off', 'media_play', 'media_pause', 'media_next_track', 'media_previous_track',
+    'media_seek', 'volume_set', 'volume_mute', 'select_source']),
 }
 const GENERIC_SERVICES = new Set(SWITCHING)
 const TARGET_KEYS = new Set(['entity_id'])
@@ -55,6 +58,21 @@ const LIGHT_DATA = {
   hs_color: value => Array.isArray(value) && value.length === 2 && within(value[0], 0, 360) && within(value[1], 0, 100),
   effect: value => typeof value === 'string' && value.length <= 128,
 }
+
+const name = value => typeof value === 'string' && value.length <= 128
+// Services whose data is checked value by value.
+const CHECKED_DATA = {
+  'light.turn_on': LIGHT_DATA,
+  'fan.set_percentage': { percentage: value => within(value, 0, 100) },
+  'fan.oscillate': { oscillating: value => typeof value === 'boolean' },
+  'fan.set_direction': { direction: value => value === 'forward' || value === 'reverse' },
+  'fan.set_preset_mode': { preset_mode: name },
+  'media_player.media_seek': { seek_position: value => within(value, 0, 1e6) },
+  'media_player.volume_set': { volume_level: value => within(value, 0, 1) },
+  'media_player.volume_mute': { is_volume_muted: value => typeof value === 'boolean' },
+  'media_player.select_source': { source: name },
+}
+const FORECAST_KEYS = new Set(['id', 'type', 'entity_id', 'forecast_type'])
 
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
@@ -89,8 +107,10 @@ function allowedCall(msg, { entities, domains }) {
   if (typeof msg.domain !== 'string' || typeof msg.service !== 'string') return false
   const data = msg.service_data ?? {}
   if (!record(data)) return false
-  if (msg.domain === 'light' && msg.service === 'turn_on') {
-    if (!Object.entries(data).every(([key, value]) => Object.hasOwn(LIGHT_DATA, key) && LIGHT_DATA[key](value))) return false
+  const call = `${msg.domain}.${msg.service}`
+  const checks = Object.hasOwn(CHECKED_DATA, call) ? CHECKED_DATA[call] : null
+  if (checks) {
+    if (!Object.entries(data).every(([key, value]) => Object.hasOwn(checks, key) && checks[key](value))) return false
   } else {
     const allowedData = Object.hasOwn(DATA_KEYS, msg.service) ? DATA_KEYS[msg.service] : new Set()
     if (Object.keys(data).some(key => !allowedData.has(key))) return false
@@ -134,6 +154,10 @@ export async function checkLimitedMessage(text, isBinary, loadPolicy) {
   let allowed = LIMITED_READ_COMMANDS.has(msg.type)
   if (msg.type === 'subscribe_events') {
     allowed = msg.event_type === 'state_changed'
+  } else if (msg.type === 'weather/subscribe_forecast') {
+    allowed = Object.keys(msg).every(key => FORECAST_KEYS.has(key)) &&
+      ['hourly', 'daily'].includes(msg.forecast_type) && typeof msg.entity_id === 'string' &&
+      msg.entity_id.startsWith('weather.') && (await loadPolicy()).entities.has(msg.entity_id)
   } else if (msg.type === 'call_service') {
     allowed = allowedCall(msg, await loadPolicy())
   } else if (msg.type === 'logbook/get_events') {

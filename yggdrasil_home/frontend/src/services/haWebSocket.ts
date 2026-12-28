@@ -1,3 +1,4 @@
+import { parseForecast, type ForecastKind, type ForecastPoint } from '../utils/showcase'
 import { clock, monthSlots } from '../utils/energyAudit.mjs'
 import { statisticsPoints, type StatisticsRow } from '../utils/sensors'
 import { checkTabletSession, sessionProtocol } from './serverSync'
@@ -540,6 +541,13 @@ export class HAWebSocketClient {
 
   async updateZhaTopology(): Promise<void> {
     await this.sendCommand({ type: 'zha/topology/update' })
+  }
+
+  subscribeForecast(entityId: string, kind: ForecastKind, onForecast: (points: ForecastPoint[]) => void) {
+    return this.subscribe(
+      { type: 'weather/subscribe_forecast', entity_id: entityId, forecast_type: kind },
+      event => onForecast(parseForecast(event))
+    )
   }
 
   permitZhaJoin(duration: number, ieee: string | undefined, onEvent: (event: ZhaPermitEvent) => void) {

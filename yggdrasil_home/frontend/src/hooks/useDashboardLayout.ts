@@ -27,6 +27,14 @@ export function createDefaultOverviewCards(): DashboardCardConfig[] {
       entityId: 'sensor.demo_climate_temperature',
       extraEntityIds: ['sensor.demo_climate_humidity', 'sensor.demo_climate_pressure'],
     },
+    {
+      id: 'demo-room', type: 'entity', entityStyle: 'room', width: 'full', customTitle: 'Living Room',
+      entityId: 'light.demo_living_room',
+      extraEntityIds: ['light.demo_hallway', 'climate.demo_bedroom_heater', 'cover.demo_blinds', 'cover.demo_garage', 'fan.demo_ceiling',
+        'media_player.demo_speaker', 'sensor.demo_climate_temperature', 'sensor.demo_climate_humidity'],
+    },
+    { id: 'demo-sky', type: 'entity', entityStyle: 'sky', entityId: 'weather.demo_home', width: 'half' },
+    { id: 'demo-aura', type: 'entity', entityStyle: 'aura', entityId: 'light.demo_living_room', width: 'half' },
   ]
 }
 

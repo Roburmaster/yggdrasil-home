@@ -1,3 +1,5 @@
+import { showcaseSummary } from './utils/cardSummary'
+import type { ShowcaseContext } from './components/showcase/parts'
 import { tabletUrl, renewalDue } from './services/serverSync'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import {
@@ -116,6 +118,8 @@ export function App() {
     fetchLogbookEvents,
     refreshHistory,
     loadSensorHistory,
+    subscribeForecast,
+    assetUrl,
   } = useHomeAssistant(historyHours)
 
   const {
@@ -294,6 +298,10 @@ export function App() {
     if (card.type === 'entity') {
       const e = card.entityId ? states[card.entityId] : undefined
       const ids = cardEntityIds(card)
+      const showcased = showcaseSummary(card, states, t, locale)
+      if (showcased !== null) {
+        return { title: card.customTitle || suggestedTitle(ids, states, null), summary: showcased, tone: 'cyan' }
+      }
       if (ids.length > 1) {
         return {
           title: card.customTitle || suggestedTitle(ids, states, null),
@@ -374,6 +382,10 @@ export function App() {
     }
   }
 
+  const showcase: ShowcaseContext = {
+    states, nowMs: now.getTime(), serviceBusy, loadHistory: loadSensorHistory, subscribeForecast, assetUrl, onCallService: callEntityService,
+  }
+
   // Render innholdet for hvert kort
   const renderCardContent = (card: DashboardCardConfig) => {
     if (card.type === 'entity') {
@@ -381,6 +393,7 @@ export function App() {
         <CustomEntityCard
           card={card}
           states={states}
+          showcase={showcase}
           loadHistory={loadSensorHistory}
           nowMs={now.getTime()}
           serviceBusy={serviceBusy}
@@ -1420,6 +1433,7 @@ export function App() {
           }}
           fetchHaStructure={fetchHaStructure}
           loadHistory={loadSensorHistory}
+          showcase={showcase}
           states={states}
           existingCards={activeView.cards}
           onAddBuiltin={(kind, width) => addBuiltinCard(activeView.id, kind, width)}

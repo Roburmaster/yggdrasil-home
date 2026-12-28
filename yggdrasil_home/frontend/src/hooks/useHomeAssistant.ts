@@ -6,7 +6,7 @@ import {
   EMPTY_ENTITY_BINDINGS,
   type EntityBindings,
 } from '../config/haEntities'
-import { createDemoMonthlyStats, createDemoPowerHistory, createDemoSensorHistory, createInitialDemoStates } from '../services/demoData'
+import { createDemoMonthlyStats, createDemoForecast, createDemoPowerHistory, createDemoSensorHistory, createInitialDemoStates } from '../services/demoData'
 import { computeElviaMonthlySummary } from '../services/elvia'
 import { fetchEnergySnapshot, pushEnergySample, resetEnergyEngine } from '../services/energyApi'
 import { HAWebSocketClient } from '../services/haWebSocket'
@@ -32,6 +32,7 @@ import type {
   HourlyStatEntry,
 } from '../types/ha'
 import { demoLightAttributes } from '../utils/light'
+import { demoShowcaseService, type ForecastKind, type ForecastPoint } from '../utils/showcase'
 import { bindingValue, parseNumericState } from '../utils/format'
 import { localHourKey } from '../utils/hybridEnergy'
 import type { HAStructureSnapshot } from '../utils/haFloorplanImport'
@@ -170,6 +171,32 @@ export function useHomeAssistant(historyHours: number) {
     if (!snapshotReady || !clientRef.current) throw Error()
     return clientRef.current.fetchSensorHistory(ids, hours)
   }, [config.mode, snapshotReady])
+
+  // Værvarsel som oppdateres så lenge kortet vises. Ny identitet når tilkoblingen er klar.
+  const subscribeForecast = useCallback((entityId: string, kind: ForecastKind, onForecast: (points: ForecastPoint[]) => void) => {
+    if (config.mode === 'demo') {
+      onForecast(createDemoForecast(kind))
+      return () => {}
+    }
+    const client = clientRef.current
+    if (!snapshotReady || !client) return () => {}
+    let stopped = false
+    const stop = client.subscribeForecast(entityId, kind, points => { if (!stopped) onForecast(points) }).catch(() => undefined)
+    return () => {
+      stopped = true
+      void stop.then(end => end?.())
+    }
+  }, [config.mode, snapshotReady])
+
+  // Bilder fra HA nås gjennom Ingress eller direkte adresse, men ikke fra port 8099.
+  const assetUrl = useCallback((path: string): string | null => {
+    if (config.mode === 'demo') return null
+    if (/^https?:\/\//.test(path)) return path
+    if (!path.startsWith('/') || path.startsWith('//')) return null
+    if (window.location.pathname.includes('/api/hassio_ingress/')) return path
+    const base = config.url.trim().replace(/\/+$/, '')
+    return config.token.trim() && /^https?:\/\//.test(base) ? base + path : null
+  }, [config.mode, config.url, config.token])
 
   // Hent månedens klokketime-statistikk for kapasitetsledd
   const refreshLiveMonthlyStats = useCallback(async (bindingsOverride?: EntityBindings) => {
@@ -590,6 +617,8 @@ export function useHomeAssistant(historyHours: number) {
         setStates((prev) => {
           const cur = prev[targetEntityId]
           if (!cur) return prev
+          const simulated = demoShowcaseService(cur, service, serviceData)
+          if (simulated) return { ...prev, [targetEntityId]: simulated }
           if (service === 'toggle') {
             return {
               ...prev,
@@ -761,6 +790,8 @@ export function useHomeAssistant(historyHours: number) {
       await clientRef.current.triggerAutomaticBackup()
     },
     haBackup,
+    subscribeForecast,
+    assetUrl,
     loadAuditHours: async (from: number, until: number) => {
       if (config.mode !== 'live') return null
       const id = activeBindings.totalEnergyKwh
