@@ -5,7 +5,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.3-alpha.3 (2026-12-28)
 
 ### Added
 - **Advanced animated cards:** Eight new card types are available next to the existing ones. Cards you already have are not changed.
