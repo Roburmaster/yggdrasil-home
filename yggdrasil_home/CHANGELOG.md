@@ -5,7 +5,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.3-alpha.1 (2026-12-28)
 
 ### Added
 - **Light cards with dimming and colors:** Light cards now have a large brightness slider, a warm-to-cool white slider, color choices with hue and saturation, and light effects. Each light shows only the controls it reports support for. Existing light cards using the **Switch / Toggle** style are upgraded automatically. Paired tablets and regular users who may control lights can use the new controls too, and the server checks every value.
