@@ -35,6 +35,7 @@ import { ArcGauge } from './components/ArcGauge'
 import { CollapsibleCardFrame } from './components/CollapsibleCardFrame'
 import { ConnectionModal } from './components/ConnectionModal'
 import { CustomEntityCard } from './components/CustomEntityCard'
+import { lightInfo } from './utils/light'
 import { EffektvaktCard } from './components/EffektvaktCard'
 import { ElviaCard } from './components/ElviaCard'
 import { EnergyFloorplanView } from './components/EnergyFloorplanView'
@@ -291,10 +292,13 @@ export function App() {
       const title = card.customTitle || String(e?.attributes.friendly_name ?? card.entityId ?? 'Entitet')
       const unit = String(e?.attributes.unit_of_measurement ?? '')
       const num = parseNumericState(e)
+      const brightnessPct = card.entityId?.startsWith('light.') ? lightInfo(e).brightnessPct : null
       const val =
         num !== null
           ? `${formatNumberNb(num, unit === 'W' || unit === '%' ? 0 : 1, locale)} ${unit}`.trim()
-          : e?.state ?? t.unavailable
+          : e?.state === 'on'
+            ? [t.on, brightnessPct !== null && `${brightnessPct} %`].filter(Boolean).join(' · ')
+            : e?.state === 'off' ? t.off : e?.state ?? t.unavailable
       return { title, summary: val, tone: 'cyan' }
     }
 

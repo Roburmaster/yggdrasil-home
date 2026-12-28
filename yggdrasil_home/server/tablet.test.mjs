@@ -289,6 +289,11 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   const blind = { id: 6, type: 'call_service', domain: 'cover', service: 'set_cover_position',
     service_data: { position: 40 }, target: { entity_id: 'cover.demo_blind' } }
   assert.deepEqual(await roundTrip(blind), blind)
+  for (const data of [{ brightness_pct: 40 }, { color_temp_kelvin: 2700 }, { hs_color: [225, 100] }, { effect: 'Candle' }]) {
+    const glow = { id: 8, type: 'call_service', domain: 'light', service: 'turn_on', service_data: data,
+      target: { entity_id: 'light.demo_lamp' } }
+    assert.deepEqual(await roundTrip(glow), glow)
+  }
   const traces = { id: 7, type: 'trace/list', domain: 'automation' }
   assert.deepEqual(await roundTrip(traces), traces)
   const blocked = [
@@ -324,6 +329,13 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
     { type: 'call_service', domain: 'light', service: 'turn_on', service_data: { entity_id: 'light.not_in_project' },
       target: { entity_id: 'light.demo_lamp' } },
     { type: 'call_service', domain: 'switch', service: 'turn_on', target: { entity_id: 'light.demo_lamp' } },
+    ...[{ brightness_pct: 101 }, { brightness_pct: '40' }, { hs_color: [1, 2, 3] }, { hs_color: [{}, 1] }, { effect: ['x'] },
+      { profile: 'x' }].map(service_data => ({ type: 'call_service', domain: 'light', service: 'turn_on', service_data,
+      target: { entity_id: 'light.demo_lamp' } })),
+    { type: 'call_service', domain: 'homeassistant', service: 'turn_on', service_data: { brightness_pct: 40 },
+      target: { entity_id: 'light.demo_lamp' } },
+    { type: 'call_service', domain: 'light', service: 'turn_off', service_data: { brightness_pct: 40 },
+      target: { entity_id: 'light.demo_lamp' } },
     { type: 'call_service', domain: 'light', service: 'toggle', target: { entity_id: 'light.demo_lamp' }, return_response: true },
     { type: 'call_service', domain: 'climate', service: 'set_temperature', service_data: { temperature: { x: 1 } },
       target: { entity_id: 'climate.demo_heater' } },

@@ -483,7 +483,7 @@ export const TRANSLATIONS = {
     panelHeaterTvRoom: 'Styrt varme-enhet',
     roomLabel: 'Rom',
     savedLabel: 'Lagret',
-    targetTemp: 'Måltemperatur',
+    targetTemp: 'Innstilt temperatur',
     powerLabel: 'Effekt',
     currentLabel: 'Strøm',
     voltageLabel: 'Spenning',
@@ -568,6 +568,17 @@ export const TRANSLATIONS = {
     styleGauge: 'Buemåler',
     styleToggle: 'Bryter / Kontroll',
     styleClimate: 'Termostat',
+    climate: {
+      measured: 'Målt nå', lower: 'Senk temperaturen', raise: 'Øk temperaturen',
+      states: {
+        off: 'Av', heat: 'Varme', cool: 'Kjøling', heat_cool: 'Varme/kjøling', auto: 'Auto', dry: 'Avfukting', fan_only: 'Vifte',
+        heating: 'Varmer nå', preheating: 'Forvarmer', cooling: 'Kjøler nå', drying: 'Avfukter', defrosting: 'Avriming', fan: 'Vifte går', idle: 'På · hviler',
+      },
+    },
+    light: {
+      brightness: 'Lysstyrke', white: 'Hvit', color: 'Farge', effect: 'Lyseffekt',
+      temperature: 'Fargetemperatur', hue: 'Fargetone', saturation: 'Metning', pickEffect: 'Velg lyseffekt …',
+    },
     customTitleLabel: 'Valgfri tittel',
     customMaxLabel: 'Maksverdi for måler',
     cardWidthLabel: 'Bredde',
@@ -1515,7 +1526,7 @@ export const TRANSLATIONS = {
     panelHeaterTvRoom: 'Managed Heater',
     roomLabel: 'Room',
     savedLabel: 'Saved',
-    targetTemp: 'Target Temp',
+    targetTemp: 'Set temperature',
     powerLabel: 'Power',
     currentLabel: 'Current',
     voltageLabel: 'Voltage',
@@ -1600,6 +1611,17 @@ export const TRANSLATIONS = {
     styleGauge: 'Arc Gauge',
     styleToggle: 'Switch / Toggle',
     styleClimate: 'Thermostat',
+    climate: {
+      measured: 'Measured now', lower: 'Lower the temperature', raise: 'Raise the temperature',
+      states: {
+        off: 'Off', heat: 'Heat', cool: 'Cool', heat_cool: 'Heat/cool', auto: 'Auto', dry: 'Dry', fan_only: 'Fan',
+        heating: 'Heating now', preheating: 'Preheating', cooling: 'Cooling now', drying: 'Drying', defrosting: 'Defrosting', fan: 'Fan running', idle: 'On · idle',
+      },
+    },
+    light: {
+      brightness: 'Brightness', white: 'White', color: 'Color', effect: 'Light effect',
+      temperature: 'Color temperature', hue: 'Hue', saturation: 'Saturation', pickEffect: 'Choose a light effect …',
+    },
     customTitleLabel: 'Optional title',
     customMaxLabel: 'Gauge max value',
     cardWidthLabel: 'Width',

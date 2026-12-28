@@ -31,6 +31,7 @@ import type {
   HistoryPoint,
   HourlyStatEntry,
 } from '../types/ha'
+import { demoLightAttributes } from '../utils/light'
 import { bindingValue, parseNumericState } from '../utils/format'
 import { localHourKey } from '../utils/hybridEnergy'
 import type { HAStructureSnapshot } from '../utils/haFloorplanImport'
@@ -598,6 +599,10 @@ export function useHomeAssistant(historyHours: number) {
               [targetEntityId]: {
                 ...cur,
                 state: service === 'turn_on' ? 'on' : 'off',
+                attributes:
+                  domain === 'light' && service === 'turn_on'
+                    ? demoLightAttributes(cur.attributes, serviceData)
+                    : cur.attributes,
                 last_updated: new Date().toISOString(),
               },
             }

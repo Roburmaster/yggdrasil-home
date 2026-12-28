@@ -5,6 +5,17 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## Unreleased
+
+### Added
+- **Light cards with dimming and colors:** Light cards now have a large brightness slider, a warm-to-cool white slider, color choices with hue and saturation, and light effects. Each light shows only the controls it reports support for. Existing light cards using the **Switch / Toggle** style are upgraded automatically. Paired tablets and regular users who may control lights can use the new controls too, and the server checks every value.
+
+### Changed
+- **Clearer thermostat cards:** The measured temperature and the set temperature are now shown separately, and the set temperature can be changed with large buttons or a slider that follow the thermostat's own limits and steps. Several quick presses are sent as one change. Thermostats with more than on and off also show their modes. The Norwegian label "Måltemperatur", which was easily read as the measured temperature, is now "Innstilt temperatur".
+- **Cleaner on/off cards:** Switch, fan and helper cards share the new layout with a clearer icon, status and power switch. Minimized cards show a translated on/off state, and lights also show their brightness.
+
+---
+
 ## v0.1.2-alpha.10 (2026-12-28)
 
 ### Fixed

@@ -47,6 +47,15 @@ const DATA_KEYS = {
   set_cover_tilt_position: new Set(['tilt_position']),
 }
 
+// light.turn_on on a light may also set brightness, white tone, color or effect.
+const within = (value, min, max) => typeof value === 'number' && value >= min && value <= max
+const LIGHT_DATA = {
+  brightness_pct: value => within(value, 1, 100),
+  color_temp_kelvin: value => within(value, 1000, 12000),
+  hs_color: value => Array.isArray(value) && value.length === 2 && within(value[0], 0, 360) && within(value[1], 0, 100),
+  effect: value => typeof value === 'string' && value.length <= 128,
+}
+
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
 // Every entity id string found anywhere in the stored project. Limited clients cannot write
@@ -80,9 +89,13 @@ function allowedCall(msg, { entities, domains }) {
   if (typeof msg.domain !== 'string' || typeof msg.service !== 'string') return false
   const data = msg.service_data ?? {}
   if (!record(data)) return false
-  const allowedData = Object.hasOwn(DATA_KEYS, msg.service) ? DATA_KEYS[msg.service] : new Set()
-  if (Object.keys(data).some(key => !allowedData.has(key))) return false
-  if (!Object.values(data).every(value => typeof value === 'number' || typeof value === 'string')) return false
+  if (msg.domain === 'light' && msg.service === 'turn_on') {
+    if (!Object.entries(data).every(([key, value]) => Object.hasOwn(LIGHT_DATA, key) && LIGHT_DATA[key](value))) return false
+  } else {
+    const allowedData = Object.hasOwn(DATA_KEYS, msg.service) ? DATA_KEYS[msg.service] : new Set()
+    if (Object.keys(data).some(key => !allowedData.has(key))) return false
+    if (!Object.values(data).every(value => typeof value === 'number' || typeof value === 'string')) return false
+  }
   const ids = targetEntities(msg)
   if (!ids) return false
   return ids.every(id => {
