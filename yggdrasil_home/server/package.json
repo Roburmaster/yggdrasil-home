@@ -7,6 +7,6 @@
     "start": "node index.mjs"
   },
   "dependencies": {
-    "ws": "^8.18.2"
+    "ws": "^8.23.4"
   }
 }
