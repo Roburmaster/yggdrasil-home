@@ -1,0 +1,91 @@
+name: Wall Panel App
+
+# Builds without the signing key. The key is never in this repository or its secrets.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "wallpanel/**"
+      - "yggdrasil_home/server/**"
+      - "yggdrasil_home/wallpanel.json"
+      - ".github/workflows/wallpanel.yml"
+  pull_request:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wallpanel-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: App Tests, Lint & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test, lint and build
+        working-directory: wallpanel
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          chmod +x gradlew
+          ./gradlew --console=plain testDebugUnitTest lintRelease assembleRelease
+
+  update:
+    name: Self-update on Android ${{ matrix.android }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { android: 12, api: 31 }
+          - { android: 13, api: 33 }
+          - { android: 15, api: 35 }
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Build two versions of the app, the dashboard and the emulator
+        env:
+          IMAGE: system-images;android-${{ matrix.api }};default;x86_64
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          (cd yggdrasil_home/frontend && npm ci && npm run build) > frontend.log 2>&1 & frontend=$!
+          (cd yggdrasil_home/server && npm ci) > server.log 2>&1 & server=$!
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          (yes || true) | "$tools/sdkmanager" --install emulator platform-tools "$IMAGE" > sdk.log 2>&1 & sdk=$!
+          cd wallpanel
+          chmod +x gradlew
+          ./gradlew --console=plain assembleDebug -PpanelVersionCode=8 -PpanelVersionName=0.2.0
+          cp app/build/outputs/apk/debug/app-debug.apk old.apk
+          ./gradlew --console=plain assembleDebug -PpanelVersionCode=9 -PpanelVersionName=0.2.1
+          cp app/build/outputs/apk/debug/app-debug.apk new.apk
+          cd ..
+          wait "$frontend" || { cat frontend.log; exit 1; }
+          wait "$server" || { cat server.log; exit 1; }
+          wait "$sdk" || { tail -50 sdk.log; exit 1; }
+          echo no | "$tools/avdmanager" create avd -n panel -k "$IMAGE" -d pixel_c
+
+      - name: Update the app from a real server
+        run: |
+          set -euo pipefail
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          "$ANDROID_HOME/emulator/emulator" -avd panel -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -50 emulator.log; exit 1; }
+          node wallpanel/e2e/update.mjs wallpanel/old.apk wallpanel/new.apk

@@ -75,6 +75,19 @@ Zigbee2MQTT and Z-Wave JS networks are not shown yet. Network data is kept in me
 
 From the Home Assistant sidebar, open Yggdrasil Home → **HA Setup** and generate a tablet pairing code. Enter it on the standalone device. Each code works once, expires after five minutes and allows five attempts. A paired tab can view the shared project and control the devices placed in it. Pair only trusted devices. With **Remember this device** on, the device gets a name and stays paired through browser, tablet and add-on restarts until you revoke it, or until it has been away for 90 days. With it off, pair again after closing the tab, restarting the add-on or reaching the 24-hour session limit. **Paired devices** in HA Setup shows each named device with its last contact, and **Revoke** signs out that one device and closes its live connection. The server stores only a hash of each device key, in `/data/tablet-devices.json`. Check the list after restoring an older add-on backup, because devices revoked since that backup are paired again.
 
+### App for wall-mounted Android tablets
+
+Yggdrasil WallPanel shows the dashboard in full screen, wakes the screen when someone arrives and recovers by itself. The source is in the [`wallpanel`](https://github.com/Roburmaster/yggdrasil-home/tree/main/wallpanel) folder. It needs Android 11 or later.
+
+1. On the tablet, open Home Assistant in a browser, sign in as an administrator and open Yggdrasil Home → **HA Setup** → **App for wall-mounted Android tablets**. The Home Assistant app may not be able to download files, so use a browser.
+2. Choose **Download the app** and open the file. Android asks once whether the browser may install apps. Compare the SHA-256 with the one shown if you moved the file another way. If Home Assistant is opened over plain HTTP, the page links to the same file on GitHub instead, because someone on the network could otherwise replace it.
+3. With the automatic certificate, download the root certificate on the same page. Choose it in the app. It does not have to be installed in Android.
+4. Open the app, choose **Connect** and follow the steps. Pair with a one-time code.
+
+**Updates:** The add-on brings the app along, so updating the add-on also offers a new app version when there is one. Tablets with version 0.2.0 or later install it by themselves when nobody is using them. This needs Android 12 or later, and the panel must be able to open itself again: choose it as home screen, or allow it to display over other apps. Otherwise someone must choose **Settings → About → Update now** on the tablet. HA Setup shows the version of each named tablet, and a button that updates it when the tablet can do that alone. Install a newer version over 0.1.6 or earlier once by hand. The pairing is kept.
+
+The app is built and signed outside the add-on and published as a GitHub release. The add-on image contains one exact file, checked by SHA-256 when the image is built and again at startup. The app only accepts a newer version of itself with the same signature, from the server it is paired with.
+
 ### Connecting an app
 
 A wall panel app uses the same API as the dashboard, over HTTPS on the tablet port. Trust the household CA for this connection only. Never put a code or key in a URL or a log.
@@ -84,6 +97,8 @@ A wall panel app uses the same API as the dashboard, over HTTPS on the tablet po
 | Pair | `POST /api/pair` with `Content-Type: application/json` and `{"code":"1234567890","name":"Hallway"}` | `200 {"session":"<64 hex characters>","device":{"id":"...","name":"Hallway"}}` |
 | Use | Header `X-Yggdrasil-Session: <key>` on every `/api/` request | `GET /api/info` returns `device: {"id","name","rotate"}` |
 | Live data | WebSocket `/api/ha-ws` with the key as `Sec-WebSocket-Protocol` | Home Assistant messages, starting with `auth_ok` |
+| Report the wall panel app | `GET /api/info` with `X-Yggdrasil-App: wallpanel/<version>; update=auto\|manual\|failed` | The answer has `wallpanel` with `versionCode`, `versionName`, `size`, `sha256` and `requested`, when the add-on brings the app along |
+| Download the wall panel app | `GET /api/wallpanel/apk` with the key | The APK file, or `404` |
 | Replace the key | `POST /api/tablet-key/rotate` with the current key, when `device.rotate` is true | `200 {"session":"<new key>"}` |
 
 - `name` is 1 to 40 characters. Without `name` the response has no `device` and the session ends after 24 hours or a restart, as before.

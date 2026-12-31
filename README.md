@@ -4,7 +4,7 @@
 
 > **Personal Project Notice:** Yggdrasil Home is primarily built as a personal smart-home system tailored to my own needs and Home Assistant setup. It is shared publicly as open source for anyone who wants to try it, fork it, or adapt it to their own home — with zero personal entity IDs hardcoded (everything starts clean or auto-detects from your own Home Assistant).
 >
-> **Current Release:** `0.1.3-alpha.5` (`experimental`) · [Changelog](yggdrasil_home/CHANGELOG.md)  
+> **Current Release:** `0.1.3-alpha.6` (`experimental`) · [Changelog](yggdrasil_home/CHANGELOG.md)  
 > Energy monitoring, animated 2D/3D multi-floor modeling (with optional auto-import of your real Home Assistant Floors & Areas), and custom HA entity dashboards are live today — serving as the foundation for a complete whole-home operating interface.
 
 ## Highlights
@@ -17,6 +17,7 @@
 - **Backup (`Mímir`) & Archive:** Dedicated Ingress-protected tab for Home Assistant automatic backup configuration, status & triggers, SHA-256 local project snapshots with 1-click restore, SQLite energy history exports (`CSV`/`JSON`), and operational event logs.
 - **Activity Log (`Hugin`) & 2-Row Navigation:** Dedicated text activity log backed by Home Assistant Logbook (`logbook/get_events`) and inline HA automation traces plus live activation streaming with category filters, search, copy, and `.txt` export — organized inside a clean 2-row navigation bar (System modules on top, custom user views below).
 - **Native HAOS Add-on + Standalone Tablet PWA:** Runs inside the Home Assistant sidebar via Ingress (zero manual token setup via `SUPERVISOR_TOKEN`) **and** supports HTTPS/WSS on port `8099` for standalone fullscreen tablet apps with Wake Lock support.
+- **App for Wall-Mounted Android Tablets:** [Yggdrasil WallPanel](wallpanel/README.md) shows the dashboard in full screen and wakes the screen on movement. Download it from **HA Setup** in the browser on the tablet. It then gets new versions from your own server.
 - **Central Sync Between PC & Tablets:** All views, 3D house geometry, rooms, and device placements are stored centrally in `/data/yggdrasil-state.json` on HAOS.
 - **Norwegian & English (`NO` / `EN`)** built in.
 
@@ -90,4 +91,4 @@ Automatically verifies `tsc` + Vite production build, increments the version in 
 - [ ] Dedicated Lighting & Room Scenes module
 - [ ] Whole-Home Climate & Heating Schedules module
 - [ ] Security, Presence & Sensor Overview module
-- [ ] Native tablet app packaging (Capacitor / Android APK)
+- [x] Native Android app for wall tablets ([`wallpanel`](wallpanel/README.md)), updated from your own server

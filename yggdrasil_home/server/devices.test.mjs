@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import WebSocket, { WebSocketServer } from 'ws'
 import { createDevices, deviceName } from './devices.mjs'
 import { createViewLocks } from './viewLocks.mjs'
+import { loadWallpanel, reportedApp } from './wallpanel.mjs'
 import { DEFAULT_TABLET_PROFILE, validTabletAccess } from './userAccess.mjs'
 
 const loopback = '127.0.0.1'
@@ -21,6 +22,10 @@ const sha256 = value => createHash('sha256').update(value).digest('hex')
 
 if (process.argv[2] === 'serve') await serve()
 else suite()
+
+function release(bytes) {
+  return { versionCode: 9, versionName: '0.3.0', size: bytes.length, sha256: sha256(bytes), url: 'https://github.com/example/app.apk' }
+}
 
 // Child process: the real server. A killed and restarted process is a real restart.
 async function serve() {
@@ -165,6 +170,39 @@ function suite() {
     assert.equal(reopened.find(kept.key), null, 'and it is stored as soon as that is possible')
   })
 
+  test('wall panel app: reports, checksum and stored version', async t => {
+    assert.deepEqual(reportedApp('wallpanel/0.2.0; update=auto'), { version: '0.2.0', update: 'auto' })
+    for (const bad of [undefined, '', ['x'], 'wallpanel/0.2.0', 'wallpanel/1; update=auto', 'wallpanel/..; update=auto',
+      'wallpanel/0.2.0; update=now', 'wallpanel/0.2.0; update=auto\n', 'other/0.2.0; update=auto', 'wallpanel/<b>; update=auto']) {
+      assert.equal(reportedApp(bad), null, String(bad))
+    }
+    const dir = await mkdtemp(join(tmpdir(), 'yggdrasil-wallpanel-'))
+    t.after(() => rm(dir, { recursive: true, force: true }))
+    const errors = t.mock.method(console, 'error', () => {})
+    assert.equal(await loadWallpanel(dir), null)
+    assert.equal(errors.mock.callCount(), 0, 'an add-on without the app is not a fault')
+    const bytes = Buffer.from('demo app')
+    const good = release(bytes)
+    await writeFile(join(dir, 'wallpanel.apk'), bytes)
+    for (const bad of [{ sha256: sha256('other') }, { size: 9 }, { versionCode: 0 }, { versionName: '1"' }, { url: 'http://github.com/x' }]) {
+      await writeFile(join(dir, 'wallpanel.json'), JSON.stringify({ ...good, ...bad }))
+      assert.equal(await loadWallpanel(dir), null, JSON.stringify(bad))
+    }
+    await writeFile(join(dir, 'wallpanel.json'), JSON.stringify(good))
+    assert.deepEqual(await loadWallpanel(dir), { release: good, bytes })
+
+    const file = join(dir, 'tablet-devices.json')
+    const store = createDevices(file)
+    await store.load()
+    const { device } = await store.add('Hallway')
+    store.report(device.id, { version: '0.2.0', update: 'manual' })
+    store.report('unknown', { version: '0.2.0', update: 'manual' })
+    await store.add('Kitchen')
+    const reopened = createDevices(file)
+    assert.equal(await reopened.load(), true)
+    assert.deepEqual(reopened.list().map(d => d.app), [{ version: '0.2.0', update: 'manual' }, undefined])
+  })
+
   test('view locks: hashing, attempts, time and damaged files', async t => {
     const dir = await mkdtemp(join(tmpdir(), 'yggdrasil-locks-'))
     t.after(() => rm(dir, { recursive: true, force: true }))
@@ -251,6 +289,9 @@ function suite() {
       })
     })
     await writeFile(join(dir, 'options.json'), JSON.stringify({ tablet_host: loopback }))
+    const apk = Buffer.from('demo app')
+    await writeFile(join(dir, 'wallpanel.apk'), apk)
+    await writeFile(join(dir, 'wallpanel.json'), JSON.stringify(release(apk)))
 
     let child
     let ports
@@ -264,7 +305,7 @@ function suite() {
     const start = async () => {
       child = fork(fileURLToPath(import.meta.url), ['serve'], {
         silent: true, execArgv: [],
-        env: { ...process.env, NODE_TEST_CONTEXT: '', NODE_ENV: 'production', SUPERVISOR_TOKEN: '', DATA_DIR: dir, SSL_DIR: dir,
+        env: { ...process.env, NODE_TEST_CONTEXT: '', NODE_ENV: 'production', SUPERVISOR_TOKEN: '', DATA_DIR: dir, SSL_DIR: dir, WALLPANEL_DIR: dir,
           TABLET_PORT: '0', HA_URL: 'http://' + loopback + ':' + mock.address().port, HA_TOKEN: randomUUID() },
       })
       for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { log += chunk })
@@ -336,6 +377,32 @@ function suite() {
     assert.equal((await ask('/api/storage', hall.session)).status, 200)
     assert.equal((await ask('/api/info', hall.session, undefined, { origin: 'https://evil.example' })).status, 401)
     assert.equal((await ingress('/api/info')).data.device, undefined)
+
+    // The wall panel app: offered to the app and to administrators, never without signing in.
+    const offer = async (session, app) => (await ask('/api/info', session, undefined, app && { 'x-yggdrasil-app': app })).data.wallpanel
+    assert.equal(info.wallpanel, undefined, 'a browser on a tablet has no use for it')
+    assert.deepEqual(await offer(hall.session, 'wallpanel/0.2.0; update=manual'), { ...release(apk), requested: false })
+    assert.equal((await ingress('/api/info')).data.wallpanel.versionName, '0.3.0')
+    assert.equal((await ingress('/api/info', undefined, 'demo-user')).data.wallpanel, undefined)
+    assert.equal((await ask('/api/wallpanel/apk')).status, 401)
+    assert.equal((await ask('/api/wallpanel/apk', hall.session, {})).status, 405)
+    assert.deepEqual([(await ask('/api/wallpanel/apk', hall.session)).text, (await ingress('/api/wallpanel/apk')).text], ['demo app', 'demo app'])
+    const update = { id: hall.device.id, confirm: true }
+    const askUpdate = (body, user) => ingress('/api/tablet-devices/update', body, user).then(r => r.status)
+    assert.equal(await askUpdate(update), 409, 'someone must be at the tablet')
+    await offer(hall.session, 'wallpanel/0.2.0; update=auto')
+    await offer(kitchen.session, 'wallpanel/0.2.0; update=auto')
+    assert.equal(await askUpdate(update, 'demo-user'), 403)
+    assert.equal((await ask('/api/tablet-devices/update', kitchen.session, update)).status, 403)
+    assert.equal(await askUpdate({ id: hall.device.id }), 400)
+    assert.equal(await askUpdate({ id: 'unknown', confirm: true }), 404)
+    assert.equal(await askUpdate(update), 200)
+    const apps = async () => (await ingress('/api/tablet-devices')).data.devices.map(d => [d.app?.version, d.updating])
+    assert.deepEqual(await apps(), [['0.2.0', true], ['0.2.0', false]])
+    assert.equal((await offer(kitchen.session, 'wallpanel/0.2.0; update=auto')).requested, false)
+    assert.equal((await offer(hall.session, 'wallpanel/0.2.0; update=auto')).requested, true)
+    assert.equal((await offer(hall.session, 'wallpanel/0.3.0; update=auto')).requested, false, 'done')
+    assert.deepEqual(await apps(), [['0.3.0', false], ['0.2.0', false]])
 
     // Neither the disk nor the log contains a key or a code.
     const stored = await readFile(file, 'utf8')

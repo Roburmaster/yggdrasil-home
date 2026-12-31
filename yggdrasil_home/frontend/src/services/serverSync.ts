@@ -45,6 +45,17 @@ export interface ServerInfo {
   tablet?: TabletStatus
   /** Only set on a named, paired device. `rotate` asks it to replace its key. */
   device?: { id: string; name: string; rotate: boolean }
+  /** The Android wall panel app in this add-on. Only set for administrators and for the app itself. */
+  wallpanel?: WallpanelRelease
+}
+
+export interface WallpanelRelease {
+  versionCode: number
+  versionName: string
+  size: number
+  sha256: string
+  /** The same file on GitHub. */
+  url: string
 }
 
 export interface PairedDevice {
@@ -53,6 +64,10 @@ export interface PairedDevice {
   createdAt: number
   seenAt: number
   connected: boolean
+  /** An administrator has asked for an update that has not been installed yet. */
+  updating?: boolean
+  /** Only set for the wall panel app. `auto`: it can update without anyone at the tablet. */
+  app?: { version: string; update: 'auto' | 'manual' | 'failed' }
 }
 
 interface SharedServerState {
@@ -155,6 +170,12 @@ export async function revokeDevice(id: string) {
   const res = await request('tablet-devices/revoke', { id, confirm: true })
   // 404: someone else already removed it.
   if (!res.ok && res.status !== 404) throw new Error(String(res.status))
+}
+
+/** The tablet installs the app version in this add-on as soon as nobody is using it. */
+export async function requestAppUpdate(id: string) {
+  const res = await request('tablet-devices/update', { id, confirm: true })
+  if (!res.ok) throw new Error(String(res.status))
 }
 
 export async function checkTabletSession() {
