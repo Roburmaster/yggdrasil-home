@@ -4,3 +4,6 @@ build/
 local.properties
 signing/
 dist/
+
+# Source code, not the runtime data that the rule for the whole repository is about.
+!app/src/main/java/no/yggdrasil/wallpanel/data/
