@@ -2,6 +2,7 @@ package no.yggdrasil.wallpanel
 
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
@@ -64,6 +65,10 @@ class UpdateRulesTest {
 @Config(sdk = [33])
 class UpdaterTest {
     private val app = RuntimeEnvironment.getApplication() as PanelApp
+    /** The app has an updater of its own, which empties its folder when it starts. These tests use another folder. */
+    private val context = object : ContextWrapper(app) {
+        override fun getCacheDir() = File(app.cacheDir, "test").apply { mkdirs() }
+    }
     private val packages = shadowOf(app.packageManager)
     private val installer = app.packageManager.packageInstaller
     private val settings = Settings(app)
@@ -77,7 +82,7 @@ class UpdaterTest {
 
     @Before fun allowed() = packages.setCanRequestPackageInstalls(true)
 
-    private fun updater() = Updater(app, settings, { offer }, { restarts }, { quiet }, { _, file ->
+    private fun updater() = Updater(context, settings, { offer }, { restarts }, { quiet }, { _, file ->
         fetched++
         error?.let { throw it }
         file.writeText("the app")
@@ -92,7 +97,7 @@ class UpdaterTest {
     @Suppress("DEPRECATION")
     private fun downloaded(version: Long = 9, name: String = app.packageName, signature: Signature = ours) {
         packages.getInternalMutablePackageInfo(app.packageName).signatures = arrayOf(ours)
-        packages.setPackageArchiveInfo(File(app.cacheDir, "update/wallpanel.apk").path, PackageInfo().apply {
+        packages.setPackageArchiveInfo(File(context.cacheDir, "update/wallpanel.apk").path, PackageInfo().apply {
             packageName = name
             longVersionCode = version
             signatures = arrayOf(signature)
@@ -116,9 +121,9 @@ class UpdaterTest {
         assertEquals(app.packageName, installer.mySessions[0].appPackageName)
         // The app ends here. The next process knows what happened.
         assertEquals(9L, settings.updateTarget)
-        assertFalse(Updater(app, settings, { null }, { true }, { true }, { _, _ -> }, installed = 8).justUpdated)
+        assertFalse(Updater(context, settings, { null }, { true }, { true }, { _, _ -> }, installed = 8).justUpdated)
         settings.updateTarget = 9
-        assertTrue(Updater(app, settings, { null }, { true }, { true }, { _, _ -> }, installed = 9).justUpdated)
+        assertTrue(Updater(context, settings, { null }, { true }, { true }, { _, _ -> }, installed = 9).justUpdated)
         assertEquals(0L, settings.updateTarget)
     }
 
@@ -194,7 +199,7 @@ class UpdaterTest {
             assertEquals(0, installer.mySessions.size)
         }
         assertTrue(updater().report().endsWith("update=failed"))
-        assertFalse(File(app.cacheDir, "update/wallpanel.apk").exists())
+        assertFalse(File(context.cacheDir, "update/wallpanel.apk").exists())
     }
 
     @Test fun `an interrupted download is tried again later`() {
