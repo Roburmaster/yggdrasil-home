@@ -23,6 +23,14 @@ describe('PowerThrottleCard scale & color math', () => {
     expect(computeEffectiveMax(100, '%', 75)).toBe(100)
   })
 
+  it('keeps the chosen range until a value is outside it', () => {
+    expect(computeEffectiveMax(100, '%', 95)).toBe(100)
+    expect(computeEffectiveMax(100, '%', 100)).toBe(100)
+    expect(computeEffectiveMax(4000, 'W', 3800, 4000)).toBe(4000)
+    expect(computeEffectiveMax(4000, 'W', 3800, 4100)).toBe(6000)
+    expect(computeEffectiveMax(5000, 'W', 100, null, 5000)).toBe(6000)
+  })
+
   it('produces mathematically linear kW ticks including the 5 kW threshold', () => {
     const ticks = buildThrottleTicks(0, 8000, 'W', 'nb-NO', 5000, '5 kW')
     const byLabel = Object.fromEntries(ticks.map((t) => [t.label, t]))
