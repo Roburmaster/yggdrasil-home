@@ -21,6 +21,7 @@ import no.yggdrasil.wallpanel.core.UpdateHistory
 import no.yggdrasil.wallpanel.data.Settings
 import no.yggdrasil.wallpanel.panel
 import java.io.File
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
@@ -39,6 +40,7 @@ class Updater(
     private val quiet: (Boolean) -> Boolean,
     private val fetch: (AppRelease, File) -> Unit,
     private val installed: Long = BuildConfig.VERSION_CODE.toLong(),
+    private val worker: ExecutorService = Executors.newSingleThreadExecutor(),
 ) {
     enum class Step { IDLE, DOWNLOADING, INSTALLING, CONFIRM }
 
@@ -50,7 +52,6 @@ class Updater(
     val justUpdated: Boolean
 
     private val handler = Handler(Looper.getMainLooper())
-    private val worker = Executors.newSingleThreadExecutor()
     private val installer = context.packageManager.packageInstaller
     private val folder = File(context.cacheDir, "update")
     private var attended = false

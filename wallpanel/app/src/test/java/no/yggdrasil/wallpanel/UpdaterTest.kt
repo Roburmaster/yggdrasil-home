@@ -28,6 +28,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.Executors
 
 class UpdateRulesTest {
     @Test fun `waits until nobody uses the panel`() {
@@ -72,6 +73,7 @@ class UpdaterTest {
     private var error: UpdateException? = null
     private var fetched = 0
     private val ours = Signature("abcd")
+    private val worker = Executors.newSingleThreadExecutor()
 
     @Before fun allowed() = packages.setCanRequestPackageInstalls(true)
 
@@ -79,11 +81,11 @@ class UpdaterTest {
         fetched++
         error?.let { throw it }
         file.writeText("the app")
-    }, installed = 8)
+    }, installed = 8, worker = worker)
 
-    /** Lets the worker and the main thread take turns. */
-    private fun settle() = repeat(8) {
-        Thread.sleep(25)
+    /** Lets the worker and the main thread take turns until each step of an update is done, however slow the computer is. */
+    private fun settle() = repeat(4) {
+        worker.submit {}.get()
         shadowOf(Looper.getMainLooper()).idle()
     }
 
