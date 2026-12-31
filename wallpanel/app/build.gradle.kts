@@ -22,8 +22,8 @@ android {
         // A higher target only adds background restrictions. Android 16 needs 34 to update without asking.
         targetSdk = 33
         // The properties are for testing an update.
-        versionCode = (findProperty("panelVersionCode") as String?)?.toInt() ?: 8
-        versionName = findProperty("panelVersionName") as String? ?: "0.2.0"
+        versionCode = (findProperty("panelVersionCode") as String?)?.toInt() ?: 9
+        versionName = findProperty("panelVersionName") as String? ?: "0.2.1"
     }
 
     signingConfigs {

@@ -75,7 +75,7 @@ class PanelRuntime(
     ).apply { setReferenceCounted(false) }
     private val stayAwake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wallpanel:camera").apply { setReferenceCounted(false) }
 
-    var reading = PowerReading(null, true, 100)
+    @Volatile var reading = PowerReading(null, true, -1)
         private set
     var limits: PowerLimits = policy.evaluate(reading, 100, 100, false)
         private set

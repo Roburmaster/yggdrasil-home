@@ -4,6 +4,7 @@
 import fs from 'node:fs/promises'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { validApp } from './wallpanel.mjs'
+import { validPlug } from './charging.mjs'
 
 const HOUR = 3600_000
 const DAY = 24 * HOUR
@@ -31,6 +32,7 @@ function validDevice(device) {
     deviceName(device.name) === device.name && HEX.test(device.hash) &&
     time(device.createdAt) && time(device.seenAt) && time(device.keyAt) &&
     (device.app === undefined || validApp(device.app)) &&
+    (device.plug === undefined || validPlug(device.plug)) &&
     (device.nextHash === undefined || HEX.test(device.nextHash)) &&
     (device.oldHash === undefined || (HEX.test(device.oldHash) && time(device.oldUntil)))
 }
@@ -170,6 +172,17 @@ export function createDevices(file) {
     await save()
   }
 
+  // The smart plug that charges this device.
+  const plug = id => devices.get(id)?.plug
+
+  async function setPlug(id, entity) {
+    const device = devices.get(id)
+    if (!ready || !device) throw new Error('Device removed')
+    if (entity) device.plug = entity
+    else delete device.plug
+    await save()
+  }
+
   // Runs every minute: recovers from a temporary read or write failure.
   async function flush() {
     if (!ready) await load()
@@ -182,5 +195,5 @@ export function createDevices(file) {
       .sort((a, b) => a.name.localeCompare(b.name) || a.createdAt - b.createdAt)
   }
 
-  return { load, find, touch, report, add, rotate, remove, clear, flush, list, available: () => ready }
+  return { load, find, touch, report, plug, setPlug, add, rotate, remove, clear, flush, list, available: () => ready }
 }

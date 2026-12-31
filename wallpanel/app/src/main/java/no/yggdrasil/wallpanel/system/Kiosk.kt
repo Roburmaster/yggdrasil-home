@@ -45,6 +45,8 @@ class Kiosk(private val context: Context) {
     val canPowerOff get() = isOwner || isAdmin
     val hasScreenLock get() = context.getSystemService(KeyguardManager::class.java).isDeviceSecure
     val canStartAlone get() = isOwner || isHome || Settings.canDrawOverlays(context)
+    /** Android starts its home screen after a restart, but refuses an app that opens itself after an update, home screen or not. */
+    val canReopen get() = isOwner || Settings.canDrawOverlays(context)
     val lockState get() = context.getSystemService(ActivityManager::class.java).lockTaskModeState
 
     val homeOffered get() = context.packageManager.getComponentEnabledSetting(home) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED

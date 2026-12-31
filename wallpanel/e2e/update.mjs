@@ -84,6 +84,10 @@ try {
   adb('shell', 'am', 'start', '-n', app + '/.MainActivity')
   await until('contact with the server', 60, async () => (await tablet()).app?.version === '0.2.0')
 
+  assert.equal(typeof (await tablet()).battery.percent, 'number')
+  // Home screen, as on most walls. That is not a way back: Android refuses an app that opens itself after an update.
+  adb('shell', 'cmd', 'role', 'add-role-holder', 'android.app.role.HOME', app)
+  assert.match(adb('shell', 'cmd', 'package', 'resolve-activity', '--brief', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME'), /yggdrasil/)
   // Without a way back the panel must not disappear, and without the permission Android would ask. Nothing happens.
   assert.equal((await tablet()).app.update, 'manual')
   assert.equal((await ingress('tablet-devices/update', { id: (await tablet()).id, confirm: true })).status, 409)

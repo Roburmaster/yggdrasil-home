@@ -445,7 +445,7 @@ class SettingsActivity : Activity() {
             val level = value(getString(R.string.d_protection), "")
             live = {
                 val reading = runtime.reading
-                battery.text = "${reading.percent} %, " + getString(if (reading.plugged) R.string.plugged else R.string.unplugged)
+                battery.text = (reading.percent.takeIf { it >= 0 }?.let { "$it %, " } ?: "") + getString(if (reading.plugged) R.string.plugged else R.string.unplugged)
                 say(heat, reading.temperature?.let { "%.1f °C".format(it) } ?: "-", diagnostics.temperatureTone())
                 level.text = Diagnostics.levelText(this@SettingsActivity, runtime.limits.level)
             }
@@ -568,7 +568,12 @@ class SettingsActivity : Activity() {
                     launch(Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
                 })
             }
-            if (!runtime.kiosk.canStartAlone) note(getString(R.string.update_alone_restart), Tone.WARN)
+            if (!runtime.kiosk.canReopen) {
+                note(getString(R.string.update_alone_restart), Tone.WARN)
+                buttons(button(getString(R.string.allow_overlay)) {
+                    launch(Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                })
+            }
         }
         live = {
             val probe = runtime.lastProbe

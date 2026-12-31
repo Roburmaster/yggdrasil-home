@@ -782,6 +782,15 @@ export const TRANSLATIONS = {
     resetSetupBtn: 'Start veiviser på nytt',
     redetectSensorsBtn: 'Søk etter sensorer på nytt',
     detectedSensorsLabel: 'Tilkoblede sensorer',
+    charging: {
+      battery: (percent: number, plugged: boolean) => `Batteri ${percent} %, ${plugged ? 'får strøm' : 'får ikke strøm'}`,
+      label: 'Lad mellom 40 og 80 % med smartplugg', none: 'Ingen plugg',
+      help: 'Velg pluggen som bare gir strøm til dette nettbrettet. Yggdrasil slår den av ved 80 % og på ved 40 %.',
+      active: 'Pluggen slås av ved 80 % og på ved 40 %. Den slås også på hvis nettbrettet er stille i 20 minutter.',
+      unreachable: 'Home Assistant kunne ikke styre pluggen. Yggdrasil prøver igjen.',
+      noEffect: 'Pluggen endrer ikke strømmen til nettbrettet. Sjekk at riktig plugg er valgt, og at den virker.',
+      taken: 'Pluggen brukes allerede av et annet nettbrett.', failed: 'Kunne ikke lagre valget. Prøv igjen.',
+    },
     wallpanel: {
       title: 'App for veggmontert Android-nettbrett (WallPanel)',
       about: 'Appen viser dashbordet i fullskjerm, vekker skjermen når noen kommer, og kobler seg til igjen av seg selv. Den krever Android 11 eller nyere.',
@@ -1932,6 +1941,15 @@ export const TRANSLATIONS = {
     resetSetupBtn: 'Re-run Setup Wizard',
     redetectSensorsBtn: 'Re-detect sensors',
     detectedSensorsLabel: 'Linked sensors',
+    charging: {
+      battery: (percent: number, plugged: boolean) => `Battery ${percent}%, ${plugged ? 'has power' : 'has no power'}`,
+      label: 'Charge between 40 and 80% with a smart plug', none: 'No plug',
+      help: 'Choose the plug that powers only this tablet. Yggdrasil turns it off at 80% and on at 40%.',
+      active: 'The plug is turned off at 80% and on at 40%. It is also turned on if the tablet is silent for 20 minutes.',
+      unreachable: 'Home Assistant could not control the plug. Yggdrasil will try again.',
+      noEffect: 'The plug does not change the power to the tablet. Check that it is the right plug and that it works.',
+      taken: 'Another tablet already uses this plug.', failed: 'Could not save the choice. Please try again.',
+    },
     wallpanel: {
       title: 'App for wall-mounted Android tablets (WallPanel)',
       about: 'The app shows the dashboard in full screen, wakes the screen when someone arrives, and reconnects by itself. It needs Android 11 or later.',

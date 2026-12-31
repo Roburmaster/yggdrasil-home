@@ -13,6 +13,7 @@ import { checkLimitedMessage, projectEntities } from './wsPolicy.mjs'
 import { canSee, controlDomains, tabletProfile, userAccess, visibleProject } from './userAccess.mjs'
 import { createViewLocks, validPin, validViewId } from './viewLocks.mjs'
 import { loadWallpanel, reportedApp } from './wallpanel.mjs'
+import { createCharging, createPlugSwitch, reportedBattery, validPlug } from './charging.mjs'
 import { createHash } from 'node:crypto'
 import http from 'node:http'
 import fs from 'node:fs/promises'
@@ -26,7 +27,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DATA_DIR = process.env.DATA_DIR ?? path.resolve(__dirname, '..', 'data')
 const STATE_FILE = path.join(DATA_DIR, 'yggdrasil-state.json')
 const ENERGY_FILE = path.join(DATA_DIR, 'yggdrasil-energy.json')
-const RELEASE = { version: '0.1.3-alpha.7' } // kept in step by release.ps1
+const RELEASE = { version: '0.1.3-alpha.8' } // kept in step by release.ps1
 const MAX_BODY_BYTES = 16 * 1024 * 1024 // 16 MB (støtter opplastede plantegningsbilder)
 const MAX_PAIR_BODY_BYTES = 4096 // pairing is unauthenticated: keep it tiny
 const MAX_WS_CLIENT_PAYLOAD = 256 * 1024
@@ -88,6 +89,7 @@ const MIME_TYPES = {
 const supervised = Boolean(SUPERVISOR_TOKEN) || process.env.NODE_ENV === 'production'
 const PORT = Number.parseInt(process.env.PORT ?? (supervised ? '8100' : '8099'), 10)
 const devices = createDevices(path.join(DATA_DIR, 'tablet-devices.json'))
+const charging = createCharging({ devices, switchPlug: createPlugSwitch(getUpstreamConfig) })
 const viewLocks = createViewLocks(path.join(DATA_DIR, 'view-locks.json'))
 const access = createAccess(supervised, createAdminLookup(getUpstreamConfig), devices)
 const storage = createStorage(STATE_FILE)
@@ -233,6 +235,8 @@ const tabletSockets = new Map()
 
 async function revokeTablets() {
   access.clearSessions()
+  void charging.releaseAll()
+  for (const { id } of devices.list()) charging.forget(id)
   const stored = devices.clear()
   for (const ws of tabletSockets.keys()) ws.terminate()
   tabletSockets.clear()
@@ -240,6 +244,8 @@ async function revokeTablets() {
 }
 
 async function revokeDevice(id) {
+  void charging.release(devices.plug(id))
+  charging.forget(id)
   const removed = devices.remove(id)
   updateRequests.delete(id)
   for (const [ws, device] of tabletSockets) if (device === id) ws.terminate()
@@ -252,7 +258,7 @@ const updateRequests = new Set()
 function deviceList() {
   const connected = new Set(tabletSockets.values())
   return devices.list().map(device => ({
-    ...device, connected: connected.has(device.id), updating: updateRequests.has(device.id),
+    ...device, connected: connected.has(device.id), updating: updateRequests.has(device.id), ...charging.info(device.id),
   }))
 }
 
@@ -262,6 +268,8 @@ function wallpanelInfo(req) {
   if (req.device && app) {
     devices.report(req.device.id, app)
     if (app.version === wallpanel?.release.versionName) updateRequests.delete(req.device.id)
+    const battery = reportedBattery(req.headers['x-yggdrasil-battery'])
+    if (battery) void charging.report(req.device.id, battery)
   }
   if (!wallpanel || (!app && !access.trusted(req))) return undefined
   return { ...wallpanel.release, requested: Boolean(req.device) && updateRequests.has(req.device.id) }
@@ -397,6 +405,42 @@ async function handleRequest(req, res) {
     else {
       updateRequests.add(device.id)
       sendJson(res, 200, { ok: true })
+    }
+    return
+  }
+
+  // The smart plug that keeps the battery of a tablet between two limits.
+  if (urlPath === '/api/tablet-devices/charging') {
+    if (req.method !== 'POST') {
+      res.writeHead(405).end()
+      return
+    }
+    if (!supervised || !access.trusted(req)) {
+      sendJson(res, 403, { ok: false })
+      return
+    }
+    if (!req.headers['content-type']?.startsWith('application/json')) {
+      sendJson(res, 415, { ok: false })
+      return
+    }
+    const body = await readJsonBody(req, MAX_PAIR_BODY_BYTES).catch(() => null)
+    if (body?.confirm !== true || typeof body.id !== 'string' || (body.plug !== null && !validPlug(body.plug))) {
+      sendJson(res, 400, { ok: false })
+      return
+    }
+    const known = devices.list()
+    if (!known.some(device => device.id === body.id)) sendJson(res, 404, { ok: false })
+    // Two tablets on one plug would switch it back and forth.
+    else if (body.plug && known.some(({ id }) => id !== body.id && devices.plug(id) === body.plug)) sendJson(res, 409, { ok: false })
+    else {
+      try {
+        await charging.choose(body.id, body.plug)
+        sendJson(res, 200, { ok: true })
+      } catch (error) {
+        history.event('storage_error')
+        console.error('Tablet charging not saved:', error.code ?? error.name)
+        sendJson(res, 503, { ok: false })
+      }
     }
     return
   }
@@ -1141,7 +1185,9 @@ server.on('upgrade', handleUpgrade)
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const shutdown = () => {
     history.close()
-    void energyCollector.stop().finally(() => process.exit(0))
+    // Nobody looks after the plugs while the add-on is stopped, so leave them on.
+    const plugs = Promise.race([charging.releaseAll(), new Promise(resolve => setTimeout(resolve, 3000))])
+    void Promise.allSettled([energyCollector.stop(), plugs]).finally(() => process.exit(0))
   }
   process.once('SIGTERM', shutdown)
   process.once('SIGINT', shutdown)
@@ -1150,6 +1196,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   void daily()
   setInterval(daily, 15 * 60000).unref()
   setInterval(history.maintain, 6 * 3600000).unref()
+  setInterval(() => void charging.check(), 60_000).unref()
   server.listen(PORT, host, () => {
     const upstream = getUpstreamConfig()
     console.log(`[Yggdrasil Home] Listening on port ${server.address().port}`)

@@ -30,13 +30,14 @@ data class ProbeReport(
 
 /** Asks the add-on for its status, exactly as the dashboard itself does at startup. */
 class ServerProbe(private val timeoutMs: Int = 8000) {
-    /** [app] tells the server about this app. */
-    fun run(address: ServerAddress, authority: LocalAuthority?, session: String?, app: String? = null): ProbeReport {
+    /** [app] and [battery] tell the server about this app and the tablet. */
+    fun run(address: ServerAddress, authority: LocalAuthority?, session: String?, app: String? = null, battery: String? = null): ProbeReport {
         val started = System.nanoTime()
         var connection: HttpsURLConnection? = null
         return try {
             connection = open(address, "api/info", authority, session, timeoutMs).apply {
                 app?.let { setRequestProperty("X-Yggdrasil-App", it) }
+                battery?.let { setRequestProperty("X-Yggdrasil-Battery", it) }
             }
             val status = connection.responseCode
             val offset = connection.date.takeIf { it > 0 }?.let { it - System.currentTimeMillis() }

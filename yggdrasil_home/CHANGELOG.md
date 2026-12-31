@@ -5,6 +5,16 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## v0.1.3-alpha.8 (2026-12-31)
+
+### Added
+- **Charging between 40 and 80% for wall tablets:** Choose the smart plug a tablet charges from under **Paired devices** in HA Setup. Yggdrasil turns it off at 80% and on at 40%, also when the screen is dark. HA Setup shows the battery, and tells if the plug does not respond or is the wrong one. If the tablet is silent for 20 minutes, the plug is turned on so that the tablet does not run empty. Needs WallPanel 0.2.1.
+
+### Fixed
+- **WallPanel 0.2.1 comes back after an update:** Android does not let the panel open itself after an update just because it is the home screen, so the tablet could be left on Android's own home screen. Automatic updates now also need **Display over other apps**, with a button under **Settings → About**. If you have 0.2.0, allow both choices there before you update.
+
+---
+
 ## v0.1.3-alpha.7 (2026-12-31)
 
 ### Fixed

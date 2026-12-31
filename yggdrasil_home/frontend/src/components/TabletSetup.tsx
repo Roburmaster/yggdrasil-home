@@ -13,6 +13,8 @@ import {
 } from '../services/serverSync'
 import { PairingCode } from './SyncGate'
 import { AppVersion, WallpanelApp } from './WallpanelApp'
+import { TabletCharging } from './TabletCharging'
+import type { HAEntityState } from '../types/ha'
 
 const QR = lazy(() => import('qrcode.react').then((module) => ({ default: module.QRCodeSVG })))
 
@@ -126,7 +128,7 @@ function CertificateWizard({ tablet }: { tablet: Ready }) {
   )
 }
 
-function PairedDevices() {
+function PairedDevices({ states }: { states: Record<string, HAEntityState> }) {
   const { t, locale } = useLanguage()
   const [devices, setDevices] = useState<PairedDevice[] | null>(null)
   const [unreadable, setUnreadable] = useState(false)
@@ -183,6 +185,7 @@ function PairedDevices() {
                   {' · ' + t.tls.devicePaired + ' ' + new Date(device.createdAt).toLocaleDateString(locale)}
                 </div>
                 <AppVersion device={device} release={serverInfo()?.wallpanel} changed={() => void refresh()} />
+                <TabletCharging device={device} states={states} changed={() => void refresh()} />
               </div>
               {confirming === device.id ? (
                 <div className="flex gap-2">
@@ -270,7 +273,11 @@ function RevokeTablets() {
   )
 }
 
-export function TabletSetup({ tablet, canPair }: { tablet: TabletStatus; canPair?: boolean }) {
+export function TabletSetup({ tablet, canPair, states }: {
+  tablet: TabletStatus
+  canPair?: boolean
+  states: Record<string, HAEntityState>
+}) {
   const { t, locale } = useLanguage()
   const app = serverInfo()?.wallpanel
   return (
@@ -328,7 +335,7 @@ export function TabletSetup({ tablet, canPair }: { tablet: TabletStatus; canPair
               </div>
             )}
 
-            {canPair && <PairedDevices />}
+            {canPair && <PairedDevices states={states} />}
             {canPair && <RevokeTablets />}
 
             <div className="text-[11px] text-slate-400 flex flex-wrap gap-x-3 gap-y-0.5 pt-1 border-t border-slate-800/60">

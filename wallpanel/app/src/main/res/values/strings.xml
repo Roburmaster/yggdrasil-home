@@ -150,7 +150,7 @@
     <string name="save_on_battery">Save power without a charger</string>
     <string name="save_on_battery_note">Applies when 30 percent or less is left.</string>
     <string name="always_charging">Always on charge</string>
-    <string name="always_charging_note">An app cannot limit charging. An old battery kept full and warm can swell. Check now and then that the screen and the back are flat, and consider a smart plug that lets the battery rest between 40 and 80 percent.</string>
+    <string name="always_charging_note">An app cannot limit charging. An old battery kept full and warm can swell. Yggdrasil Home can keep it between 40 and 80 percent with a smart plug: choose the plug under Paired devices in HA Setup. Check now and then that the screen and the back are flat.</string>
     <string name="plugged">charging</string>
     <string name="unplugged">not charging</string>
 
@@ -260,7 +260,7 @@
     <string name="update_alone_android">Automatic updates need Android 12 or later. On this tablet you update here.</string>
     <string name="update_alone_allow">For automatic updates, Android must allow this app to install apps. The app only installs new versions of itself.</string>
     <string name="update_allow">Allow installation</string>
-    <string name="update_alone_restart">For automatic updates, the panel must be able to open itself. Choose it as home screen under Kiosk and startup, or allow it to display over other apps.</string>
+    <string name="update_alone_restart">For automatic updates, the panel must be allowed to display over other apps. Otherwise Android does not let it open again afterwards, even as home screen.</string>
     <string name="update_downloading">Downloading…</string>
     <string name="update_installing">Installing. The app closes for a few seconds.</string>
     <string name="update_confirm">Confirm in the window from Android. If it is gone, choose Update now again.</string>
