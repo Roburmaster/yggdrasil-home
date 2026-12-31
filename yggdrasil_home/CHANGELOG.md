@@ -9,7 +9,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ### Added
 - **App for wall-mounted Android tablets:** Yggdrasil WallPanel 0.2.0 now comes with the add-on. Open **HA Setup** in the browser on the tablet to download it, with short setup steps, the version and the SHA-256 checksum. If Home Assistant is opened over plain HTTP, the page links to the same file on GitHub over HTTPS.
-- **The app updates from your own server:** Paired tablets with WallPanel 0.2.0 or later get new versions through Yggdrasil Home, over the connection they already trust. They install them when nobody is using the panel, on Android 12 or later when the panel can open itself again. Otherwise you confirm once on the tablet, under **Settings → About**. Install 0.2.0 over an earlier version by hand once. The pairing is kept.
+- **The app updates from your own server:** Paired tablets with WallPanel 0.2.0 or later get new versions through Yggdrasil Home, over the connection they already trust. On Android 12 or later they can install them alone when nobody is using the panel. Allow that once on the tablet under **Settings → About**, and let the panel open itself (home screen, or display over other apps). Otherwise you confirm each update on the tablet. Install 0.2.0 over an earlier version by hand once. The pairing is kept.
 - **HA Setup** shows the app version of each named tablet, and can ask a tablet to update.
 - The source code of the app is now in the `wallpanel` folder of the repository.
 

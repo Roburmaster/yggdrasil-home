@@ -257,7 +257,10 @@
     <string name="update_check">Sjekk nå</string>
     <string name="update_auto">Oppdater automatisk</string>
     <string name="update_auto_note">Nye versjoner følger med Yggdrasil Home og installeres når ingen bruker panelet.</string>
-    <string name="update_alone_needs">Automatisk oppdatering krever Android 12 eller nyere, og at panelet kan åpne seg selv. Velg det som startskjerm under Kiosk og oppstart, eller tillat visning over andre apper. Oppdater her inntil da.</string>
+    <string name="update_alone_android">Automatisk oppdatering krever Android 12 eller nyere. På dette nettbrettet oppdaterer du her.</string>
+    <string name="update_alone_allow">For automatisk oppdatering må Android tillate at denne appen installerer apper. Den installerer bare nye versjoner av seg selv.</string>
+    <string name="update_allow">Tillat installering</string>
+    <string name="update_alone_restart">For automatisk oppdatering må panelet kunne åpne seg selv. Velg det som startskjerm under Kiosk og oppstart, eller tillat visning over andre apper.</string>
     <string name="update_downloading">Laster ned…</string>
     <string name="update_installing">Installerer. Appen lukkes i noen sekunder.</string>
     <string name="update_confirm">Bekreft i vinduet fra Android. Er det borte, velger du Oppdater nå på nytt.</string>

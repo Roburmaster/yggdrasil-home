@@ -2,6 +2,7 @@ package no.yggdrasil.wallpanel.system
 
 import android.annotation.SuppressLint
 import android.app.PendingIntent
+import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -24,8 +25,8 @@ import java.util.concurrent.Executors
 
 /**
  * Updates the app with the version the add-on brings along. From Android 12 an app may update itself
- * without asking, whoever installed it first. When Android wants a confirmation anyway, or cannot open
- * the panel again afterwards, the update waits for someone at the tablet.
+ * without asking, once someone has allowed it to install apps. When Android wants a confirmation anyway,
+ * or cannot open the panel again afterwards, the update waits for someone at the tablet.
  */
 class Updater(
     private val context: Context,
@@ -69,7 +70,10 @@ class Updater(
     }
 
     val available get() = offer()?.takeIf { it.versionCode > installed }
-    val canInstallAlone get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canRestart()
+    /** Android asks every time until someone has allowed this app to install apps. A device owner is exempt. */
+    val mayInstall get() = context.packageManager.canRequestPackageInstalls() ||
+        context.getSystemService(DevicePolicyManager::class.java).isDeviceOwnerApp(context.packageName)
+    val canInstallAlone get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && mayInstall && canRestart()
 
     /** Tells the server which version runs here, and whether an administrator can update it from HA Setup. */
     fun report(): String {

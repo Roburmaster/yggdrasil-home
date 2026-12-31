@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
@@ -558,7 +559,17 @@ class SettingsActivity : Activity() {
         }
         buttons(check, install)
         toggle(getString(R.string.update_auto), getString(R.string.update_auto_note), settings.autoUpdate) { settings.autoUpdate = it }
-        if (!updater.canInstallAlone) note(getString(R.string.update_alone_needs), Tone.WARN)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            note(getString(R.string.update_alone_android), Tone.WARN)
+        } else {
+            if (!updater.mayInstall) {
+                note(getString(R.string.update_alone_allow), Tone.WARN)
+                buttons(button(getString(R.string.update_allow)) {
+                    launch(Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                })
+            }
+            if (!runtime.kiosk.canStartAlone) note(getString(R.string.update_alone_restart), Tone.WARN)
+        }
         live = {
             val probe = runtime.lastProbe
             val next = updater.available
