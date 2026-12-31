@@ -7,7 +7,7 @@ const HOUR = 3600000
 const levels = [[10000, 30], [60000, 1827], [HOUR, 7305]]
 const key = id => createHash('sha256').update(id).digest('hex').slice(0, 16)
 const codes = new Set(['startup', 'connected', 'disconnected', 'gap', 'bindings', 'conflict',
-  'storage_error', 'graph_saved', 'graph_deleted', 'graph_deployed', 'graph_undeployed',
+  'storage_error', 'graph_saved', 'graph_deleted', 'graph_deployed', 'graph_undeployed', 'view_lock',
   'project_reset', 'project_restored', 'snapshot', 'snapshot_error',
   'backup_failed', 'backup_completed', 'recorder_error', 'tls_changed', 'energy_reset'])
 

@@ -1,4 +1,5 @@
-import { mayControl, type UserAccess, type UserLimits } from '../utils/userAccess'
+import type { DashboardCardConfig } from '../types/layout'
+import { mayControl, type PanelOptions, type TabletAccess, type UserAccess, type UserLimits } from '../utils/userAccess'
 
 export type TabletStatus =
   | {
@@ -35,8 +36,12 @@ export interface ServerInfo {
   canDeploy?: boolean
   /** false on paired tablets and for non-admin Home Assistant users: the shared project is read-only there (except language). */
   canEdit?: boolean
-  /** Only set for Home Assistant users who are not administrators. */
+  /** Set on paired tablets and for Home Assistant users who are not administrators. */
   limits?: UserLimits
+  /** Only set on paired tablets. */
+  panel?: PanelOptions
+  /** Set together with `limits`. Changes when the page should load again. */
+  project?: string
   tablet?: TabletStatus
   /** Only set on a named, paired device. `rotate` asks it to replace its key. */
   device?: { id: string; name: string; rotate: boolean }
@@ -58,6 +63,7 @@ interface SharedServerState {
   /** Ratatosk inbox: when new devices were last acknowledged. */
   ratatosk?: unknown
   userAccess?: UserAccess
+  tabletAccess?: TabletAccess
 }
 
 type Key = keyof SharedServerState
@@ -215,14 +221,63 @@ export function canControl(entityId: string | undefined) {
   return mayControl(info?.limits, entityId)
 }
 
-export async function saveUserAccess(userAccess: UserAccess) {
-  const res = await request('storage', {
-    userAccess,
-    revisions: { userAccess: revisions.userAccess ?? null },
-  })
+async function saveAccess(key: 'userAccess' | 'tabletAccess', value: UserAccess | TabletAccess) {
+  const res = await request('storage', { [key]: value, revisions: { [key]: revisions[key] ?? null } })
   if (!res.ok) throw new Error(String(res.status))
-  revisions.userAccess = (await res.json()).revisions.userAccess
-  shared.userAccess = userAccess
+  revisions[key] = (await res.json()).revisions[key]
+  Object.assign(shared, { [key]: value })
+}
+
+export const saveUserAccess = (value: UserAccess) => saveAccess('userAccess', value)
+export const saveTabletAccess = (value: TabletAccess) => saveAccess('tabletAccess', value)
+
+/** The views that have a PIN. For administrators only. */
+export async function lockedViews(): Promise<string[]> {
+  const res = await request('view-locks')
+  if (!res.ok) throw new Error(String(res.status))
+  return (await res.json()).views
+}
+
+/** Sets or changes the PIN of a view. Null removes it. */
+export async function setViewPin(id: string, pin: string | null) {
+  const res = await request('view-locks', { id, pin })
+  if (!res.ok) throw new Error(String(res.status))
+}
+
+export type OpenResult = { cards: DashboardCardConfig[] } | { left: number } | { wait: number } | { failed: true }
+
+export async function openView(id: string, pin: string): Promise<OpenResult> {
+  try {
+    const res = await request('view-locks/open', { id, pin })
+    const answer = await res.json()
+    return 'cards' in answer || 'left' in answer || 'wait' in answer ? answer : { failed: true }
+  } catch {
+    return { failed: true }
+  }
+}
+
+export async function keepViewOpen(id: string) {
+  try {
+    return (await request('view-locks/keep', { id })).ok
+  } catch {
+    return false
+  }
+}
+
+export async function closeViews() {
+  // If this fails, the server closes the view by itself after a few minutes.
+  await request('view-locks/close', {}).catch(() => {})
+}
+
+/** Loads the page again when an administrator has changed what this client shows. */
+export function watchProject() {
+  if (!info?.project) return
+  const timer = setInterval(() => {
+    void refreshInfo().then(next => {
+      if (next.project && next.project !== info.project) location.reload()
+    }).catch(() => {})
+  }, 30000)
+  return () => clearInterval(timer)
 }
 
 let queue = Promise.resolve()

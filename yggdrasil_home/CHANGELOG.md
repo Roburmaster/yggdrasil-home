@@ -5,6 +5,19 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## Unreleased
+
+### Added
+- **More room on wall tablets:** The header and menus are now a small tab at the top of paired tablets. Tap it or pull it down to open the menu. It closes when you choose something, or after 20 seconds.
+- **Access and behavior on tablets:** A new section in **HA Setup** decides which views, modules and devices paired tablets can use, for all tablets or separately for each named one. You can also choose a start view, a clock as screen saver and hours when the screen is dimmed. Tablets reload by themselves within half a minute of a change to the dashboard, their access or the add-on version.
+- **Lock a view with a PIN:** Open a view as an administrator and choose **PIN**. Tablets and regular users must then enter four digits to open it. It locks again when they leave it, or after two minutes without touch. The server checks the PIN, stores only a hash, and makes the device wait after five wrong attempts.
+- Tablets show a clear message when the connection to Home Assistant is lost.
+
+### Changed
+- **Paired tablets no longer have Smart load control, Blueprints, System Health, the Activity log or HA Setup.** The first four can be turned on again for tablets in **HA Setup**. The server also refuses these requests.
+
+---
+
 ## v0.1.3-alpha.4 (2026-12-31)
 
 ### Added

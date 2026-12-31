@@ -42,6 +42,8 @@ export interface DashboardViewConfig {
   id: string
   name: string
   isDefaultOverview?: boolean
+  /** Set by the server for limited clients: `cards` is empty until the view is opened with its PIN. */
+  locked?: boolean
   cards: DashboardCardConfig[]
 }
 

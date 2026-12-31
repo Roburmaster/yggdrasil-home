@@ -11,6 +11,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import WebSocket, { WebSocketServer } from 'ws'
 import { createDevices, deviceName } from './devices.mjs'
+import { createViewLocks } from './viewLocks.mjs'
+import { DEFAULT_TABLET_PROFILE, validTabletAccess } from './userAccess.mjs'
 
 const loopback = '127.0.0.1'
 const HOUR = 3600_000
@@ -163,6 +165,72 @@ function suite() {
     assert.equal(reopened.find(kept.key), null, 'and it is stored as soon as that is possible')
   })
 
+  test('view locks: hashing, attempts, time and damaged files', async t => {
+    const dir = await mkdtemp(join(tmpdir(), 'yggdrasil-locks-'))
+    t.after(() => rm(dir, { recursive: true, force: true }))
+    t.mock.method(console, 'error', () => {})
+    const start = Date.now()
+    t.mock.timers.enable({ apis: ['Date'], now: start })
+    const file = join(dir, 'view-locks.json')
+    let locks = createViewLocks(file)
+    await locks.load()
+    assert.equal(locks.closed('a', 'view'), false)
+    const before = locks.revision()
+    await locks.set('view', '4821')
+    assert.notEqual(locks.revision(), before)
+    assert.ok(!(await readFile(file, 'utf8')).includes('4821'), 'only a hash is stored')
+
+    locks = createViewLocks(file)
+    await locks.load()
+    assert.deepEqual([locks.list(), locks.closed('a', 'view')], [['view'], true])
+    assert.deepEqual(await locks.unlock('a', 'view', '4821'), { ok: true })
+    assert.deepEqual([locks.closed('a', 'view'), locks.closed('b', 'view')], [false, true], 'only for that client')
+    t.mock.timers.setTime(start + 9 * 60_000)
+    assert.equal(locks.extend('a', 'view'), true)
+    t.mock.timers.setTime(start + 18 * 60_000)
+    assert.equal(locks.closed('a', 'view'), false)
+    t.mock.timers.setTime(start + 19 * 60_000)
+    assert.deepEqual([locks.closed('a', 'view'), locks.extend('a', 'view')], [true, false])
+
+    // Parallel guesses share the same five attempts, and the right PIN waits as well.
+    const guesses = await Promise.all(Array.from({ length: 8 }, () => locks.unlock('a', 'view', '0000')))
+    assert.deepEqual(guesses.map(g => g.left ?? 'wait').sort(), [1, 2, 3, 4, 'wait', 'wait', 'wait', 'wait'])
+    assert.deepEqual(await locks.unlock('a', 'view', '4821'), { wait: 60 })
+    assert.deepEqual(await locks.unlock('b', 'view', '4821'), { ok: true })
+    t.mock.timers.setTime(start + 20 * 60_000)
+    assert.deepEqual(await locks.unlock('a', 'view', '0000'), { wait: 120 })
+    t.mock.timers.setTime(start + 22 * 60_000)
+    assert.deepEqual(await locks.unlock('a', 'view', '4821'), { ok: true })
+    assert.deepEqual(await locks.unlock('a', 'view', '0000'), { left: 4 }, 'the right PIN starts over')
+
+    await locks.set('view', '1111')
+    assert.equal(locks.closed('a', 'view'), true, 'a new PIN closes the view')
+    await locks.unlock('a', 'view', '1111')
+    locks.close('a')
+    assert.equal(locks.closed('a', 'view'), true)
+    await locks.set('view', null)
+    assert.deepEqual([locks.closed('a', 'view'), locks.list()], [false, []])
+
+    for (const bad of ['{', 'null', '{"version":2,"views":{}}', '{"version":1,"views":{"x":{"salt":"1","hash":"2"}}}']) {
+      await writeFile(file, bad)
+      const damaged = createViewLocks(file)
+      assert.equal(await damaged.load(), false, bad)
+      await assert.rejects(damaged.set('view', '1234'))
+      assert.equal(await readFile(file, 'utf8'), bad)
+    }
+    assert.deepEqual(await readdir(dir), ['view-locks.json'])
+  })
+
+  test('tablet access choices are checked', () => {
+    const good = { shared: DEFAULT_TABLET_PROFILE, devices: { x: { ...DEFAULT_TABLET_PROFILE, nightFrom: '22:00', nightTo: '06:30' } } }
+    assert.equal(validTabletAccess(good), true)
+    for (const bad of [{ hiddenModules: ['mimir'] }, { controls: ['lock'] }, { idleMinutes: 121 }, { idleMinutes: 1.5 },
+      { clock: 1 }, { nightFrom: '22:00' }, { nightFrom: '24:00', nightTo: '06:00' }, { startView: null }, { extra: 1 }]) {
+      assert.equal(validTabletAccess({ ...good, shared: { ...DEFAULT_TABLET_PROFILE, ...bad } }), false, JSON.stringify(bad))
+    }
+    assert.equal(validTabletAccess({ shared: DEFAULT_TABLET_PROFILE }), false)
+  })
+
   test('a paired tablet survives a server restart and a revoked one does not', { timeout: 60000 }, async t => {
     const dir = await mkdtemp(join(tmpdir(), 'yggdrasil-restart-'))
     const file = join(dir, 'tablet-devices.json')
@@ -295,6 +363,77 @@ function suite() {
     assert.equal((await ask('/api/info', hall.session)).status, 200)
     assert.equal((await ask('/api/info', kitchen.session)).status, 200)
     assert.equal((await ask('/api/info', plain.session)).status, 401)
+
+    // Tablets see everyday parts only, unless an administrator chooses otherwise.
+    const put = (body, revisions = {}) => send(http, { port: ports.ingress, path: '/api/storage', method: 'PUT',
+      headers: { 'x-remote-user-id': 'demo-admin', 'content-type': 'application/json' } }, { ...body, revisions })
+    const lamp = (id, name) => ({ id, name, cards: [{ id: id + '-card', type: 'entity', entityId: 'light.demo_' + id }] })
+    const layout = { setupDone: true, views: [lamp('open', 'Open'), lamp('safe', 'Safe')] }
+    assert.equal((await put({ layout }, { layout: null })).status, 200)
+    const first = (await ask('/api/info', hall.session)).data
+    assert.deepEqual(first.limits.hiddenModules, ['load', 'vanaheim', 'heimdall', 'activity'])
+    assert.deepEqual(first.panel, { startView: '', idleMinutes: 5, clock: false, nightFrom: '', nightTo: '' })
+    assert.equal((await ask('/api/vanaheim/graphs', hall.session)).status, 403)
+    const special = { ...DEFAULT_TABLET_PROFILE, hiddenModules: [], hiddenViews: ['open'], clock: true, startView: 'safe' }
+    const tabletAccess = { shared: DEFAULT_TABLET_PROFILE, devices: { [hall.device.id]: special } }
+    assert.equal((await put({ tabletAccess }, { tabletAccess: null })).status, 200)
+    const changed = (await ask('/api/info', hall.session)).data
+    assert.deepEqual([changed.panel.clock, changed.limits.hiddenModules], [true, []])
+    assert.notEqual(changed.project, first.project, 'the tablet knows that it should load again')
+    assert.equal((await ask('/api/info', kitchen.session)).data.panel.clock, false)
+    assert.equal((await ask('/api/vanaheim/graphs', hall.session)).status, 200)
+    assert.equal((await ask('/api/vanaheim/graphs', kitchen.session)).status, 403)
+    const project = async session => (await ask('/api/storage', session)).data
+    assert.deepEqual((await project(hall.session)).layout.views.map(v => v.id), ['safe'])
+    assert.equal((await project(kitchen.session)).tabletAccess, undefined)
+
+    // A locked view shows its name only, and its devices cannot be controlled.
+    const lock = { id: 'safe', pin: '4821' }
+    for (const pin of ['482', '48210', 4821, 'abcd', undefined]) {
+      assert.equal((await ingress('/api/view-locks', { id: 'safe', pin })).status, 400)
+    }
+    assert.equal((await ingress('/api/view-locks', lock, 'demo-user')).status, 403)
+    assert.equal((await ask('/api/view-locks', kitchen.session, lock)).status, 403)
+    assert.equal((await ask('/api/view-locks', kitchen.session)).status, 403)
+    assert.equal((await ask('/api/view-locks/open', null, lock)).status, 401)
+    const panelWs = connect(kitchen.session)
+    await once(panelWs, 'message')
+    const turnOn = async (id, name) => {
+      panelWs.send(JSON.stringify({ id, type: 'call_service', domain: 'light', service: 'turn_on', target: { entity_id: 'light.demo_' + name } }))
+      return JSON.parse((await once(panelWs, 'message'))[0]).success
+    }
+    assert.equal(await turnOn(1, 'safe'), true)
+    assert.equal((await ingress('/api/view-locks', lock)).status, 200)
+    assert.deepEqual((await ingress('/api/view-locks')).data, { views: ['safe'] })
+    const hidden = await ask('/api/storage', kitchen.session)
+    assert.deepEqual(hidden.data.layout.views[1], { id: 'safe', name: 'Safe', cards: [], locked: true })
+    assert.ok(!hidden.text.includes('demo_safe'))
+    assert.deepEqual((await ingress('/api/storage')).data.layout, layout, 'administrators see everything')
+    assert.deepEqual([await turnOn(2, 'safe'), await turnOn(3, 'open')], [false, true])
+    assert.deepEqual(await ask('/api/view-locks/open', kitchen.session, { id: 'safe', pin: '0000' }).then(r => [r.status, r.data]), [403, { left: 4 }])
+    assert.equal((await ask('/api/view-locks/open', hall.session, { id: 'open', pin: '0000' })).status, 404, 'a hidden view')
+    assert.equal((await ask('/api/view-locks/keep', kitchen.session, { id: 'safe' })).status, 403)
+    assert.deepEqual((await ask('/api/view-locks/open', kitchen.session, lock)).data, { cards: layout.views[1].cards })
+    assert.equal(await turnOn(4, 'safe'), true)
+    assert.equal((await ask('/api/view-locks/keep', kitchen.session, { id: 'safe' })).status, 200)
+    assert.equal((await ask('/api/view-locks/close', kitchen.session, {})).status, 200)
+    assert.equal(await turnOn(5, 'safe'), false)
+    assert.equal((await ask('/api/view-locks/open', kitchen.session, lock)).status, 200)
+    assert.equal((await project(kitchen.session)).layout.views[1].locked, true, 'loading the page again locks it')
+    assert.equal(await turnOn(6, 'safe'), false)
+    assert.equal(log.includes('4821'), false)
+    panelWs.terminate()
+    await stop()
+    const locksFile = join(dir, 'view-locks.json')
+    const goodLocks = await readFile(locksFile)
+    await writeFile(locksFile, 'damaged')
+    await start()
+    assert.equal((await ask('/api/storage', kitchen.session)).status, 503, 'never shown when the locks are unknown')
+    assert.equal((await ingress('/api/storage')).status, 200)
+    await stop()
+    await writeFile(locksFile, goodLocks)
+    await start()
+    assert.equal((await project(kitchen.session)).layout.views[1].locked, true)
 
     // Rotation, including a restart between receiving and using the new key.
     assert.equal((await ask('/api/tablet-key/rotate', plain.session, {})).status, 401)
