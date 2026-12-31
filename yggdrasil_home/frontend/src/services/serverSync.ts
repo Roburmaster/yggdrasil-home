@@ -38,6 +38,16 @@ export interface ServerInfo {
   /** Only set for Home Assistant users who are not administrators. */
   limits?: UserLimits
   tablet?: TabletStatus
+  /** Only set on a named, paired device. `rotate` asks it to replace its key. */
+  device?: { id: string; name: string; rotate: boolean }
+}
+
+export interface PairedDevice {
+  id: string
+  name: string
+  createdAt: number
+  seenAt: number
+  connected: boolean
 }
 
 interface SharedServerState {
@@ -59,12 +69,38 @@ let revisions: Revisions = {}
 let info: ServerInfo
 let startup: Promise<Problem | null> | undefined
 
-export function sessionProtocol() {
-  return sessionStorage.getItem(sessionKey) || undefined
+// Named devices keep their key in localStorage, so it survives a restart of the browser. The copy
+// in sessionStorage is for unnamed 24-hour sessions, and for wall panel apps that supply or save it.
+function keptKey() {
+  try {
+    return localStorage.getItem(sessionKey) || undefined
+  } catch {
+    return undefined
+  }
 }
 
-function request(path: string, body?: unknown) {
-  const session = sessionProtocol()
+function keepKey(key: string) {
+  sessionStorage.setItem(sessionKey, key)
+  try {
+    localStorage.setItem(sessionKey, key)
+  } catch {
+    // The key then lasts as long as this tab.
+  }
+}
+
+function dropKeptKey() {
+  try {
+    localStorage.removeItem(sessionKey)
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function sessionProtocol() {
+  return keptKey() ?? (sessionStorage.getItem(sessionKey) || undefined)
+}
+
+function request(path: string, body?: unknown, session = sessionProtocol()) {
   return fetch('./api/' + path, {
     method: path === 'storage' && body ? 'PUT' : body ? 'POST' : 'GET',
     headers: {
@@ -77,11 +113,42 @@ function request(path: string, body?: unknown) {
   })
 }
 
-export async function pair(code: string) {
-  const res = await request('pair', { code })
-  if (!res.ok) throw new Error()
-  sessionStorage.setItem(sessionKey, (await res.json()).session)
+/** With a name the device stays paired until it is revoked. Without one: this tab, up to 24 hours. */
+export async function pair(code: string, name?: string) {
+  const res = await request('pair', name ? { code, name } : { code })
+  if (!res.ok) throw new Error(String(res.status))
+  const { session, device } = await res.json()
+  if (device) keepKey(session)
+  else {
+    dropKeptKey()
+    sessionStorage.setItem(sessionKey, session)
+  }
   location.reload()
+}
+
+// The server accepts the current key until the new one has been used, and for a day after that,
+// so an interrupted change never locks the device out. Only a key that works is kept.
+async function rotateKey() {
+  try {
+    const res = await request('tablet-key/rotate', {})
+    if (!res.ok) return
+    const { session } = await res.json()
+    if ((await request('info', undefined, session)).ok) keepKey(session)
+  } catch {
+    // Tried again at the next start.
+  }
+}
+
+export async function pairedDevices(): Promise<PairedDevice[]> {
+  const res = await request('tablet-devices')
+  if (!res.ok) throw new Error(String(res.status))
+  return (await res.json()).devices
+}
+
+export async function revokeDevice(id: string) {
+  const res = await request('tablet-devices/revoke', { id, confirm: true })
+  // 404: someone else already removed it.
+  if (!res.ok && res.status !== 404) throw new Error(String(res.status))
 }
 
 export async function checkTabletSession() {
@@ -107,11 +174,22 @@ export async function issueCode(): Promise<string> {
 
 async function initialize(): Promise<Problem | null> {
   try {
-    const response = await request('info')
+    let response = await request('info')
+    const supplied = sessionStorage.getItem(sessionKey)
+    if (response.status === 401 && supplied && keptKey() && supplied !== keptKey()) {
+      // A wall panel app has paired again and supplied a newer key than the one kept here.
+      dropKeptKey()
+      response = await request('info')
+    }
     if (response.status === 401) return 'pair'
     if (!response.ok) return 'unavailable'
     info = await response.json()
     if (!info.serverMode) return 'unavailable'
+    const key = sessionProtocol()
+    if (info.device && key) {
+      keepKey(key)
+      if (info.device.rotate) await rotateKey()
+    }
     const res = await request('storage')
     if (res.status === 401) return 'pair'
     if (!res.ok) return 'unavailable'
@@ -181,6 +259,7 @@ export async function resetToFreshInstall() {
   try {
     for (const key of LOCAL_STORAGE_KEYS) localStorage.removeItem(key)
     sessionStorage.removeItem(sessionKey)
+    dropKeptKey()
   } catch {
     // ignore storage errors
   }

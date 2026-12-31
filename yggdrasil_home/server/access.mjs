@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto'
 
-export function createAccess(supervised, isAdmin = async () => false) {
+export function createAccess(supervised, isAdmin = async () => false, devices) {
   let challenge
   const sessions = new Map()
   const adminRequests = new WeakSet()
@@ -33,13 +33,26 @@ export function createAccess(supervised, isAdmin = async () => false) {
     if (supervised && !req.socket.encrypted) return false
     if (!sameOrigin(req)) return false
     if (!supervised) return trusted(req)
-    const key = req.headers.upgrade
+    const key = sessionKey(req)
+    const expires = sessions.get(key)
+    if (expires > Date.now()) {
+      req.sessionExpires = expires
+      return true
+    }
+    req.device = devices?.find(key) ?? undefined
+    return Boolean(req.device)
+  }
+
+  function sessionKey(req) {
+    return req.headers.upgrade
       ? req.headers['sec-websocket-protocol']
       : req.headers['x-yggdrasil-session']
-    const expires = sessions.get(key)
-    if (!expires || expires <= Date.now()) return false
-    req.sessionExpires = expires
-    return true
+  }
+
+  // A key that cannot be checked right now is not a wrong key. The device must keep it.
+  function undecided(req) {
+    return supervised && req.socket.encrypted && sameOrigin(req) && Boolean(sessionKey(req)) &&
+      devices?.available() === false
   }
 
   function issue() {
@@ -48,10 +61,16 @@ export function createAccess(supervised, isAdmin = async () => false) {
     return code
   }
 
-  function redeem(code) {
+  function useCode(code) {
     if (!challenge || challenge.expires <= Date.now() || challenge.attempts-- <= 0 ||
-        challenge.code !== code) return null
+        challenge.code !== code) return false
     challenge = undefined
+    return true
+  }
+
+  // Without a name: a session in memory, for up to 24 hours or until the server restarts.
+  function redeem(code) {
+    if (!useCode(code)) return null
     for (const [key, expires] of sessions) {
       if (expires <= Date.now()) sessions.delete(key)
     }
@@ -65,5 +84,10 @@ export function createAccess(supervised, isAdmin = async () => false) {
     sessions.clear()
   }
 
-  return { authorized, identify, fromIngress, trusted, sameOrigin, issue, redeem, clearSessions }
+  // With a name: a key that is stored (hashed) and works until it is revoked.
+  async function redeemDevice(code, name) {
+    return useCode(code) ? devices.add(name) : null
+  }
+
+  return { authorized, undecided, identify, fromIngress, trusted, sameOrigin, issue, redeem, redeemDevice, clearSessions }
 }

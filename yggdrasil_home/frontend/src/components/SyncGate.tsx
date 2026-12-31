@@ -87,7 +87,8 @@ export function SyncGate({ children }: { children: ReactNode }) {
   const { t } = useLanguage()
   const [ready, setReady] = useState(false)
   const [problem, setProblem] = useState<'pair' | 'conflict' | 'unavailable' | null>(null)
-  const [invalid, setInvalid] = useState(false)
+  const [failure, setFailure] = useState<'invalid' | 'notSaved' | null>(null)
+  const [remember, setRemember] = useState(true)
 
   useEffect(() => {
     const report = (e: Event) =>
@@ -128,8 +129,10 @@ export function SyncGate({ children }: { children: ReactNode }) {
                 className="space-y-3"
                 onSubmit={(e) => {
                   e.preventDefault()
-                  void pair(String(new FormData(e.currentTarget).get('code')).trim()).catch(() =>
-                    setInvalid(true)
+                  const form = new FormData(e.currentTarget)
+                  const name = remember ? String(form.get('name')).trim() || t.sync.nameDefault : undefined
+                  void pair(String(form.get('code')).trim(), name).catch((error: Error) =>
+                    setFailure(error.message === '503' ? 'notSaved' : 'invalid')
                   )
                 }}
               >
@@ -141,7 +144,7 @@ export function SyncGate({ children }: { children: ReactNode }) {
                     pattern="\s*[0-9]{10}\s*"
                     name="code"
                     autoComplete="one-time-code"
-                    onChange={() => setInvalid(false)}
+                    onChange={() => setFailure(null)}
                     className="flex-1 rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-400 focus:outline-none px-3.5 py-2.5 font-mono text-sm tracking-widest text-white placeholder:text-slate-500"
                     aria-label={t.sync.code}
                     placeholder={t.sync.codePlaceholder}
@@ -153,12 +156,31 @@ export function SyncGate({ children }: { children: ReactNode }) {
                     {t.sync.connect}
                   </button>
                 </div>
-                {invalid && (
+                <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={remember}
+                    onChange={(e) => setRemember(e.target.checked)}
+                    className="w-4 h-4 accent-cyan-400"
+                  />
+                  <span>{t.sync.remember}</span>
+                </label>
+                {remember && (
+                  <input
+                    name="name"
+                    maxLength={40}
+                    autoComplete="off"
+                    defaultValue={t.sync.nameDefault}
+                    className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-400 focus:outline-none px-3.5 py-2.5 text-sm text-white"
+                    aria-label={t.sync.name}
+                  />
+                )}
+                {failure && (
                   <p className="text-xs text-amber-300 bg-amber-950/40 border border-amber-500/35 rounded-lg px-3 py-2">
-                    {t.sync.invalid}
+                    {t.sync[failure]}
                   </p>
                 )}
-                <p className="text-[11px] text-slate-400 leading-relaxed">{t.sync.pairHint}</p>
+                <p className="text-[11px] text-slate-400 leading-relaxed">{remember ? t.sync.pairHintKept : t.sync.pairHint}</p>
               </form>
             ) : (
               <button

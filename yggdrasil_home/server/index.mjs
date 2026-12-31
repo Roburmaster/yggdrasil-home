@@ -3,6 +3,7 @@ import { createRecovery } from './recovery.mjs'
 import { createTablet } from './tablet.mjs'
 import { createLanLookup } from './lanAddress.mjs'
 import { createAccess } from './access.mjs'
+import { createDevices, deviceName } from './devices.mjs'
 import { createAdminLookup } from './haUsers.mjs'
 import { createStorage } from './storage.mjs'
 import { createVanaheimStorage, isValidGraphId } from './vanaheimStorage.mjs'
@@ -82,7 +83,8 @@ const MIME_TYPES = {
 
 const supervised = Boolean(SUPERVISOR_TOKEN) || process.env.NODE_ENV === 'production'
 const PORT = Number.parseInt(process.env.PORT ?? (supervised ? '8100' : '8099'), 10)
-const access = createAccess(supervised, createAdminLookup(getUpstreamConfig))
+const devices = createDevices(path.join(DATA_DIR, 'tablet-devices.json'))
+const access = createAccess(supervised, createAdminLookup(getUpstreamConfig), devices)
 const storage = createStorage(STATE_FILE)
 const vanaheim = createVanaheimStorage(path.join(DATA_DIR, 'vanaheim'))
 const vanaheimDeployer = createVanaheimDeployer({ getUpstreamConfig })
@@ -99,6 +101,7 @@ const energyCollector = createHaEnergyCollector({
   history,
 })
 await fs.mkdir(DATA_DIR, { recursive: true })
+await devices.load()
 
 function sendJson(res, statusCode, payload) {
   const body = JSON.stringify(payload)
@@ -191,14 +194,27 @@ function ordinaryUser(req) {
   return access.fromIngress(req) && !access.trusted(req)
 }
 
-// Open /api/ha-ws bridges that belong to paired tablets, so revoking sessions
-// also cuts live connections instead of waiting for the 24 h expiry timer.
-const tabletSockets = new Set()
+// Open /api/ha-ws bridges that belong to paired tablets, with the device id for named
+// devices. Revoking access also cuts these live connections.
+const tabletSockets = new Map()
 
-function revokeTablets() {
+async function revokeTablets() {
   access.clearSessions()
-  for (const ws of tabletSockets) ws.terminate()
+  const stored = devices.clear()
+  for (const ws of tabletSockets.keys()) ws.terminate()
   tabletSockets.clear()
+  await stored
+}
+
+async function revokeDevice(id) {
+  const removed = devices.remove(id)
+  for (const [ws, device] of tabletSockets) if (device === id) ws.terminate()
+  return removed
+}
+
+function deviceList() {
+  const connected = new Set(tabletSockets.values())
+  return devices.list().map(device => ({ ...device, connected: connected.has(device.id) }))
 }
 
 async function handleRequest(req, res) {
@@ -210,17 +226,99 @@ async function handleRequest(req, res) {
   if (urlPath.startsWith('/api/') && access.fromIngress(req)) await access.identify(req)
 
   if (urlPath === '/api/pair' && req.method === 'POST' && supervised && req.socket.encrypted && access.sameOrigin(req)) {
+    let code
+    let name
     try {
-      const session = access.redeem((await readJsonBody(req, MAX_PAIR_BODY_BYTES)).code)
-      sendJson(res, session ? 200 : 401, { session })
+      const body = await readJsonBody(req, MAX_PAIR_BODY_BYTES)
+      code = body.code
+      if (body.name !== undefined) name = deviceName(body.name)
     } catch {
+      name = null
+    }
+    if (name === null) {
       sendJson(res, 400, { ok: false })
+      return
+    }
+    if (name === undefined) {
+      const session = access.redeem(code)
+      sendJson(res, session ? 200 : 401, { session })
+      return
+    }
+    // Checked first, so that a storage problem does not use up the code.
+    if (!devices.available()) {
+      sendJson(res, 503, { ok: false })
+      return
+    }
+    try {
+      const paired = await access.redeemDevice(code, name)
+      if (paired) history.event('tablet_paired')
+      sendJson(res, paired ? 200 : 401, paired ? { session: paired.key, device: paired.device } : { session: null })
+    } catch (error) {
+      history.event('storage_error')
+      console.error('Tablet pairing not saved:', error.code ?? error.name)
+      sendJson(res, 503, { ok: false })
     }
     return
   }
 
   if (urlPath.startsWith('/api/') && !access.authorized(req)) {
-    sendJson(res, 401, { ok: false })
+    sendJson(res, access.undecided(req) ? 503 : 401, { ok: false })
+    return
+  }
+
+  // A named device replaces its own key. The old one works until the new one has been used.
+  if (urlPath === '/api/tablet-key/rotate') {
+    if (req.method !== 'POST') {
+      res.writeHead(405).end()
+      return
+    }
+    if (!req.device) {
+      sendJson(res, 403, { ok: false })
+      return
+    }
+    try {
+      sendJson(res, 200, { session: await devices.rotate(req.device.id) })
+    } catch (error) {
+      console.error('Tablet key not saved:', error.code ?? error.name)
+      sendJson(res, 503, { ok: false })
+    }
+    return
+  }
+
+  if (urlPath === '/api/tablet-devices' && req.method === 'GET') {
+    if (!supervised || !access.trusted(req)) sendJson(res, 403, { ok: false })
+    else if (!devices.available()) sendJson(res, 503, { ok: false })
+    else sendJson(res, 200, { devices: deviceList() })
+    return
+  }
+
+  if (urlPath === '/api/tablet-devices/revoke') {
+    if (req.method !== 'POST') {
+      res.writeHead(405).end()
+      return
+    }
+    if (!supervised || !access.trusted(req)) {
+      sendJson(res, 403, { ok: false })
+      return
+    }
+    if (!req.headers['content-type']?.startsWith('application/json')) {
+      sendJson(res, 415, { ok: false })
+      return
+    }
+    const body = await readJsonBody(req).catch(() => null)
+    if (body?.confirm !== true || typeof body.id !== 'string') {
+      sendJson(res, 400, { ok: false })
+      return
+    }
+    try {
+      const removed = await revokeDevice(body.id)
+      if (removed) history.event('tablet_revoked')
+      sendJson(res, removed ? 200 : 404, { ok: removed })
+    } catch (error) {
+      history.event('storage_error')
+      console.error('Tablet revocation not saved:', error.code ?? error.name)
+      sendJson(res, 503, { ok: false })
+    }
     return
   }
 
@@ -247,9 +345,15 @@ async function handleRequest(req, res) {
       sendJson(res, 400, { ok: false })
       return
     }
-    revokeTablets()
-    history.event('tablets_revoked')
-    sendJson(res, 200, { ok: true })
+    try {
+      await revokeTablets()
+      history.event('tablets_revoked')
+      sendJson(res, 200, { ok: true })
+    } catch (error) {
+      history.event('storage_error')
+      console.error('Tablet revocation not saved:', error.code ?? error.name)
+      sendJson(res, 503, { ok: false })
+    }
     return
   }
 
@@ -286,6 +390,7 @@ async function handleRequest(req, res) {
     sendJson(res, 200, {
       serverMode: true,
       limits,
+      device: req.device,
       canPair: supervised && access.trusted(req),
       canReset: !supervised || access.trusted(req),
       canDeploy: access.trusted(req) && Boolean(upstream),
@@ -375,7 +480,7 @@ async function handleRequest(req, res) {
         await vanaheim.reset()
         await energy.reset()
         energyCollector.syncBindings({})
-        revokeTablets()
+        await revokeTablets()
         history.event('project_reset')
       })
       sendJson(res, 200, { ok: true })
@@ -725,7 +830,9 @@ async function handleUpgrade(req, socket, head) {
   }
 
   if (!access.authorized(req)) {
-    socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n')
+    socket.end(access.undecided(req)
+      ? 'HTTP/1.1 503 Service Unavailable\r\n\r\n'
+      : 'HTTP/1.1 401 Unauthorized\r\n\r\n')
     return
   }
   const ignoreError = () => {}
@@ -747,7 +854,7 @@ async function handleUpgrade(req, socket, head) {
   wss.handleUpgrade(req, socket, head, (clientWs) => {
     const upstreamWs = new WebSocket(upstreamCfg.wsUrl)
     if (limited && !access.fromIngress(req)) {
-      tabletSockets.add(clientWs)
+      tabletSockets.set(clientWs, req.device?.id)
       clientWs.once('close', () => tabletSockets.delete(clientWs))
     }
 
@@ -854,6 +961,9 @@ async function refreshTablet() {
   const after = tablet.status().state
   if (before !== after) history.event('tls_changed')
   if (before !== after) console.log('[Yggdrasil Home] Tablet TLS:', after)
+  // An open connection counts as contact, and unsaved device changes get another try.
+  for (const id of new Set(tabletSockets.values())) devices.touch(id)
+  await devices.flush()
   setTimeout(refreshTablet, 60000).unref()
 }
 
