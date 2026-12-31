@@ -10,6 +10,9 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 ### Added
 - **Wall tablets stay paired:** Give a tablet or PC a name when you enter the pairing code, and it stays connected after browser, tablet and add-on restarts instead of needing a new code every 24 hours. **HA Setup** lists paired devices with their last contact, and you can revoke one without disconnecting the others. Device keys are replaced weekly and stored only as hashes. A device that has been away for 90 days must pair again. Turn off **Remember this device** to get a 24-hour session as before. Tablets that are already paired must be paired once more.
 
+### Security
+- Updated the WebSocket library (`ws`) to fix two denial-of-service vulnerabilities.
+
 ---
 
 ## v0.1.3-alpha.3 (2026-12-28)
