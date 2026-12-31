@@ -10,7 +10,9 @@ import { createVanaheimStorage, isValidGraphId } from './vanaheimStorage.mjs'
 import { createVanaheimDeployer } from './vanaheimDeploy.mjs'
 import { createEnergyEngine, createHaEnergyCollector } from './energyEngine.mjs'
 import { checkLimitedMessage, projectEntities } from './wsPolicy.mjs'
-import { canSee, controlDomains, userAccess, visibleProject } from './userAccess.mjs'
+import { canSee, controlDomains, tabletProfile, userAccess, visibleProject } from './userAccess.mjs'
+import { createViewLocks, validPin, validViewId } from './viewLocks.mjs'
+import { createHash } from 'node:crypto'
 import http from 'node:http'
 import fs from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -23,6 +25,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DATA_DIR = process.env.DATA_DIR ?? path.resolve(__dirname, '..', 'data')
 const STATE_FILE = path.join(DATA_DIR, 'yggdrasil-state.json')
 const ENERGY_FILE = path.join(DATA_DIR, 'yggdrasil-energy.json')
+const RELEASE = { version: '0.1.3-alpha.4' } // kept in step by release.ps1
 const MAX_BODY_BYTES = 16 * 1024 * 1024 // 16 MB (støtter opplastede plantegningsbilder)
 const MAX_PAIR_BODY_BYTES = 4096 // pairing is unauthenticated: keep it tiny
 const MAX_WS_CLIENT_PAYLOAD = 256 * 1024
@@ -84,6 +87,7 @@ const MIME_TYPES = {
 const supervised = Boolean(SUPERVISOR_TOKEN) || process.env.NODE_ENV === 'production'
 const PORT = Number.parseInt(process.env.PORT ?? (supervised ? '8100' : '8099'), 10)
 const devices = createDevices(path.join(DATA_DIR, 'tablet-devices.json'))
+const viewLocks = createViewLocks(path.join(DATA_DIR, 'view-locks.json'))
 const access = createAccess(supervised, createAdminLookup(getUpstreamConfig), devices)
 const storage = createStorage(STATE_FILE)
 const vanaheim = createVanaheimStorage(path.join(DATA_DIR, 'vanaheim'))
@@ -102,6 +106,7 @@ const energyCollector = createHaEnergyCollector({
 })
 await fs.mkdir(DATA_DIR, { recursive: true })
 await devices.load()
+await viewLocks.load()
 
 function sendJson(res, statusCode, payload) {
   const body = JSON.stringify(payload)
@@ -192,6 +197,32 @@ function readOnly(req) {
 // Home Assistant users on Ingress who are not administrators.
 function ordinaryUser(req) {
   return access.fromIngress(req) && !access.trusted(req)
+}
+
+// What a client with limited access may see and do.
+function limitedAccess(req, state) {
+  return ordinaryUser(req) ? userAccess(state) : tabletProfile(state, req.device?.id)
+}
+
+// Identifies a client with limited access for as long as a view stays unlocked.
+function lockClient(req) {
+  if (ordinaryUser(req)) return 'user:' + req.headers['x-remote-user-id']
+  return req.device ? 'device:' + req.device.id : 'session:' + access.sessionKey(req)
+}
+
+function limitedProject(req, state) {
+  if (!viewLocks.available()) throw new Error('View locks unavailable')
+  const client = lockClient(req)
+  return visibleProject(state, limitedAccess(req, state), id => viewLocks.closed(client, id))
+}
+
+// Changes when the page should load again: another project, other access, other PINs or
+// another version of the add-on. The language is left out, because tablets may change it.
+function projectRevision(state) {
+  const { layout, floorplan, bindings, userAccess: users, tabletAccess } = state.revisions
+  return createHash('sha256')
+    .update(JSON.stringify([RELEASE.version, layout, floorplan, bindings, users, tabletAccess, viewLocks.revision()]))
+    .digest('hex')
 }
 
 // Open /api/ha-ws bridges that belong to paired tablets, with the device id for named
@@ -377,10 +408,15 @@ async function handleRequest(req, res) {
   if (urlPath === '/api/info' && req.method === 'GET') {
     const upstream = getUpstreamConfig()
     let limits
-    if (ordinaryUser(req)) {
+    let panel
+    let project
+    if (readOnly(req)) {
       try {
-        const { hiddenModules, controls } = userAccess(await storage.read())
+        const state = await storage.read()
+        const { hiddenModules, controls, startView, idleMinutes, clock, nightFrom, nightTo } = limitedAccess(req, state)
         limits = { hiddenModules, controls }
+        if (!ordinaryUser(req)) panel = { startView, idleMinutes, clock, nightFrom, nightTo }
+        project = projectRevision(state)
       } catch (error) {
         console.error('Storage unavailable:', error.code ?? error.name)
         sendJson(res, 503, { ok: false })
@@ -390,6 +426,8 @@ async function handleRequest(req, res) {
     sendJson(res, 200, {
       serverMode: true,
       limits,
+      panel,
+      project,
       device: req.device,
       canPair: supervised && access.trusted(req),
       canReset: !supervised || access.trusted(req),
@@ -398,7 +436,7 @@ async function handleRequest(req, res) {
       tablet: supervised ? tablet.status() : undefined,
       haosManaged: Boolean(upstream),
       managedBy: upstream?.managedBy ?? 'browser_direct',
-      version: '0.1.3-alpha.4',
+      ...RELEASE,
     })
     return
   }
@@ -479,6 +517,7 @@ async function handleRequest(req, res) {
         await storage.reset()
         await vanaheim.reset()
         await energy.reset()
+        await viewLocks.clear()
         energyCollector.syncBindings({})
         await revokeTablets()
         history.event('project_reset')
@@ -496,11 +535,9 @@ async function handleRequest(req, res) {
     try {
       if (req.method === 'GET') {
         const state = await storage.read()
-        if (ordinaryUser(req)) sendJson(res, 200, visibleProject(state))
-        else {
-          if (readOnly(req)) delete state.userAccess
-          sendJson(res, 200, state)
-        }
+        // A page that loads again starts with every view locked.
+        if (readOnly(req)) viewLocks.close(lockClient(req))
+        sendJson(res, 200, readOnly(req) ? limitedProject(req, state) : state)
       } else if (req.method === 'PUT' || req.method === 'POST') {
         if (!req.headers['content-type']?.startsWith('application/json')) {
           sendJson(res, 415, { ok: false })
@@ -525,6 +562,66 @@ async function handleRequest(req, res) {
     } catch (error) {
       history.event('storage_error')
       console.error('Storage unavailable:', error.code ?? error.name)
+      sendJson(res, 503, { ok: false })
+    }
+    return
+  }
+
+  if (urlPath === '/api/view-locks' && req.method === 'GET') {
+    if (!access.trusted(req)) sendJson(res, 403, { ok: false })
+    else if (!viewLocks.available()) sendJson(res, 503, { ok: false })
+    else sendJson(res, 200, { views: viewLocks.list() })
+    return
+  }
+
+  // Administrators set or remove a PIN. Everyone else opens a view with it, keeps it open
+  // while it is in use, and closes it.
+  if (['/api/view-locks', '/api/view-locks/open', '/api/view-locks/keep', '/api/view-locks/close'].includes(urlPath)) {
+    if (req.method !== 'POST') {
+      res.writeHead(405).end()
+      return
+    }
+    if (!req.headers['content-type']?.startsWith('application/json')) {
+      sendJson(res, 415, { ok: false })
+      return
+    }
+    const setting = urlPath === '/api/view-locks'
+    if (setting ? !access.trusted(req) : !readOnly(req)) {
+      sendJson(res, 403, { ok: false })
+      return
+    }
+    const body = await readJsonBody(req, MAX_PAIR_BODY_BYTES).catch(() => null)
+    try {
+      if (urlPath === '/api/view-locks/close') {
+        viewLocks.close(lockClient(req))
+        sendJson(res, 200, { ok: true })
+      } else if (!validViewId(body?.id)) sendJson(res, 400, { ok: false })
+      else if (setting) {
+        if (body.pin !== null && !validPin(body.pin)) sendJson(res, 400, { ok: false })
+        else {
+          await viewLocks.set(body.id, body.pin)
+          history.event('view_lock')
+          sendJson(res, 200, { ok: true })
+        }
+      } else if (urlPath === '/api/view-locks/keep') {
+        const kept = viewLocks.extend(lockClient(req), body.id)
+        sendJson(res, kept ? 200 : 403, { ok: kept })
+      } else if (!validPin(body.pin)) sendJson(res, 400, { ok: false })
+      else {
+        const state = await storage.read()
+        if (!limitedProject(req, state).layout?.views.some(view => view.id === body.id)) {
+          sendJson(res, 404, { ok: false })
+          return
+        }
+        const result = await viewLocks.unlock(lockClient(req), body.id, body.pin)
+        if (result.ok) {
+          const view = limitedProject(req, state).layout.views.find(view => view.id === body.id)
+          sendJson(res, 200, { cards: view.cards })
+        } else sendJson(res, result.wait ? 429 : 403, result)
+      }
+    } catch (error) {
+      history.event('storage_error')
+      console.error('View locks unavailable:', error.code ?? error.name)
       sendJson(res, 503, { ok: false })
     }
     return
@@ -608,10 +705,10 @@ async function handleRequest(req, res) {
     return
   }
 
-  if (urlPath.startsWith('/api/vanaheim/') && ordinaryUser(req)) {
+  if (urlPath.startsWith('/api/vanaheim/') && readOnly(req)) {
     // System Health reads saved graphs too, so either module needs them.
     const allowed = await storage.read()
-      .then(state => canSee(userAccess(state), 'vanaheim', 'heimdall'), () => false)
+      .then(state => canSee(limitedAccess(req, state), 'vanaheim', 'heimdall'), () => false)
     if (!allowed) {
       sendJson(res, 403, { ok: false })
       return
@@ -894,10 +991,9 @@ async function handleUpgrade(req, socket, head) {
     // Read on every check so that changed settings apply to open connections at once.
     const loadPolicy = async () => {
       const state = await storage.read()
-      if (!ordinaryUser(req)) return { entities: projectEntities(state) }
-      const choice = userAccess(state)
+      const choice = limitedAccess(req, state)
       return {
-        entities: projectEntities(visibleProject(state)),
+        entities: projectEntities(limitedProject(req, state)),
         domains: controlDomains(choice),
         logbook: canSee(choice, 'activity'),
         traces: canSee(choice, 'activity', 'heimdall', 'vanaheim'),
@@ -964,6 +1060,7 @@ async function refreshTablet() {
   // An open connection counts as contact, and unsaved device changes get another try.
   for (const id of new Set(tabletSockets.values())) devices.touch(id)
   await devices.flush()
+  await viewLocks.load()
   setTimeout(refreshTablet, 60000).unref()
 }
 

@@ -181,9 +181,11 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   let ca = root.toString()
   function ask(path, body, session, method) {
     return new Promise((resolve, reject) => {
+      const text = body ? JSON.stringify(body) : ''
       const req = https.request(origin() + path, {
         ca, agent: false, method: method ?? (body ? 'POST' : 'GET'),
-        headers: { origin: origin(), 'content-type': 'application/json', ...(session && { 'x-yggdrasil-session': session }) },
+        // Node does not add a length to DELETE by itself.
+        headers: { origin: origin(), 'content-type': 'application/json', 'content-length': Buffer.byteLength(text), ...(session && { 'x-yggdrasil-session': session }) },
       }, res => {
         assert.ok(res.socket.authorized)
         assert.ok(['TLSv1.2', 'TLSv1.3'].includes(res.socket.getProtocol()))
@@ -192,7 +194,7 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
         res.on('end', () => resolve({ status: res.statusCode, data: path === '/' || !text ? text : JSON.parse(text) }))
       })
       req.on('error', reject)
-      req.end(body ? JSON.stringify(body) : undefined)
+      req.end(text)
     })
   }
 
@@ -254,7 +256,7 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   assert.equal((await ask('/api/vanaheim/graphs/demo', { id: 'demo' }, session, 'PUT')).status, 403)
   assert.equal((await ask('/api/vanaheim/graphs/demo', { revision: null }, session, 'DELETE')).status, 403)
   assert.equal((await ask('/api/vanaheim/graphs/demo/snapshots', { reason: 'manual' }, session)).status, 403)
-  assert.equal((await ask('/api/vanaheim/graphs', null, session)).status, 200)
+  assert.equal((await ask('/api/vanaheim/graphs', null, session)).status, 403, 'Blueprints are off on tablets by default')
   assert.equal((await ask('/api/tablet-sessions/revoke', { confirm: true }, session)).status, 403)
   assert.equal((await ask('/api/storage', null, session)).data.lang, 'nb')
   assert.equal((await ask('/api/tablet-ca', null, session)).status, 403)
@@ -312,7 +314,7 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   const forecast = { id: 10, type: 'weather/subscribe_forecast', entity_id: 'weather.demo_home', forecast_type: 'hourly' }
   assert.deepEqual(await roundTrip(forecast), forecast)
   const traces = { id: 7, type: 'trace/list', domain: 'automation' }
-  assert.deepEqual(await roundTrip(traces), traces)
+  assert.deepEqual(await roundTrip(traces), denied403(7))
   const blocked = [
     { type: 'subscribe_events' },
     { type: 'subscribe_events', event_type: 'call_service' },
@@ -431,7 +433,7 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   assert.equal(savedChoice.status, 200)
   assert.deepEqual((await ingress(server, '/api/info', 'GET', undefined, 'demo-user')).data.limits,
     { hiddenModules: choice.hiddenModules, controls: choice.controls })
-  assert.equal((await ask('/api/info', null, session)).data.limits, undefined)
+  assert.deepEqual((await ask('/api/info', null, session)).data.limits.hiddenModules, ['load', 'vanaheim', 'heimdall', 'activity'])
   const seen = (await ingress(server, '/api/storage', 'GET', undefined, 'demo-user')).data
   assert.deepEqual(seen.layout.views.map(v => v.id), ['open'])
   assert.equal(seen.floorplan, undefined)
@@ -456,7 +458,7 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   assert.deepEqual((await ingress(server, '/api/storage', 'GET', undefined, 'demo-user')).data.layout.views.map(v => v.cards), [[]])
   assert.equal((await ingress(server, '/api/vanaheim/graphs', 'GET', undefined, 'demo-user')).status, 403)
   assert.equal((await ingress(server, '/api/vanaheim/graphs/demo', 'GET', undefined, 'demo-user')).status, 403)
-  assert.equal((await ask('/api/vanaheim/graphs', null, session)).status, 200)
+  assert.equal((await ask('/api/vanaheim/graphs', null, session)).status, 403)
   assert.deepEqual(await member({ id: 20, type: 'trace/list' }), denied403(20))
   assert.deepEqual(await member({ ...toggle, id: 21 }), denied403(21))
 

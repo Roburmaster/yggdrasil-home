@@ -49,7 +49,7 @@ export function createRecovery(root, storage, graphs, history, now = Date.now) {
         return
       }
       const state = await storage.read()
-      const fields = Object.fromEntries(['floorplan','layout','bindings','lang','userAccess']
+      const fields = Object.fromEntries(['floorplan','layout','bindings','lang','userAccess','tabletAccess']
         .filter(k => Object.hasOwn(state,k)).map(k => [k,state[k]]))
       const documents = []
       for (const { id } of await graphs.list()) {
@@ -98,12 +98,12 @@ export function createRecovery(root, storage, graphs, history, now = Date.now) {
     }
     // Fail closed if live storage or graphs are currently unreadable/corrupt, then take a pre-restore safety snapshot.
     await graphs.verify()
-    const { userAccess } = await storage.read()
+    const { userAccess, tabletAccess } = await storage.read()
     const safetySnapshot = await save('restore')
     const { fields: snapshotFields = {}, graphs: restoredGraphs = [] } = envelope.data
-    // Older snapshots have no user access choice. Keep the current one so that a
-    // restore never silently gives users more access.
-    const fields = { ...(userAccess && { userAccess }), ...snapshotFields }
+    // Older snapshots have no access choices. Keep the current ones so that a
+    // restore never silently gives users or tablets more access.
+    const fields = { ...(userAccess && { userAccess }), ...(tabletAccess && { tabletAccess }), ...snapshotFields }
     await storage.reset()
     if (Object.keys(fields).length) {
       const revisions = Object.fromEntries(Object.keys(fields).map(k => [k, null]))

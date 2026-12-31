@@ -1,6 +1,7 @@
 import { resetToFreshInstall, type TabletStatus } from '../services/serverSync'
 import { BindingPicker } from './BindingPicker'
 import { TabletSetup } from './TabletSetup'
+import { TabletAccessPanel } from './TabletAccessPanel'
 import { UserAccessPanel } from './UserAccessPanel'
 import { useEffect, useState } from 'react'
 import { AlertCircle, Archive, CheckCircle2, Cpu, FileCode2, Info, KeyRound, Link2, Radio, RotateCcw, ShieldCheck, X } from 'lucide-react'
@@ -221,6 +222,7 @@ export function ConnectionModal({
             </button>
           )}
           {canReset && <UserAccessPanel views={views} />}
+          {canPair && <TabletAccessPanel views={views} />}
           {tablet && <TabletSetup tablet={tablet} canPair={canPair} />}
           {status === 'connected' && mode === 'live' && config.mode === 'live' && (
             <BindingPicker states={states} bindings={bindings} onSave={onUpdateBindings} />

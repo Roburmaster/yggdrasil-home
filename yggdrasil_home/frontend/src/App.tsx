@@ -1,6 +1,6 @@
 import { showcaseSummary } from './utils/cardSummary'
 import type { ShowcaseContext } from './components/showcase/parts'
-import { tabletUrl, renewalDue } from './services/serverSync'
+import { lockedViews, tabletUrl, renewalDue } from './services/serverSync'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import {
   Activity,
@@ -10,6 +10,8 @@ import {
   Clock,
   ExternalLink,
   Flame,
+  Lock,
+  LockOpen,
   Gauge,
   LayoutDashboard,
   Maximize2,
@@ -69,7 +71,10 @@ import {
   secondsSince,
 } from './utils/format'
 import { buildFloorplanFromHaStructure } from './utils/haFloorplanImport'
-import { visibleTab, type UserModule } from './utils/userAccess'
+import { isNight, visibleTab, type UserModule } from './utils/userAccess'
+import { PanelClock, PanelMenu, PanelOffline } from './components/PanelMenu'
+import { ViewPinDialog, ViewUnlock } from './components/ViewLock'
+import { useOpenedView, usePanel } from './hooks/usePanel'
 import { computeRemainingHourBudgetKwh, resolveHybridEnergy } from './utils/hybridEnergy'
 
 export function App() {
@@ -82,6 +87,10 @@ export function App() {
   const [editingCard, setEditingCard] = useState<DashboardCardConfig | null>(null)
   const [newViewOpen, setNewViewOpen] = useState(false)
   const [editMode, setEditMode] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [pinOpen, setPinOpen] = useState(false)
+  const [locks, setLocks] = useState<string[]>([])
+  const [offlineSince, setOfflineSince] = useState<Date | null>(null)
   const [now, setNow] = useState(() => new Date())
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [wakeLockActive, setWakeLockActive] = useState(false)
@@ -275,7 +284,35 @@ export function App() {
   const canEdit = serverInfo.canEdit !== false
   const shows = (module: UserModule) => !serverInfo.limits?.hiddenModules.includes(module)
   const activeTab = visibleTab(serverInfo.limits, savedTab, views.map((v) => v.id))
-  const activeView = views.find((v) => v.id === activeTab) ?? null
+  const panel = serverInfo.panel
+  const { idle, away, clock, dimmed, wake } = usePanel(panel, now)
+  const { reveal, setOpened } = useOpenedView(activeTab, idle)
+  const storedView = views.find((v) => v.id === activeTab)
+  const activeView = storedView ? reveal(storedView) : null
+
+  // A wall tablet starts in its start view and returns to it when nobody uses it.
+  const startView = panel && views.some((v) => v.id === panel.startView) ? panel.startView : ''
+  useEffect(() => {
+    if (startView) setActiveTab(startView)
+  }, [startView, away, setActiveTab])
+  const menuIdle = idle >= 20000
+  useEffect(() => {
+    if (menuIdle) setMenuOpen(false)
+  }, [menuIdle])
+
+  const offline = Boolean(panel) && config.mode === 'live' && status !== 'connected'
+  useEffect(() => {
+    if (!offline) return setOfflineSince(null)
+    const since = new Date()
+    const timer = setTimeout(() => setOfflineSince(since), 5000)
+    return () => clearTimeout(timer)
+  }, [offline])
+
+  const canLock = serverInfo.serverMode && canEdit
+  useEffect(() => {
+    if (canLock) void lockedViews().then(setLocks).catch(() => {})
+  }, [canLock])
+
   const isConsumersTab = activeTab === 'consumers'
   const healthReady = config.mode === 'demo' || (snapshotReady && status === 'connected')
   const isFloorplanTab = activeTab === 'floorplan'
@@ -641,7 +678,7 @@ export function App() {
       case 'effektvakt':
         return (
           <EffektvaktCard
-            onLoadPlan={() => setLoadOpen(true)}
+            onLoadPlan={shows('load') ? () => setLoadOpen(true) : undefined}
             effektkuttEntity={bindings.peakGuardToggle ? states[bindings.peakGuardToggle] : undefined}
             savedTempEntity={bindings.savedTempHelper ? states[bindings.savedTempHelper] : undefined}
             tvClimate={bindings.primaryClimate ? states[bindings.primaryClimate] : undefined}
@@ -654,7 +691,7 @@ export function App() {
             onSetTemp={setPrimaryClimateTemp}
             onSetMode={setPrimaryClimateMode}
             onToggleEffektkutt={togglePeakGuard}
-            onOpenYamlPackage={() => setPackageModalOpen(true)}
+            onOpenYamlPackage={panel ? undefined : () => setPackageModalOpen(true)}
           />
         )
 
@@ -682,6 +719,465 @@ export function App() {
     }
   }
 
+  const menuHeader = (
+    <header className="glass-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center gap-3">
+        <div className="w-10 h-10 rounded-xl bg-slate-900/90 border border-cyan-400/30 flex items-center justify-center overflow-hidden shadow-inner">
+          <img src="./icon.svg" alt="Yggdrasil Home" className="w-9 h-9 object-contain" />
+        </div>
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-base sm:text-lg font-bold tracking-tight text-white">{t.appTitle}</h1>
+            <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-violet-500/15 border border-violet-500/35 text-violet-200">
+              Alpha 0.1
+            </span>
+            {serverInfo.serverMode && (
+              <span
+                title={
+                  serverInfo.haosManaged
+                    ? 'HAOS Add-on (automatisk tilkobling + sentral synk)'
+                    : 'Server-modus (sentral synk til /data)'
+                }
+                className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-cyan-500/15 border border-cyan-500/35 text-cyan-200"
+              >
+                {serverInfo.haosManaged ? 'HAOS Add-on' : 'Server Synk'}
+              </span>
+            )}
+            {config.mode === 'demo' ? (
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/15 border border-amber-500/35 text-amber-300 hover:bg-amber-500/25 transition cursor-pointer"
+              >
+                {t.demoMode}
+              </button>
+            ) : (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                  status === 'connected'
+                    ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                    : 'bg-rose-500/15 border-rose-500/35 text-rose-300'
+                }`}
+              >
+                {status === 'connected' ? (
+                  <>
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    {t.liveHa}
+                  </>
+                ) : (
+                  <>
+                    <WifiOff className="w-3 h-3" />
+                    {status === 'connecting' || status === 'authenticating' ? t.connecting : t.disconnected}
+                  </>
+                )}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-slate-400 tabular-nums">
+            {t.evaSubtitle}
+            {evaAgeSec !== null && ` · ${t.updatedAgo(evaAgeSec)}`}
+          </p>
+        </div>
+      </div>
+
+      {/* Klokketime-nedtelling */}
+      <div className="hidden xl:flex items-center gap-3 px-3.5 py-2 rounded-xl bg-slate-900/70 border border-slate-800/80 min-w-[235px]">
+        <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
+        <div className="flex-1">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-slate-200 tabular-nums">{formatTimeWithSeconds(now)}</span>
+            <span className="text-slate-400 tabular-nums">
+              {String(remMin).padStart(2, '0')}:{String(remSecPart).padStart(2, '0')} {t.remainingInHour}
+            </span>
+          </div>
+          <div className="h-1.5 rounded-full bg-slate-800 mt-1.5 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-cyan-400 transition-all duration-1000"
+              style={{ width: `${hourProgressPct}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Verktøyknapper + NO/EN språkvelger */}
+      <div className="flex items-center gap-2 flex-wrap">
+        {/* NO / EN toggle */}
+        <div
+          className="flex items-center bg-slate-900/90 border border-slate-800 rounded-xl p-0.5 text-[11px] font-semibold"
+          role="group"
+          aria-label="Language"
+        >
+          <button
+            type="button"
+            onClick={() => setLang('nb')}
+            className={`px-2.5 py-1.5 rounded-lg transition cursor-pointer ${
+              lang === 'nb'
+                ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/35'
+                : 'text-slate-400 hover:text-white border border-transparent'
+            }`}
+          >
+            NO
+          </button>
+          <button
+            type="button"
+            onClick={() => setLang('en')}
+            className={`px-2.5 py-1.5 rounded-lg transition cursor-pointer ${
+              lang === 'en'
+                ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/35'
+                : 'text-slate-400 hover:text-white border border-transparent'
+            }`}
+          >
+            EN
+          </button>
+        </div>
+
+        {'wakeLock' in navigator && (
+          <button
+            type="button"
+            onClick={() => setWakeLockActive((v) => !v)}
+            title={t.screenWakeTitle}
+            className={`p-2.5 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
+              wakeLockActive
+                ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-200'
+                : 'bg-slate-900/80 border-slate-800 text-slate-400 hover:text-white'
+            }`}
+          >
+            <Sun className="w-4 h-4" />
+            <span className="hidden md:inline">{wakeLockActive ? t.screenOn : t.screen}</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          title={isFullscreen ? t.fullscreenExit : t.fullscreenEnter}
+          className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-400 hover:text-white transition cursor-pointer"
+        >
+          {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+        </button>
+
+        {!panel && renewalDue(serverInfo.tablet) && (
+          <button onClick={() => setSettingsOpen(true)} className="text-xs text-amber-300 underline">
+            {serverInfo.tablet?.state === 'expired' ? t.tls.expired : t.tls.renew}
+          </button>
+        )}
+        {isInsideHaIngress && standaloneDirectUrl && (
+          <a
+            href={standaloneDirectUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={t.openStandaloneTitle}
+            className="px-3 py-2.5 rounded-xl bg-cyan-500/15 border border-cyan-500/35 hover:bg-cyan-500/25 text-cyan-200 text-xs font-semibold flex items-center gap-1.5 transition"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{t.openStandaloneBtn}</span>
+          </a>
+        )}
+
+        {!panel && (
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          className="px-3 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 hover:border-cyan-500/50 text-slate-200 hover:text-white text-xs font-semibold flex items-center gap-2 transition cursor-pointer"
+        >
+          <Settings className="w-4 h-4 text-cyan-400" />
+          <span>{t.haSetup}</span>
+        </button>
+        )}
+      </div>
+    </header>
+  )
+
+  const menuNav = (
+    <nav className="glass-card rounded-2xl px-3 py-2.5 flex flex-col gap-2">
+      {/* Rad 1: Systemmoduler (Energikart, Strømbrukere, Smart laststyring, Vanaheim, Heimdall, Mímir, Hugin) */}
+      <div className="flex items-center gap-1.5 flex-wrap">
+        <span className="hidden sm:inline text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-1.5 select-none">
+          {t.navModulesLabel}
+        </span>
+
+        {/* 2D/3D Energikart */}
+        {shows('floorplan') && (
+          <button
+            type="button"
+            onClick={() => {
+              setEditMode(false)
+              setActiveTab('floorplan')
+            }}
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+              isFloorplanTab
+                ? 'bg-gradient-to-r from-cyan-500/25 via-blue-500/25 to-violet-500/25 border-cyan-400/55 text-white shadow-[0_0_20px_-6px_rgba(34,211,238,0.6)]'
+                : 'bg-gradient-to-r from-cyan-500/10 to-violet-500/10 border-cyan-500/30 text-cyan-200 hover:border-cyan-400/60 hover:text-white'
+            }`}
+          >
+            <Box className="w-3.5 h-3.5 text-cyan-400" />
+            <span>{t.navFloorplan}</span>
+          </button>
+        )}
+
+        {/* Strømbrukere */}
+        {shows('consumers') && (
+          <button
+            type="button"
+            onClick={() => {
+              setEditMode(false)
+              setActiveTab('consumers')
+            }}
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+              isConsumersTab
+                ? 'bg-gradient-to-r from-amber-500/25 via-cyan-500/25 to-violet-500/25 border-amber-400/50 text-white shadow-[0_0_20px_-6px_rgba(245,158,11,0.55)]'
+                : 'bg-gradient-to-r from-amber-500/10 to-cyan-500/10 border-amber-500/30 text-amber-200 hover:border-amber-400/60 hover:text-white'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <span>{t.navConsumers}</span>
+            {powerBreakdown.activeCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-md bg-amber-500/20 text-amber-300 text-[10px] tabular-nums">
+                {powerBreakdown.activeCount}
+              </span>
+            )}
+          </button>
+        )}
+
+        {/* Smart laststyring */}
+        {shows('load') && (
+          <button
+            type="button"
+            onClick={() => setLoadOpen(true)}
+            className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border border-amber-500/35 bg-gradient-to-r from-amber-500/10 to-orange-500/10 text-amber-200 hover:border-amber-400/60 hover:text-white transition cursor-pointer"
+          >
+            <Zap className="w-3.5 h-3.5 text-amber-400" />
+            <span>{t.loadControl.title}</span>
+          </button>
+        )}
+
+        {/* Vanaheim (Blueprint-automasjon) */}
+        {shows('vanaheim') && (
+          <button
+            type="button"
+            title={t.vanaheimSubtitle}
+            onClick={() => {
+              setEditMode(false)
+              setActiveTab('vanaheim')
+            }}
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+              isVanaheimTab
+                ? 'bg-gradient-to-r from-violet-500/30 via-fuchsia-500/25 to-cyan-500/25 border-violet-400/60 text-white shadow-[0_0_20px_-6px_rgba(139,92,246,0.65)]'
+                : 'bg-gradient-to-r from-violet-500/10 to-cyan-500/10 border-violet-500/35 text-violet-200 hover:border-violet-400/60 hover:text-white'
+            }`}
+          >
+            <Workflow className="w-3.5 h-3.5 text-violet-400" />
+            <span>{t.navVanaheim}</span>
+          </button>
+        )}
+
+        {/* Heimdall (Systemhelse) */}
+        {shows('heimdall') && (
+          <button
+            type="button"
+            aria-pressed={isHeimdallTab}
+            title={t.heimdall.title}
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+              isHeimdallTab
+                ? 'bg-gradient-to-r from-teal-500/30 via-emerald-500/20 to-cyan-500/25 border-teal-400/60 text-white shadow-[0_0_20px_-6px_rgba(45,212,191,0.6)]'
+                : 'bg-gradient-to-r from-teal-500/10 to-cyan-500/10 border-teal-500/35 text-teal-200 hover:border-teal-400/60 hover:text-white'
+            }`}
+            onClick={() => { setEditMode(false); setActiveTab('heimdall') }}
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-teal-300" />
+            <span>{t.heimdall.tab}</span>
+          </button>
+        )}
+
+        {/* Ratatosk · Enheter og Zigbee-nett (ikke på sammenkoblede nettbrett) */}
+        {canEdit && (
+          <button
+              type="button"
+              aria-pressed={isRatatoskTab}
+              title={t.ratatosk.title}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                isRatatoskTab
+                  ? 'bg-gradient-to-r from-lime-500/30 via-green-500/20 to-emerald-500/25 border-lime-400/60 text-white shadow-[0_0_20px_-6px_rgba(163,230,53,0.6)]'
+                  : 'bg-gradient-to-r from-lime-500/10 to-emerald-500/10 border-lime-500/35 text-lime-200 hover:border-lime-400/60 hover:text-white'
+              }`}
+              onClick={() => { setEditMode(false); setActiveTab('ratatosk') }}
+            >
+              <Radio className="w-3.5 h-3.5 text-lime-300" />
+              <span>{t.ratatosk.tab}</span>
+            </button>
+        )}
+
+        {/* Hugin · Logg (Aktivitetslogg) */}
+        {shows('activity') && (
+          <button
+            type="button"
+            aria-pressed={isActivityTab}
+            title={t.activityLog.title}
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+              isActivityTab
+                ? 'bg-gradient-to-r from-emerald-500/30 via-green-500/20 to-teal-500/25 border-emerald-400/60 text-white shadow-[0_0_20px_-6px_rgba(52,211,153,0.6)]'
+                : 'bg-gradient-to-r from-emerald-500/10 to-teal-500/10 border-emerald-500/35 text-emerald-200 hover:border-emerald-400/60 hover:text-white'
+            }`}
+            onClick={() => { setEditMode(false); setActiveTab('activity') }}
+          >
+            <ScrollText className="w-3.5 h-3.5 text-emerald-300" />
+            <span>{t.activityLog.tab}</span>
+          </button>
+        )}
+
+        {/* Mímir · Backup (Ingress-beskyttet) */}
+        {serverInfo.canReset && (
+          <button
+            type="button"
+            aria-pressed={isMimirTab}
+            title={t.archive.title}
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+              isMimirTab
+                ? 'bg-gradient-to-r from-sky-500/30 via-blue-500/20 to-indigo-500/25 border-sky-400/60 text-white shadow-[0_0_20px_-6px_rgba(56,189,248,0.6)]'
+                : 'bg-gradient-to-r from-sky-500/10 to-indigo-500/10 border-sky-500/35 text-sky-200 hover:border-sky-400/60 hover:text-white'
+            }`}
+            onClick={() => { setEditMode(false); setActiveTab('mimir') }}
+          >
+            <Archive className="w-3.5 h-3.5 text-sky-300" />
+            <span>{t.archive.tab}</span>
+          </button>
+        )}
+      </div>
+
+      {/* Rad 2: Brukerens visninger + kontroller for aktiv visning */}
+      <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="hidden sm:inline text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-1.5 select-none">
+            {t.navViewsLabel}
+          </span>
+
+          {/* Oversikt og brukerens egne visninger */}
+          {views.map((view) => {
+            const active = activeTab === view.id
+            return (
+              <button
+                key={view.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(view.id)
+                }}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                  active
+                    ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-100'
+                    : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
+                }`}
+              >
+                {view.locked || locks.includes(view.id) ? <Lock className="w-3.5 h-3.5" /> : <LayoutDashboard className="w-3.5 h-3.5" />}
+                <span>{view.isDefaultOverview ? t.navOverview : view.name}</span>
+              </button>
+            )
+          })}
+
+          {/* + Ny visning */}
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setNewViewOpen(true)}
+              className="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900/50 border border-dashed border-slate-700 text-slate-300 hover:text-cyan-200 hover:border-cyan-500/50 flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{t.newView}</span>
+            </button>
+          )}
+        </div>
+
+        {/* Høyre kontroller for aktiv kortvisning */}
+        {activeView && (
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {activeView.cards.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setAllCardsCollapsed(activeView.id, !allCollapsedInActiveView)}
+                className="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900/80 border border-slate-800 hover:border-slate-600 text-slate-300 hover:text-white flex items-center gap-1.5 transition cursor-pointer"
+              >
+                {allCollapsedInActiveView ? (
+                  <>
+                    <ChevronsUpDown className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>{t.expandAll}</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronsDownUp className="w-3.5 h-3.5 text-slate-400" />
+                    <span>{t.collapseAll}</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            {canEdit && (
+              <>
+                <button
+                type="button"
+                onClick={() => setAddCardOpen(true)}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-500/15 border border-cyan-500/35 hover:bg-cyan-500/25 text-cyan-200 flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{t.addCard}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setEditMode((v) => !v)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition cursor-pointer ${
+                  editMode
+                    ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200'
+                    : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:text-white'
+                }`}
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>{editMode ? t.doneCustomizing : t.customizeView}</span>
+              </button>
+              </>
+            )}
+
+            {canLock && (
+              <button
+                type="button"
+                onClick={() => setPinOpen(true)}
+                title={t.viewLock.title}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold border bg-slate-900/80 border-slate-800 text-slate-300 hover:text-white flex items-center gap-1.5 transition cursor-pointer"
+              >
+                {locks.includes(activeView.id) ? <Lock className="w-3.5 h-3.5 text-cyan-400" /> : <LockOpen className="w-3.5 h-3.5" />}
+                <span>{t.viewLock.button}</span>
+              </button>
+            )}
+
+            {editMode && activeView.isDefaultOverview && (
+              <button
+                type="button"
+                onClick={resetOverview}
+                title={t.resetOverview}
+                className="px-2.5 py-1.5 rounded-xl text-xs bg-slate-900 border border-slate-700 text-slate-300 hover:text-white flex items-center gap-1 transition cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {editMode && !activeView.isDefaultOverview && (
+              <button
+                type="button"
+                onClick={() => {
+                  deleteView(activeView.id)
+                  setEditMode(false)
+                }}
+                title={t.deleteView}
+                className="px-2.5 py-1.5 rounded-xl text-xs bg-rose-500/15 border border-rose-500/35 text-rose-300 hover:bg-rose-500/25 flex items-center gap-1 transition cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{t.deleteView}</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </nav>
+  )
+
   return (
     <div className="min-h-screen bg-[#080c14] text-slate-100 safe-area-pad">
       {/* Bakgrunnsglød */}
@@ -692,170 +1188,16 @@ export function App() {
 
       <div className="max-w-[1440px] mx-auto flex flex-col gap-3.5">
         {/* Toppfelt */}
-        <header className="glass-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-slate-900/90 border border-cyan-400/30 flex items-center justify-center overflow-hidden shadow-inner">
-              <img src="./icon.svg" alt="Yggdrasil Home" className="w-9 h-9 object-contain" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base sm:text-lg font-bold tracking-tight text-white">{t.appTitle}</h1>
-                <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-violet-500/15 border border-violet-500/35 text-violet-200">
-                  Alpha 0.1
-                </span>
-                {serverInfo.serverMode && (
-                  <span
-                    title={
-                      serverInfo.haosManaged
-                        ? 'HAOS Add-on (automatisk tilkobling + sentral synk)'
-                        : 'Server-modus (sentral synk til /data)'
-                    }
-                    className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-cyan-500/15 border border-cyan-500/35 text-cyan-200"
-                  >
-                    {serverInfo.haosManaged ? 'HAOS Add-on' : 'Server Synk'}
-                  </span>
-                )}
-                {config.mode === 'demo' ? (
-                  <button
-                    type="button"
-                    onClick={() => setSettingsOpen(true)}
-                    className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/15 border border-amber-500/35 text-amber-300 hover:bg-amber-500/25 transition cursor-pointer"
-                  >
-                    {t.demoMode}
-                  </button>
-                ) : (
-                  <span
-                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
-                      status === 'connected'
-                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                        : 'bg-rose-500/15 border-rose-500/35 text-rose-300'
-                    }`}
-                  >
-                    {status === 'connected' ? (
-                      <>
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                        {t.liveHa}
-                      </>
-                    ) : (
-                      <>
-                        <WifiOff className="w-3 h-3" />
-                        {status === 'connecting' || status === 'authenticating' ? t.connecting : t.disconnected}
-                      </>
-                    )}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-400 tabular-nums">
-                {t.evaSubtitle}
-                {evaAgeSec !== null && ` · ${t.updatedAgo(evaAgeSec)}`}
-              </p>
-            </div>
-          </div>
-
-          {/* Klokketime-nedtelling */}
-          <div className="hidden xl:flex items-center gap-3 px-3.5 py-2 rounded-xl bg-slate-900/70 border border-slate-800/80 min-w-[235px]">
-            <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
-            <div className="flex-1">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-200 tabular-nums">{formatTimeWithSeconds(now)}</span>
-                <span className="text-slate-400 tabular-nums">
-                  {String(remMin).padStart(2, '0')}:{String(remSecPart).padStart(2, '0')} {t.remainingInHour}
-                </span>
-              </div>
-              <div className="h-1.5 rounded-full bg-slate-800 mt-1.5 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-cyan-400 transition-all duration-1000"
-                  style={{ width: `${hourProgressPct}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Verktøyknapper + NO/EN språkvelger */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* NO / EN toggle */}
-            <div
-              className="flex items-center bg-slate-900/90 border border-slate-800 rounded-xl p-0.5 text-[11px] font-semibold"
-              role="group"
-              aria-label="Language"
-            >
-              <button
-                type="button"
-                onClick={() => setLang('nb')}
-                className={`px-2.5 py-1.5 rounded-lg transition cursor-pointer ${
-                  lang === 'nb'
-                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/35'
-                    : 'text-slate-400 hover:text-white border border-transparent'
-                }`}
-              >
-                NO
-              </button>
-              <button
-                type="button"
-                onClick={() => setLang('en')}
-                className={`px-2.5 py-1.5 rounded-lg transition cursor-pointer ${
-                  lang === 'en'
-                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/35'
-                    : 'text-slate-400 hover:text-white border border-transparent'
-                }`}
-              >
-                EN
-              </button>
-            </div>
-
-            {'wakeLock' in navigator && (
-              <button
-                type="button"
-                onClick={() => setWakeLockActive((v) => !v)}
-                title={t.screenWakeTitle}
-                className={`p-2.5 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
-                  wakeLockActive
-                    ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-200'
-                    : 'bg-slate-900/80 border-slate-800 text-slate-400 hover:text-white'
-                }`}
-              >
-                <Sun className="w-4 h-4" />
-                <span className="hidden md:inline">{wakeLockActive ? t.screenOn : t.screen}</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              title={isFullscreen ? t.fullscreenExit : t.fullscreenEnter}
-              className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-400 hover:text-white transition cursor-pointer"
-            >
-              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-            </button>
-
-            {renewalDue(serverInfo.tablet) && (
-              <button onClick={() => setSettingsOpen(true)} className="text-xs text-amber-300 underline">
-                {serverInfo.tablet?.state === 'expired' ? t.tls.expired : t.tls.renew}
-              </button>
-            )}
-            {isInsideHaIngress && standaloneDirectUrl && (
-              <a
-                href={standaloneDirectUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={t.openStandaloneTitle}
-                className="px-3 py-2.5 rounded-xl bg-cyan-500/15 border border-cyan-500/35 hover:bg-cyan-500/25 text-cyan-200 text-xs font-semibold flex items-center gap-1.5 transition"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{t.openStandaloneBtn}</span>
-              </a>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="px-3 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 hover:border-cyan-500/50 text-slate-200 hover:text-white text-xs font-semibold flex items-center gap-2 transition cursor-pointer"
-            >
-              <Settings className="w-4 h-4 text-cyan-400" />
-              <span>{t.haSetup}</span>
-            </button>
-          </div>
-        </header>
+        {panel ? (
+          <PanelMenu
+            title={activeView ? (activeView.isDefaultOverview ? t.navOverview : activeView.name) : t.panel.openMenu}
+            open={menuOpen}
+            onOpen={setMenuOpen}
+          >
+            {menuHeader}
+            {setupDone && <div onClick={(event) => { if ((event.target as Element).closest('button')) setMenuOpen(false) }}>{menuNav}</div>}
+          </PanelMenu>
+        ) : menuHeader}
 
         {/* Første oppstart: Ren veiviser (Start rent / Smart auto-oppsett / Demo) */}
         {!setupDone ? (
@@ -893,281 +1235,7 @@ export function App() {
         ) : (
         <>
         {/* 2-rads navigasjon: Systemmoduler øverst, brukerens visninger nederst */}
-        <nav className="glass-card rounded-2xl px-3 py-2.5 flex flex-col gap-2">
-          {/* Rad 1: Systemmoduler (Energikart, Strømbrukere, Smart laststyring, Vanaheim, Heimdall, Mímir, Hugin) */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="hidden sm:inline text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-1.5 select-none">
-              {t.navModulesLabel}
-            </span>
-
-            {/* 2D/3D Energikart */}
-            {shows('floorplan') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditMode(false)
-                  setActiveTab('floorplan')
-                }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
-                  isFloorplanTab
-                    ? 'bg-gradient-to-r from-cyan-500/25 via-blue-500/25 to-violet-500/25 border-cyan-400/55 text-white shadow-[0_0_20px_-6px_rgba(34,211,238,0.6)]'
-                    : 'bg-gradient-to-r from-cyan-500/10 to-violet-500/10 border-cyan-500/30 text-cyan-200 hover:border-cyan-400/60 hover:text-white'
-                }`}
-              >
-                <Box className="w-3.5 h-3.5 text-cyan-400" />
-                <span>{t.navFloorplan}</span>
-              </button>
-            )}
-
-            {/* Strømbrukere */}
-            {shows('consumers') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditMode(false)
-                  setActiveTab('consumers')
-                }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
-                  isConsumersTab
-                    ? 'bg-gradient-to-r from-amber-500/25 via-cyan-500/25 to-violet-500/25 border-amber-400/50 text-white shadow-[0_0_20px_-6px_rgba(245,158,11,0.55)]'
-                    : 'bg-gradient-to-r from-amber-500/10 to-cyan-500/10 border-amber-500/30 text-amber-200 hover:border-amber-400/60 hover:text-white'
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>{t.navConsumers}</span>
-                {powerBreakdown.activeCount > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-md bg-amber-500/20 text-amber-300 text-[10px] tabular-nums">
-                    {powerBreakdown.activeCount}
-                  </span>
-                )}
-              </button>
-            )}
-
-            {/* Smart laststyring */}
-            {shows('load') && (
-              <button
-                type="button"
-                onClick={() => setLoadOpen(true)}
-                className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border border-amber-500/35 bg-gradient-to-r from-amber-500/10 to-orange-500/10 text-amber-200 hover:border-amber-400/60 hover:text-white transition cursor-pointer"
-              >
-                <Zap className="w-3.5 h-3.5 text-amber-400" />
-                <span>{t.loadControl.title}</span>
-              </button>
-            )}
-
-            {/* Vanaheim (Blueprint-automasjon) */}
-            {shows('vanaheim') && (
-              <button
-                type="button"
-                title={t.vanaheimSubtitle}
-                onClick={() => {
-                  setEditMode(false)
-                  setActiveTab('vanaheim')
-                }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
-                  isVanaheimTab
-                    ? 'bg-gradient-to-r from-violet-500/30 via-fuchsia-500/25 to-cyan-500/25 border-violet-400/60 text-white shadow-[0_0_20px_-6px_rgba(139,92,246,0.65)]'
-                    : 'bg-gradient-to-r from-violet-500/10 to-cyan-500/10 border-violet-500/35 text-violet-200 hover:border-violet-400/60 hover:text-white'
-                }`}
-              >
-                <Workflow className="w-3.5 h-3.5 text-violet-400" />
-                <span>{t.navVanaheim}</span>
-              </button>
-            )}
-
-            {/* Heimdall (Systemhelse) */}
-            {shows('heimdall') && (
-              <button
-                type="button"
-                aria-pressed={isHeimdallTab}
-                title={t.heimdall.title}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
-                  isHeimdallTab
-                    ? 'bg-gradient-to-r from-teal-500/30 via-emerald-500/20 to-cyan-500/25 border-teal-400/60 text-white shadow-[0_0_20px_-6px_rgba(45,212,191,0.6)]'
-                    : 'bg-gradient-to-r from-teal-500/10 to-cyan-500/10 border-teal-500/35 text-teal-200 hover:border-teal-400/60 hover:text-white'
-                }`}
-                onClick={() => { setEditMode(false); setActiveTab('heimdall') }}
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-teal-300" />
-                <span>{t.heimdall.tab}</span>
-              </button>
-            )}
-
-            {/* Ratatosk · Enheter og Zigbee-nett (ikke på sammenkoblede nettbrett) */}
-            {canEdit && (
-              <button
-                  type="button"
-                  aria-pressed={isRatatoskTab}
-                  title={t.ratatosk.title}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
-                    isRatatoskTab
-                      ? 'bg-gradient-to-r from-lime-500/30 via-green-500/20 to-emerald-500/25 border-lime-400/60 text-white shadow-[0_0_20px_-6px_rgba(163,230,53,0.6)]'
-                      : 'bg-gradient-to-r from-lime-500/10 to-emerald-500/10 border-lime-500/35 text-lime-200 hover:border-lime-400/60 hover:text-white'
-                  }`}
-                  onClick={() => { setEditMode(false); setActiveTab('ratatosk') }}
-                >
-                  <Radio className="w-3.5 h-3.5 text-lime-300" />
-                  <span>{t.ratatosk.tab}</span>
-                </button>
-            )}
-
-            {/* Hugin · Logg (Aktivitetslogg) */}
-            {shows('activity') && (
-              <button
-                type="button"
-                aria-pressed={isActivityTab}
-                title={t.activityLog.title}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
-                  isActivityTab
-                    ? 'bg-gradient-to-r from-emerald-500/30 via-green-500/20 to-teal-500/25 border-emerald-400/60 text-white shadow-[0_0_20px_-6px_rgba(52,211,153,0.6)]'
-                    : 'bg-gradient-to-r from-emerald-500/10 to-teal-500/10 border-emerald-500/35 text-emerald-200 hover:border-emerald-400/60 hover:text-white'
-                }`}
-                onClick={() => { setEditMode(false); setActiveTab('activity') }}
-              >
-                <ScrollText className="w-3.5 h-3.5 text-emerald-300" />
-                <span>{t.activityLog.tab}</span>
-              </button>
-            )}
-
-            {/* Mímir · Backup (Ingress-beskyttet) */}
-            {serverInfo.canReset && (
-              <button
-                type="button"
-                aria-pressed={isMimirTab}
-                title={t.archive.title}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
-                  isMimirTab
-                    ? 'bg-gradient-to-r from-sky-500/30 via-blue-500/20 to-indigo-500/25 border-sky-400/60 text-white shadow-[0_0_20px_-6px_rgba(56,189,248,0.6)]'
-                    : 'bg-gradient-to-r from-sky-500/10 to-indigo-500/10 border-sky-500/35 text-sky-200 hover:border-sky-400/60 hover:text-white'
-                }`}
-                onClick={() => { setEditMode(false); setActiveTab('mimir') }}
-              >
-                <Archive className="w-3.5 h-3.5 text-sky-300" />
-                <span>{t.archive.tab}</span>
-              </button>
-            )}
-          </div>
-
-          {/* Rad 2: Brukerens visninger + kontroller for aktiv visning */}
-          <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="hidden sm:inline text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-1.5 select-none">
-                {t.navViewsLabel}
-              </span>
-
-              {/* Oversikt og brukerens egne visninger */}
-              {views.map((view) => {
-                const active = activeTab === view.id
-                return (
-                  <button
-                    key={view.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab(view.id)
-                    }}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
-                      active
-                        ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-100'
-                        : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
-                    }`}
-                  >
-                    <LayoutDashboard className="w-3.5 h-3.5" />
-                    <span>{view.isDefaultOverview ? t.navOverview : view.name}</span>
-                  </button>
-                )
-              })}
-
-              {/* + Ny visning */}
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={() => setNewViewOpen(true)}
-                  className="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900/50 border border-dashed border-slate-700 text-slate-300 hover:text-cyan-200 hover:border-cyan-500/50 flex items-center gap-1.5 transition cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{t.newView}</span>
-                </button>
-              )}
-            </div>
-
-            {/* Høyre kontroller for aktiv kortvisning */}
-            {activeView && (
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {activeView.cards.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setAllCardsCollapsed(activeView.id, !allCollapsedInActiveView)}
-                    className="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900/80 border border-slate-800 hover:border-slate-600 text-slate-300 hover:text-white flex items-center gap-1.5 transition cursor-pointer"
-                  >
-                    {allCollapsedInActiveView ? (
-                      <>
-                        <ChevronsUpDown className="w-3.5 h-3.5 text-cyan-400" />
-                        <span>{t.expandAll}</span>
-                      </>
-                    ) : (
-                      <>
-                        <ChevronsDownUp className="w-3.5 h-3.5 text-slate-400" />
-                        <span>{t.collapseAll}</span>
-                      </>
-                    )}
-                  </button>
-                )}
-
-                {canEdit && (
-                  <>
-                    <button
-                    type="button"
-                    onClick={() => setAddCardOpen(true)}
-                    className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-500/15 border border-cyan-500/35 hover:bg-cyan-500/25 text-cyan-200 flex items-center gap-1.5 transition cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>{t.addCard}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setEditMode((v) => !v)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition cursor-pointer ${
-                      editMode
-                        ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200'
-                        : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                    <span>{editMode ? t.doneCustomizing : t.customizeView}</span>
-                  </button>
-                  </>
-                )}
-
-                {editMode && activeView.isDefaultOverview && (
-                  <button
-                    type="button"
-                    onClick={resetOverview}
-                    title={t.resetOverview}
-                    className="px-2.5 py-1.5 rounded-xl text-xs bg-slate-900 border border-slate-700 text-slate-300 hover:text-white flex items-center gap-1 transition cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                  </button>
-                )}
-
-                {editMode && !activeView.isDefaultOverview && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      deleteView(activeView.id)
-                      setEditMode(false)
-                    }}
-                    title={t.deleteView}
-                    className="px-2.5 py-1.5 rounded-xl text-xs bg-rose-500/15 border border-rose-500/35 text-rose-300 hover:bg-rose-500/25 flex items-center gap-1 transition cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">{t.deleteView}</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </nav>
+        {!panel && menuNav}
 
         {/* Demo / Feilbanner */}
         {config.mode === 'demo' && (
@@ -1186,7 +1254,7 @@ export function App() {
           </div>
         )}
 
-        {config.mode === 'live' && error && (
+        {config.mode === 'live' && error && !panel && (
           <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-200">
             <span>{error}</span>
             <button
@@ -1327,7 +1395,15 @@ export function App() {
         )}
 
         {/* Visning 2: Oversikt eller egendefinert visning */}
-        {activeView && (
+        {activeView?.locked && (
+          <ViewUnlock
+            key={activeView.id}
+            id={activeView.id}
+            name={activeView.isDefaultOverview ? t.navOverview : activeView.name}
+            onOpened={(cards) => setOpened({ id: activeView.id, cards })}
+          />
+        )}
+        {activeView && !activeView.locked && (
           <>
             {activeView.cards.length === 0 ? (
               <div className="glass-card rounded-2xl p-10 text-center flex flex-col items-center gap-3">
@@ -1381,7 +1457,20 @@ export function App() {
         )}
       </div>
 
+      {offlineSince && <PanelOffline since={offlineSince} />}
+      {dimmed && !clock && <div aria-hidden className="fixed inset-0 z-[800] bg-black/60 pointer-events-none" />}
+      {clock && panel && <PanelClock now={now} night={isNight(panel.nightFrom, panel.nightTo, now)} onWake={wake} />}
+
       {/* Modaler */}
+      {pinOpen && canLock && activeView && (
+        <ViewPinDialog
+          id={activeView.id}
+          name={activeView.isDefaultOverview ? t.navOverview : activeView.name}
+          locked={locks.includes(activeView.id)}
+          onClose={() => setPinOpen(false)}
+          onSaved={(locked) => setLocks((ids) => [...ids.filter((id) => id !== activeView.id), ...(locked ? [activeView.id] : [])])}
+        />
+      )}
       <ConnectionModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}

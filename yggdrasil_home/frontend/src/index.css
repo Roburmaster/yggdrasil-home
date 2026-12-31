@@ -134,3 +134,21 @@
 @media (prefers-reduced-motion: reduce) {
   .showcase-bar, .showcase-pulse, .showcase-rise { animation: none; }
 }
+
+/* Pull-down menu on wall tablets */
+@keyframes panelMenuIn {
+  from {
+    transform: translateY(-40%);
+    opacity: 0;
+  }
+}
+
+.panel-menu {
+  animation: panelMenuIn 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-menu {
+    animation: none;
+  }
+}

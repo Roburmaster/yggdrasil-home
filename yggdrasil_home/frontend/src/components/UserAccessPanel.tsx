@@ -8,7 +8,7 @@ function toggled<T>(list: T[], item: T) {
   return list.includes(item) ? list.filter(other => other !== item) : [...list, item]
 }
 
-function Choice({ label, checked, disabled, onChange }: {
+export function Choice({ label, checked, disabled, onChange }: {
   label: string
   checked: boolean
   disabled?: boolean
@@ -22,12 +22,15 @@ function Choice({ label, checked, disabled, onChange }: {
   )
 }
 
-export function UserAccessPanel({ views }: { views: DashboardViewConfig[] }) {
+export type SaveResult = 'idle' | 'busy' | 'done' | 'conflict' | 'failed'
+
+/** Which views, modules and controls someone with limited access gets. */
+export function AccessFields({ views, value, onChange: change }: {
+  views: DashboardViewConfig[]
+  value: UserAccess
+  onChange: (next: Partial<UserAccess>) => void
+}) {
   const { t } = useLanguage()
-  const [saved, setSaved] = useState<UserAccess>(() => shared.userAccess ?? DEFAULT_USER_ACCESS)
-  const [draft, setDraft] = useState<UserAccess | null>(null)
-  const [result, setResult] = useState<'idle' | 'busy' | 'done' | 'conflict' | 'failed'>('idle')
-  const value = draft ?? saved
   const visibleViews = views.filter(view => !value.hiddenViews.includes(view.id))
   const moduleNames = {
     floorplan: t.navFloorplan,
@@ -38,31 +41,8 @@ export function UserAccessPanel({ views }: { views: DashboardViewConfig[] }) {
     activity: t.activityLog.tab,
   }
 
-  const change = (next: Partial<UserAccess>) => {
-    setDraft({ ...value, ...next })
-    setResult('idle')
-  }
-
-  const save = async () => {
-    // Forget deleted views.
-    const next = { ...value, hiddenViews: value.hiddenViews.filter(id => views.some(view => view.id === id)) }
-    setResult('busy')
-    try {
-      await saveUserAccess(next)
-      setSaved(next)
-      setDraft(null)
-      setResult('done')
-    } catch (error) {
-      setResult(error instanceof Error && error.message === '409' ? 'conflict' : 'failed')
-    }
-  }
-
   return (
-    <details className="rounded-xl border border-slate-700 p-3 text-xs text-slate-200">
-      <summary className="cursor-pointer font-semibold text-cyan-300">{t.userAccess.title}</summary>
-      <p className="my-3 text-slate-400 leading-relaxed">{t.userAccess.help}</p>
-
-      <fieldset disabled={result === 'busy'} className="space-y-3">
+    <>
         <div role="group" aria-label={t.userAccess.views}>
           <h4 className="font-semibold text-slate-300">{t.userAccess.views}</h4>
           {views.map(view => {
@@ -108,27 +88,76 @@ export function UserAccessPanel({ views }: { views: DashboardViewConfig[] }) {
           </div>
           <p className="text-[11px] text-slate-400">{t.userAccess.never}</p>
         </div>
+    </>
+  )
+}
 
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            disabled={!draft}
-            onClick={() => void save()}
-            className="bg-cyan-400 text-slate-950 font-semibold rounded-lg px-3 py-2 cursor-pointer disabled:opacity-40"
-          >
-            {t.userAccess.save}
+export function SaveRow({ changed, result, savedText, onSave, onCancel }: {
+  changed: boolean
+  result: SaveResult
+  savedText?: string
+  onSave: () => void
+  onCancel: () => void
+}) {
+  const { t } = useLanguage()
+  return (
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          disabled={!changed}
+          onClick={onSave}
+          className="bg-cyan-400 text-slate-950 font-semibold rounded-lg px-3 py-2 cursor-pointer disabled:opacity-40"
+        >
+          {t.userAccess.save}
+        </button>
+        {changed && (
+          <button type="button" className="cursor-pointer" onClick={onCancel}>
+            {t.cancel}
           </button>
-          {draft && (
-            <button type="button" className="cursor-pointer" onClick={() => { setDraft(null); setResult('idle') }}>
-              {t.cancel}
-            </button>
-          )}
-          <span role="status" className={result === 'done' ? 'text-emerald-300' : 'text-amber-300'}>
-            {result === 'done' && t.userAccess.saved}
-            {result === 'conflict' && t.userAccess.conflict}
-            {result === 'failed' && t.userAccess.failed}
-          </span>
-        </div>
+        )}
+        <span role="status" className={result === 'done' ? 'text-emerald-300' : 'text-amber-300'}>
+          {result === 'done' && (savedText ?? t.userAccess.saved)}
+          {result === 'conflict' && t.userAccess.conflict}
+          {result === 'failed' && t.userAccess.failed}
+        </span>
+      </div>
+  )
+}
+
+export function UserAccessPanel({ views }: { views: DashboardViewConfig[] }) {
+  const { t } = useLanguage()
+  const [saved, setSaved] = useState<UserAccess>(() => shared.userAccess ?? DEFAULT_USER_ACCESS)
+  const [draft, setDraft] = useState<UserAccess | null>(null)
+  const [result, setResult] = useState<SaveResult>('idle')
+  const value = draft ?? saved
+
+  const change = (next: Partial<UserAccess>) => {
+    setDraft({ ...value, ...next })
+    setResult('idle')
+  }
+
+  const save = async () => {
+    // Forget deleted views.
+    const next = { ...value, hiddenViews: value.hiddenViews.filter(id => views.some(view => view.id === id)) }
+    setResult('busy')
+    try {
+      await saveUserAccess(next)
+      setSaved(next)
+      setDraft(null)
+      setResult('done')
+    } catch (error) {
+      setResult(error instanceof Error && error.message === '409' ? 'conflict' : 'failed')
+    }
+  }
+
+  return (
+    <details className="rounded-xl border border-slate-700 p-3 text-xs text-slate-200">
+      <summary className="cursor-pointer font-semibold text-cyan-300">{t.userAccess.title}</summary>
+      <p className="my-3 text-slate-400 leading-relaxed">{t.userAccess.help}</p>
+
+      <fieldset disabled={result === 'busy'} className="space-y-3">
+        <AccessFields views={views} value={value} onChange={change} />
+        <SaveRow changed={Boolean(draft)} result={result} onSave={() => void save()} onCancel={() => { setDraft(null); setResult('idle') }} />
       </fieldset>
     </details>
   )

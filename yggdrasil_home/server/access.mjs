@@ -89,5 +89,5 @@ export function createAccess(supervised, isAdmin = async () => false, devices) {
     return useCode(code) ? devices.add(name) : null
   }
 
-  return { authorized, undecided, identify, fromIngress, trusted, sameOrigin, issue, redeem, redeemDevice, clearSessions }
+  return { sessionKey, authorized, undecided, identify, fromIngress, trusted, sameOrigin, issue, redeem, redeemDevice, clearSessions }
 }

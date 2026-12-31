@@ -16,6 +16,44 @@ export type UserLimits = Pick<UserAccess, 'hiddenModules' | 'controls'>
 
 export const DEFAULT_USER_ACCESS: UserAccess = { hiddenModules: [], hiddenViews: [], controls: [...USER_CONTROLS] }
 
+/** How a paired tablet behaves on the wall. */
+export interface PanelOptions {
+  /** The view to return to, or '' to stay. */
+  startView: string
+  /** Minutes without touch before the start view and the clock. 0 is never. */
+  idleMinutes: number
+  clock: boolean
+  /** HH:MM. The page is dimmed in between. Both are empty when this is off. */
+  nightFrom: string
+  nightTo: string
+}
+
+export type TabletProfile = UserAccess & PanelOptions
+
+/** One profile for all tablets, and optionally one per named device (by device id). */
+export interface TabletAccess {
+  shared: TabletProfile
+  devices: Record<string, TabletProfile>
+}
+
+/** The same as on the server. */
+export const DEFAULT_TABLET_PROFILE: TabletProfile = {
+  hiddenModules: ['load', 'vanaheim', 'heimdall', 'activity'],
+  hiddenViews: [],
+  controls: [...USER_CONTROLS],
+  startView: '',
+  idleMinutes: 5,
+  clock: false,
+  nightFrom: '',
+  nightTo: '',
+}
+
+export function isNight(from: string, to: string, now: Date) {
+  if (!from || !to || from === to) return false
+  const time = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0')
+  return from < to ? time >= from && time < to : time >= from || time < to
+}
+
 const CONTROL_BY_DOMAIN: Record<string, UserControl> = {
   light: 'light',
   switch: 'switch',

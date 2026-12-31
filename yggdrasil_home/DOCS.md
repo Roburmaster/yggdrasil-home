@@ -96,7 +96,7 @@ A wall panel app uses the same API as the dashboard, over HTTPS on the tablet po
 
 Paired tablets, and Home Assistant users who are not administrators, have limited access:
 
-- **Read:** entity states, area/device/entity registries, history, statistics, logbook and automation traces.
+- **Read:** entity states, area/device/entity registries, history and statistics. Logbook, automation traces and saved Blueprints only when a module that uses them is turned on for that client.
 - **Control:** turn on/off/toggle for `light`, `switch`, `fan`, `input_boolean` and `humidifier`, temperature and HVAC mode for `climate`, and open/close/stop/position for `cover`, only for entities used in the project's bindings, layout or floorplan. Locks, alarm panels and other services are never available with limited access.
 - **Read-only project:** layout, floorplan, bindings and Blueprints (`Vanaheim`) graphs can only be changed by an administrator through Ingress. The language can still be changed.
 - **Not available:** backups, deployment, archive, tablet pairing and certificate download.
@@ -111,6 +111,24 @@ Open **HA Setup → Access for regular users** as an administrator to narrow wha
 Changes to device control apply at once. Menus update when the user reloads the page. Hiding a view removes it from Yggdrasil Home for these users. It does not hide its entities elsewhere in Home Assistant.
 
 The server asks Home Assistant for the user's role. If the role cannot be confirmed, access is limited. After changing a user's role, reload the page. A role change can take up to 30 seconds to apply, and pages that are already open keep their old access until they reload.
+
+#### Access and behavior on tablets
+
+Open **HA Setup → Access and behavior on tablets** as an administrator. The choices apply to all paired devices. Select a named device and turn on **Separate choices for this tablet** to give it its own.
+
+- **Views, modules and devices** work as for regular users. Smart load control, Blueprints, System Health and the Activity log are off until you turn them on. Tablets never have HA Setup, backups or device pairing.
+- **Start view** is shown when the page loads and after the chosen time without touch. The clock starts at the same time if it is on.
+- **Dim the screen** darkens the page between two times of day. A touch makes it bright for half a minute. This does not change the backlight, which the tablet or a wall panel app controls.
+
+The menu on a tablet is a small tab at the top of the screen. Tap it or pull it down. A tablet loads the page again within half a minute when the dashboard, its access, a PIN or the add-on version changes.
+
+#### Lock a view with a PIN
+
+Open the view as an administrator, choose **PIN** and enter four digits. Paired tablets and regular users must enter them to open the view, while administrators see it without. The view locks again when it is left, when the page reloads, or after two minutes without touch. After five wrong attempts the device must wait one minute, then two, up to an hour.
+
+Until the view is opened, the server withholds its cards and refuses to control devices that are only on that view. Devices that are also on another view, in the floorplan or among the chosen sensors can still be controlled there. The PIN keeps family and guests out of a view. It is not protection against someone who can use the tablet's connection directly, because limited clients can read entity states from Home Assistant.
+
+PINs are stored as salted hashes in `/data/view-locks.json`. If that file is damaged, no tablet or regular user can see the dashboard until it is restored or the dashboard is reset. Project snapshots do not contain PINs. Home Assistant backups do.
 
 To sign out every paired device at once, open **HA Setup** through Ingress and choose **Disconnect all tablets**. Live connections close immediately.
 
