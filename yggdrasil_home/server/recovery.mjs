@@ -1,4 +1,4 @@
-import { createStorage } from './storage.mjs'
+import { createStorage, EARLIER_POWER_LIMIT } from './storage.mjs'
 import { createVanaheimStorage } from './vanaheimStorage.mjs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -49,7 +49,7 @@ export function createRecovery(root, storage, graphs, history, now = Date.now) {
         return
       }
       const state = await storage.read()
-      const fields = Object.fromEntries(['floorplan','layout','bindings','lang','userAccess','tabletAccess']
+      const fields = Object.fromEntries(['floorplan','layout','bindings','lang','userAccess','tabletAccess','powerLimit']
         .filter(k => Object.hasOwn(state,k)).map(k => [k,state[k]]))
       const documents = []
       for (const { id } of await graphs.list()) {
@@ -98,12 +98,13 @@ export function createRecovery(root, storage, graphs, history, now = Date.now) {
     }
     // Fail closed if live storage or graphs are currently unreadable/corrupt, then take a pre-restore safety snapshot.
     await graphs.verify()
-    const { userAccess, tabletAccess } = await storage.read()
+    const { userAccess, tabletAccess, powerLimit = EARLIER_POWER_LIMIT } = await storage.read()
     const safetySnapshot = await save('restore')
     const { fields: snapshotFields = {}, graphs: restoredGraphs = [] } = envelope.data
     // Older snapshots have no access choices. Keep the current ones so that a
     // restore never silently gives users or tablets more access.
     const fields = { ...(userAccess && { userAccess }), ...(tabletAccess && { tabletAccess }), ...snapshotFields }
+    if (Object.keys(fields).length) fields.powerLimit ??= powerLimit
     await storage.reset()
     if (Object.keys(fields).length) {
       const revisions = Object.fromEntries(Object.keys(fields).map(k => [k, null]))
@@ -148,8 +149,10 @@ export async function recoverProject(envelope, parent) {
     const storage = createStorage(path.join(target, 'yggdrasil-state.json'))
     const store = createVanaheimStorage(path.join(target, 'vanaheim'))
     if (Object.keys(fields).length) {
-      const revisions = Object.fromEntries(Object.keys(fields).map(k => [k, null]))
-      if (!(await storage.write({ ...fields, revisions })).ok) throw Error('Invalid dashboard')
+      // Snapshots without a power limit are from before it could be chosen.
+      const all = { powerLimit: EARLIER_POWER_LIMIT, ...fields }
+      const revisions = Object.fromEntries(Object.keys(all).map(k => [k, null]))
+      if (!(await storage.write({ ...all, revisions })).ok) throw Error('Invalid dashboard')
       await storage.read()
     }
     for (const graph of graphs) {

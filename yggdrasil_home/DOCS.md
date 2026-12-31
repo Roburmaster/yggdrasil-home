@@ -158,6 +158,12 @@ In live mode, open **HA Setup → Select sensors and controls**. Choose the main
 
 Reload to see another device's changes. If two devices edit the same section, the first save wins. Download the local copy before reloading and reapply any missing edits. Keep the download private. If storage cannot be read, stop the add-on, preserve the original state file and restore a known-good backup before restarting. To start over intentionally, use **HA Setup → Reset to fresh install** from Home Assistant (Ingress), which clears shared state, local browser settings, and active tablet sessions.
 
+### Power limit
+
+Open **HA Setup → Power limit** and choose the limit for your home, for example the top of the capacity tier you want to stay in: 2, 5, 10, 15 or 20 kW, another number from 1 to 100, or no limit. Gauges, colors, the history chart, the hourly forecast and the capacity tariff card follow it on every device. New installations start without a limit. Installations from before v0.1.3-alpha.10 keep 5 kW until you choose something else.
+
+The hourly target is 0.1 kWh below the limit, and the cut and reset levels follow it in the same proportion as before (4.6, 4.4 and 3.3 kWh for 5 kW). They are also the starting values of the Home Assistant package and of the load control wizard. The choice does not change automations that are already in Home Assistant.
+
 ## Electricity audit
 
 Open **Elhub · Usage audit** on the dashboard capacity card. Choose a consumption CSV from [Elhub](https://elhub.no/artikler/veiledning-til-mine-strommalere) or a value-only XLSX export with a **Time** sheet, text timestamps and a consumption column. The upload limit is 8 MB. Files are parsed locally in this tab. Clear the import before handing the screen to another person. Downloaded reports contain private usage history.
@@ -168,7 +174,7 @@ Open **Elhub · Usage audit** on the dashboard capacity card. Choose a consumpti
 
 CSV supports semicolon, comma and tab separators, decimal commas in quoted or semicolon-separated values, and Wh or kWh (assumed when unspecified). Example headers are Fra, Til and Forbruk (kWh). Use timestamps such as 2025-01-01 00:00 or 01.01.2025 00:00. Supply explicit offsets for repeated autumn hours. Ambiguous or nonexistent local times are skipped with a warning. Duplicate intervals and mixed metering point IDs in a recognized ID column are rejected.
 
-The report applies [Elvia residential tiers 1–5](https://www.elvia.no/nettleie/alt-om-nettleiepriser/nettleie-pris/) to every selected month as a comparison. A three-day average of exactly 5.00 kW starts tier 3. The separate dashboard budget is 4.9 kWh per clock hour. Existing HA automations and cut thresholds remain unchanged. Check historical tariffs independently. The report does not calculate invoice charges or synchronize imported data to a server.
+The report applies [Elvia residential tiers 1–5](https://www.elvia.no/nettleie/alt-om-nettleiepriser/nettleie-pris/) to every selected month as a comparison. A three-day average of exactly 5.00 kW starts tier 3. The separate dashboard target per clock hour is 0.1 kWh below the [power limit](#power-limit) you choose. Existing HA automations and cut thresholds remain unchanged. Check historical tariffs independently. The report does not calculate invoice charges or synchronize imported data to a server.
 
 ## Backup (`Mímir`)
 

@@ -1,5 +1,6 @@
 import { resetToFreshInstall, type TabletStatus } from '../services/serverSync'
 import { BindingPicker } from './BindingPicker'
+import { PowerLimitPanel } from './PowerLimitPanel'
 import { TabletSetup } from './TabletSetup'
 import { TabletAccessPanel } from './TabletAccessPanel'
 import { UserAccessPanel } from './UserAccessPanel'
@@ -22,6 +23,9 @@ interface ConnectionModalProps {
   views: DashboardViewConfig[]
   tablet?: TabletStatus
   onUpdateBindings: (next: EntityBindings) => void
+  limitKw: number | null
+  /** Missing for those who may not change the project. */
+  onUpdateLimit?: (limitKw: number | null) => void
   onReopenSetup?: () => void
   status: ConnectionStatus
   error: string | null
@@ -45,6 +49,8 @@ export function ConnectionModal({
   views,
   tablet,
   onUpdateBindings,
+  limitKw,
+  onUpdateLimit,
   onReopenSetup,
   status,
   error,
@@ -221,6 +227,7 @@ export function ConnectionModal({
               <span>→</span>
             </button>
           )}
+          {onUpdateLimit && <PowerLimitPanel limitKw={limitKw} onChange={onUpdateLimit} />}
           {canReset && <UserAccessPanel views={views} />}
           {canPair && <TabletAccessPanel views={views} />}
           {tablet && <TabletSetup tablet={tablet} canPair={canPair} states={states} />}

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Check, Code2, Copy, Download, GripVertical, ShieldAlert, X, Zap } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
-import { EFFEKTVAKT_RULES, type EntityBindings } from '../config/haEntities'
+import type { EntityBindings } from '../config/haEntities'
+import { EARLIER_LIMIT_KW, powerGoals, usePowerGoals } from '../config/powerLimit'
 import {
   climate,
   deadline,
@@ -55,11 +56,13 @@ function save(yamlText: string) {
 export default function LoadWizard({ open, close, states, bindings, now, demo, connected, load }: Props) {
   const { t, locale } = useLanguage()
   const h = t.loadControl
+  // The plan needs a limit. Without one, this is only where the person starts.
+  const goals = usePowerGoals() ?? powerGoals(EARLIER_LIMIT_KW)!
   const modal = useRef<HTMLDialogElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const [step, setStep] = useState(0)
   const [plan, setPlan] = useState<Plan>(() => ({
-    limit: EFFEKTVAKT_RULES.targetTierLimitKw, power: bindings.totalPower, energy: bindings.hourlyEnergyKwh, loads: [],
+    limit: goals.targetKwh, power: bindings.totalPower, energy: bindings.hourlyEnergyKwh, loads: [],
   }))
   const [sample, setSample] = useState(5.5)
   const [confirmed, setConfirmed] = useState(false)

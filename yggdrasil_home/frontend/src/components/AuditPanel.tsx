@@ -3,12 +3,11 @@ import { useLanguage } from '../i18n/LanguageContext'
 import type { HourlyStatEntry } from '../types/ha'
 import { auditMonth, clock } from '../utils/energyAudit.mjs'
 import { listMonths, parseTable, readTable, type Table } from '../utils/elhub'
-import { EFFEKTVAKT_RULES } from '../config/haEntities'
+import { usePowerGoals } from '../config/powerLimit'
 
 export type LoadHours = (from: number, until: number) => Promise<{ rows: HourlyStatEntry[]; estimated: boolean } | null>
 type Report = ReturnType<typeof auditMonth>
 const button = 'rounded-lg border border-cyan-400/30 bg-cyan-400/10 text-cyan-200 px-3 py-2 hover:bg-cyan-400/20 disabled:opacity-50'
-const target = EFFEKTVAKT_RULES.targetTierLimitKw
 
 export function AuditPanel({ load }: { load: LoadHours }) {
   const { t, locale } = useLanguage()
@@ -125,6 +124,7 @@ export function AuditPanel({ load }: { load: LoadHours }) {
 const Results = memo(function Results({ report, estimated, locale, excel, skipped }: { excel: boolean; skipped: number; report: Report; estimated: boolean; locale: string }) {
   const { t } = useLanguage()
   const a = t.audit
+  const target = usePowerGoals()?.targetKwh ?? null
   const [onlyDiff, setOnlyDiff] = useState(false)
   const { local, reference, rows, month } = report
   const fmt = (n: number | null) => n === null ? '—' : n.toLocaleString(locale, { maximumFractionDigits: 6 })
@@ -134,7 +134,7 @@ const Results = memo(function Results({ report, estimated, locale, excel, skippe
   const difference = matched.length ? matched.reduce((s,r) => s + (delta(r) ?? 0), 0) : null
   const imported = excel ? a.workbook : 'Elhub'
   const source = estimated ? a.hybrid : a.local
-  const above = (key: 'own' | 'reference') => rows.filter(r => (r[key].units ?? 0) > target * 1e6).length
+  const above = (key: 'own' | 'reference') => target === null ? null : rows.filter(r => (r[key].units ?? 0) > target * 1e6).length
   function download(json: boolean) {
     const data = json ? JSON.stringify({ month, tariff: report.tariff, thresholdsKw: report.thresholdsKw,
       targetKwh: target, skippedRows: skipped, format: excel ? 'xlsx' : 'csv', local, reference, matchedHours: matched.length, deltaKwh: difference,
@@ -148,13 +148,13 @@ const Results = memo(function Results({ report, estimated, locale, excel, skippe
   }
   return <section className="space-y-3 mt-4 tabular-nums">
     <h3 className="font-semibold text-lg">{month} · {a.paired} {matched.length}/{rows.length}</h3>
-    <p className="text-xs text-slate-400">{a.rule}</p>
+    <p className="text-xs text-slate-400">{a.rule}{target !== null && ' ' + a.target(fmt(target))}</p>
     <div className="grid sm:grid-cols-2 gap-3">
       {([local, reference]).map((s,i) => <article key={i} className="rounded-xl bg-slate-900 p-3 space-y-1">
         <h4 className="font-bold text-cyan-300">{i ? imported : source} · {s.tier ? t.tierPrefix + ' ' + s.tier : s.averageKw === null ? '—' : a.limit}
           {s.provisional && ' · ' + a.provisional}</h4>
         <div>{a.total} · {s.missingHours === rows.length ? a.gap : fmt(s.availableKwh) + ' kWh'}</div>
-        <div>{a.above} · {s.missingHours === rows.length ? '—' : above(i ? 'reference' : 'own')}</div>
+        {target !== null && <div>{a.above(fmt(target))} · {s.missingHours === rows.length ? '—' : above(i ? 'reference' : 'own')}</div>}
         <div className="text-xs text-slate-400">{a.missing} · {s.missingHours} / {a.estimate} · {s.estimatedHours}</div>
         <div className="pt-2">{a.peaks} · {fmt(s.averageKw)} kW</div>
         {s.peaks.map(p => <div className="text-xs" key={p.startUtc}>{clock.format(Date.parse(p.startUtc))} · {fmt(p.kwh)} kWh</div>)}

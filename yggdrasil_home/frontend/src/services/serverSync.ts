@@ -83,6 +83,8 @@ interface SharedServerState {
   ratatosk?: unknown
   userAccess?: UserAccess
   tabletAccess?: TabletAccess
+  /** Missing in installations from before it could be chosen. */
+  powerLimit?: { limitKw: number | null }
 }
 
 type Key = keyof SharedServerState

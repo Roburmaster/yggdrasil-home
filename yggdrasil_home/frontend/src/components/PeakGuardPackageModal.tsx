@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Copy, Download, FileCode2, ShieldCheck, X } from 'lucide-react'
 import { EFFEKTVAKT_RULES, type EntityBindings } from '../config/haEntities'
+import { EARLIER_LIMIT_KW, powerGoals, usePowerGoals } from '../config/powerLimit'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { HAEntityState } from '../types/ha'
 import { generatePeakGuardHaPackage } from '../utils/haPackageExport'
@@ -20,15 +21,19 @@ export function PeakGuardPackageModal({
 }: PeakGuardPackageModalProps) {
   const { t } = useLanguage()
 
+  // The package needs limits. Without a chosen one, this is only where the person starts.
+  const chosen = usePowerGoals()
+  const goals = useMemo(() => chosen ?? powerGoals(EARLIER_LIMIT_KW)!, [chosen])
+
   const [powerEntityId, setPowerEntityId] = useState('')
   const [climateEntityId, setClimateEntityId] = useState('')
   const [includeEnergyHelpers, setIncludeEnergyHelpers] = useState(true)
   const [hourlyEnergyEntityId, setHourlyEnergyEntityId] = useState('')
   const [hourlyForecastEntityId, setHourlyForecastEntityId] = useState('')
   const [notifyService, setNotifyService] = useState('')
-  const [cutForecastKwh, setCutForecastKwh] = useState<number>(EFFEKTVAKT_RULES.cutForecastKwh)
-  const [cutHourlyKwh, setCutHourlyKwh] = useState<number>(EFFEKTVAKT_RULES.cutHourlyKwh)
-  const [resetForecastKwh, setResetForecastKwh] = useState<number>(EFFEKTVAKT_RULES.resetForecastKwh)
+  const [cutForecastKwh, setCutForecastKwh] = useState<number>(goals.cutForecastKwh)
+  const [cutHourlyKwh, setCutHourlyKwh] = useState<number>(goals.cutHourlyKwh)
+  const [resetForecastKwh, setResetForecastKwh] = useState<number>(goals.resetForecastKwh)
   const [cutTargetTempC, setCutTargetTempC] = useState<number>(EFFEKTVAKT_RULES.cutTargetTempC)
   const [copied, setCopied] = useState(false)
 
@@ -41,12 +46,12 @@ export function PeakGuardPackageModal({
     setHourlyEnergyEntityId(bindings.hourlyEnergyKwh || 'sensor.yggdrasil_energy_hourly')
     setHourlyForecastEntityId(bindings.hourlyForecastKwh || 'sensor.yggdrasil_hourly_forecast')
     setNotifyService('')
-    setCutForecastKwh(EFFEKTVAKT_RULES.cutForecastKwh)
-    setCutHourlyKwh(EFFEKTVAKT_RULES.cutHourlyKwh)
-    setResetForecastKwh(EFFEKTVAKT_RULES.resetForecastKwh)
+    setCutForecastKwh(goals.cutForecastKwh)
+    setCutHourlyKwh(goals.cutHourlyKwh)
+    setResetForecastKwh(goals.resetForecastKwh)
     setCutTargetTempC(EFFEKTVAKT_RULES.cutTargetTempC)
     setCopied(false)
-  }, [open, bindings])
+  }, [open, bindings, goals])
 
   const powerOptions = useMemo(
     () =>

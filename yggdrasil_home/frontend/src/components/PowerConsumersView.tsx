@@ -1,4 +1,4 @@
-import { EFFEKTVAKT_RULES } from '../config/haEntities'
+import { usePowerGoals } from '../config/powerLimit'
 import { useMemo, useState } from 'react'
 import {
   Activity,
@@ -51,6 +51,7 @@ export function PowerConsumersView({
   onCallService,
 }: PowerConsumersViewProps) {
   const { t, locale } = useLanguage()
+  const goals = usePowerGoals()
   const [selectedSliceId, setSelectedSliceId] = useState<string | null>(null)
   const [simulatedOffIds, setSimulatedOffIds] = useState<Set<string>>(() => new Set())
 
@@ -458,7 +459,7 @@ export function PowerConsumersView({
               </div>
               <div>
                 <h3 className="text-sm font-semibold text-white">{t.whatIfTitle}</h3>
-                <p className="text-xs text-slate-400">{t.whatIfSub}</p>
+                <p className="text-xs text-slate-400">{t.whatIfSub(goals && formatNumberNb(goals.targetKwh, 1, locale))}</p>
               </div>
             </div>
             {simulatedOffIds.size > 0 && (
@@ -517,9 +518,9 @@ export function PowerConsumersView({
               <div className="text-[10px] uppercase tracking-wider text-slate-400">{t.simulatedForecast}</div>
               <div
                 className={`text-xl font-bold tabular-nums mt-0.5 ${
-                  (simulatedForecastKwh ?? 0) > EFFEKTVAKT_RULES.targetTierLimitKw
+                  goals && (simulatedForecastKwh ?? 0) > goals.targetKwh
                     ? 'text-rose-400'
-                    : (simulatedForecastKwh ?? 0) > 4.6
+                    : goals && (simulatedForecastKwh ?? 0) > goals.cutForecastKwh
                       ? 'text-amber-300'
                       : 'text-emerald-400'
                 }`}

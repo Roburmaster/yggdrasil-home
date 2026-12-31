@@ -33,7 +33,8 @@ export interface ElviaMonthlySummary {
   tierLabel: string
   price2027Nok: number | null
   distinctDaysWithData: number
-  daysAbove5Kw: number
+  /** Null when no limit is chosen. */
+  daysAboveLimit: number | null
   targetMarginKw: number | null
   source: 'ha_statistics' | 'hybrid_engine' | 'demo' | 'insufficient_data'
 }

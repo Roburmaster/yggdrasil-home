@@ -1,5 +1,6 @@
 import { clock } from '../utils/energyAudit.mjs'
-import { CAPACITY_TIERS, EFFEKTVAKT_RULES } from '../config/haEntities'
+import { CAPACITY_TIERS } from '../config/haEntities'
+import { EARLIER_LIMIT_KW, powerGoals, type PowerGoals } from '../config/powerLimit'
 import type { ElviaMonthlySummary, ElviaPeakHour, HourlyStatEntry } from '../types/ha'
 
 const MONTHS_NB = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des']
@@ -32,7 +33,8 @@ export function getElviaTier(avgKw: number) {
 export function computeElviaMonthlySummary(
   hourlyEntries: HourlyStatEntry[],
   currentHourKwh: number | null,
-  source: 'ha_statistics' | 'hybrid_engine' | 'demo'
+  source: 'ha_statistics' | 'hybrid_engine' | 'demo',
+  goals: PowerGoals | null = powerGoals(EARLIER_LIMIT_KW)
 ): ElviaMonthlySummary {
   const now = new Date()
   const currentHourStartMs = Math.floor(now.getTime() / 3600000) * 3600000
@@ -75,7 +77,7 @@ export function computeElviaMonthlySummary(
 
   const allDayPeaks = Array.from(bestByDate.values()).sort((a, b) => b.kwh - a.kwh)
   const top3 = allDayPeaks.slice(0, 3)
-  const daysAbove5Kw = allDayPeaks.filter((p) => p.kwh >= 5).length
+  const daysAboveLimit = goals ? allDayPeaks.filter((p) => p.kwh >= goals.limitKw).length : null
 
   if (top3.length === 0) {
     return {
@@ -85,7 +87,7 @@ export function computeElviaMonthlySummary(
       tierLabel: 'Ingen månedshistorikk ennå',
       price2027Nok: null,
       distinctDaysWithData: 0,
-      daysAbove5Kw: 0,
+      daysAboveLimit: goals ? 0 : null,
       targetMarginKw: null,
       source: 'insufficient_data',
     }
@@ -101,8 +103,8 @@ export function computeElviaMonthlySummary(
     tierLabel: tierObj?.label ?? '',
     price2027Nok: tierObj?.price2027Nok ?? null,
     distinctDaysWithData: allDayPeaks.length,
-    daysAbove5Kw,
-    targetMarginKw: EFFEKTVAKT_RULES.targetTierLimitKw - averageKw,
+    daysAboveLimit,
+    targetMarginKw: goals ? goals.targetKwh - averageKw : null,
     source,
   }
 }
@@ -114,7 +116,7 @@ export function computeElviaMonthlySummary(
 export function computeRemainingPowerBudgetW(
   spentThisHourKwh: number,
   now: Date,
-  limitKwh = EFFEKTVAKT_RULES.targetTierLimitKw
+  limitKwh: number
 ): number | null {
   const elapsedSec = now.getMinutes() * 60 + now.getSeconds()
   const remSec = 3600 - elapsedSec

@@ -5,7 +5,7 @@ import { createLanLookup } from './lanAddress.mjs'
 import { createAccess } from './access.mjs'
 import { createDevices, deviceName } from './devices.mjs'
 import { createAdminLookup } from './haUsers.mjs'
-import { createStorage } from './storage.mjs'
+import { createStorage, NO_POWER_LIMIT } from './storage.mjs'
 import { createVanaheimStorage, isValidGraphId } from './vanaheimStorage.mjs'
 import { createVanaheimDeployer } from './vanaheimDeploy.mjs'
 import { createEnergyEngine, createHaEnergyCollector } from './energyEngine.mjs'
@@ -27,7 +27,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DATA_DIR = process.env.DATA_DIR ?? path.resolve(__dirname, '..', 'data')
 const STATE_FILE = path.join(DATA_DIR, 'yggdrasil-state.json')
 const ENERGY_FILE = path.join(DATA_DIR, 'yggdrasil-energy.json')
-const RELEASE = { version: '0.1.3-alpha.9' } // kept in step by release.ps1
+const RELEASE = { version: '0.1.3-alpha.10' } // kept in step by release.ps1
 const MAX_BODY_BYTES = 16 * 1024 * 1024 // 16 MB (støtter opplastede plantegningsbilder)
 const MAX_PAIR_BODY_BYTES = 4096 // pairing is unauthenticated: keep it tiny
 const MAX_WS_CLIENT_PAYLOAD = 256 * 1024
@@ -223,9 +223,9 @@ function limitedProject(req, state) {
 // Changes when the page should load again: another project, other access, other PINs or
 // another version of the add-on. The language is left out, because tablets may change it.
 function projectRevision(state) {
-  const { layout, floorplan, bindings, userAccess: users, tabletAccess } = state.revisions
+  const { layout, floorplan, bindings, userAccess: users, tabletAccess, powerLimit } = state.revisions
   return createHash('sha256')
-    .update(JSON.stringify([RELEASE.version, layout, floorplan, bindings, users, tabletAccess, viewLocks.revision()]))
+    .update(JSON.stringify([RELEASE.version, layout, floorplan, bindings, users, tabletAccess, powerLimit, viewLocks.revision()]))
     .digest('hex')
 }
 
@@ -650,6 +650,7 @@ async function handleRequest(req, res) {
     try {
       if (req.method === 'GET') {
         const state = await storage.read()
+        if (state.updatedAt === null) state.powerLimit = NO_POWER_LIMIT
         // A page that loads again starts with every view locked.
         if (readOnly(req)) viewLocks.close(lockClient(req))
         sendJson(res, 200, readOnly(req) ? limitedProject(req, state) : state)

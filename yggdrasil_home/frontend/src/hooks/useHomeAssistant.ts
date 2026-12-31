@@ -8,6 +8,7 @@ import {
 } from '../config/haEntities'
 import { createDemoMonthlyStats, createDemoForecast, createDemoPowerHistory, createDemoSensorHistory, createInitialDemoStates } from '../services/demoData'
 import { computeElviaMonthlySummary } from '../services/elvia'
+import { EARLIER_LIMIT_KW, powerGoals, storedLimit } from '../config/powerLimit'
 import { fetchEnergySnapshot, pushEnergySample, resetEnergyEngine } from '../services/energyApi'
 import { HAWebSocketClient } from '../services/haWebSocket'
 import {
@@ -121,6 +122,18 @@ export function useHomeAssistant(historyHours: number) {
     config.mode === 'demo' ? DEMO_ENTITY_BINDINGS : liveBindings
 
   const configured = useRef(Boolean(shared.bindings) || Object.values(liveBindings).some(Boolean))
+  const [storedLimitKw, setStoredLimitKw] = useState(() => storedLimit(shared.powerLimit))
+  const [limitChosen, setLimitChosen] = useState(false)
+  const updatePowerLimit = useCallback((limitKw: number | null) => {
+    setLimitChosen(true)
+    setStoredLimitKw(limitKw)
+    saveShared('powerLimit', { limitKw })
+  }, [])
+  // The demo shows an example until a limit is chosen.
+  const goals = useMemo(
+    () => powerGoals(storedLimitKw ?? (config.mode === 'demo' && !limitChosen ? EARLIER_LIMIT_KW : null)),
+    [storedLimitKw, config.mode, limitChosen]
+  )
   const updateBindings = useCallback((next: EntityBindings) => {
     configured.current = true
     liveBindingsRef.current = next
@@ -716,20 +729,21 @@ export function useHomeAssistant(historyHours: number) {
 
   const capacitySummary = useMemo(() => {
     if (config.mode === 'demo') {
-      return computeElviaMonthlySummary(monthlyStats, effectiveHourlyEnergyKwh, 'demo')
+      return computeElviaMonthlySummary(monthlyStats, effectiveHourlyEnergyKwh, 'demo', goals)
     }
     if (monthlyStats.length > 0) {
-      return computeElviaMonthlySummary(monthlyStats, effectiveHourlyEnergyKwh, 'ha_statistics')
+      return computeElviaMonthlySummary(monthlyStats, effectiveHourlyEnergyKwh, 'ha_statistics', goals)
     }
     if (engineHourlyReady) {
       return computeElviaMonthlySummary(
         energySnapshot.hourlyHistory ?? [],
         effectiveHourlyEnergyKwh,
-        'hybrid_engine'
+        'hybrid_engine',
+        goals
       )
     }
-    return computeElviaMonthlySummary([], effectiveHourlyEnergyKwh, 'ha_statistics')
-  }, [monthlyStats, effectiveHourlyEnergyKwh, config.mode, engineHourlyReady, energySnapshot])
+    return computeElviaMonthlySummary([], effectiveHourlyEnergyKwh, 'ha_statistics', goals)
+  }, [monthlyStats, effectiveHourlyEnergyKwh, config.mode, engineHourlyReady, energySnapshot, goals])
 
   const canManageHaBackup =
     Boolean(serverInfo.canReset) &&
@@ -786,6 +800,8 @@ export function useHomeAssistant(historyHours: number) {
     saveConfig,
     bindings: activeBindings,
     updateBindings,
+    goals,
+    updatePowerLimit,
     snapshotReady,
     status,
     error,

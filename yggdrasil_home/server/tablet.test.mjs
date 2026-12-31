@@ -500,7 +500,7 @@ test('TLS tablet, pairing, WSS bridge, certificate renewal and failure isolation
   assert.equal(await configure({ ssl: false }), 'disabled')
   assert.equal((await ingress(server, '/api/storage')).data.lang, 'nb')
   assert.equal((await ingress(server, '/api/storage/reset', 'POST', { confirm: true })).status, 200)
-  assert.deepEqual((await ingress(server, '/api/storage')).data, { updatedAt: null, revisions: {} })
+  assert.deepEqual((await ingress(server, '/api/storage')).data, { updatedAt: null, revisions: {}, powerLimit: { limitKw: null } })
   // Restore valid certificate, re-enable TLS and verify previous tablet session was revoked by reset
   generate(dir, 45)
   ca = await readFile(join(dir, 'fullchain.pem'))

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Activity, RefreshCw } from 'lucide-react'
+import { usePowerGoals } from '../config/powerLimit'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { HistoryPoint } from '../types/ha'
 import { formatNumberNb, formatTimeShort } from '../utils/format'
@@ -24,6 +25,7 @@ export function PowerChart({
   onRefresh,
 }: PowerChartProps) {
   const { t, locale } = useLanguage()
+  const limitW = usePowerGoals()?.limitW
   const [showTvOverlay, setShowTvOverlay] = useState(true)
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
 
@@ -64,7 +66,7 @@ export function PowerChart({
     const endTs = Math.max(lastTs, now)
     const spanTs = Math.max(60_000, endTs - startTs)
 
-    const peakVal = Math.max(5500, ...(totalPoints.map((p) => p.value)), 1000)
+    const peakVal = Math.max((limitW ?? 0) * 1.1, ...(totalPoints.map((p) => p.value)), 1000)
     const yCeil = Math.ceil(peakVal / 1000) * 1000
 
     const toX = (ts: number) => padL + ((ts - startTs) / spanTs) * plotW
@@ -107,7 +109,7 @@ export function PowerChart({
       yTicks: yT,
       xTicks: xT,
     }
-  }, [totalPoints, tvRoomPoints, hoursBack, plotW, plotH])
+  }, [totalPoints, tvRoomPoints, hoursBack, plotW, plotH, limitW])
 
   const totalLinePath = useMemo(() => {
     if (totalCoords.length === 0) return ''
@@ -127,7 +129,7 @@ export function PowerChart({
     return tvCoords.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ')
   }, [tvCoords])
 
-  const limit5kY = padT + plotH - (5000 / maxY) * plotH
+  const limitY = padT + plotH - ((limitW ?? 0) / maxY) * plotH
 
   const hoveredPoint = hoverIdx !== null ? totalCoords[hoverIdx] ?? null : null
 
@@ -234,7 +236,7 @@ export function PowerChart({
           <div className="text-[11px] text-slate-400 uppercase tracking-wider">{t.peak}</div>
           <div
             className={`text-sm font-semibold tabular-nums mt-0.5 ${
-              (stats.max ?? 0) > 5000 ? 'text-rose-400' : 'text-slate-100'
+              limitW !== undefined && (stats.max ?? 0) > limitW ? 'text-rose-400' : 'text-slate-100'
             }`}
           >
             {formatNumberNb(stats.max, 0, locale)} <span className="text-xs font-normal text-slate-400">W</span>
@@ -287,14 +289,13 @@ export function PowerChart({
               </g>
             ))}
 
-            {/* 5 000 W Elvia Trinn 2-referanse */}
-            {5000 <= maxY && (
+            {limitW !== undefined && limitW <= maxY && (
               <g>
                 <line
                   x1={padL}
-                  y1={limit5kY}
+                  y1={limitY}
                   x2={width - padR}
-                  y2={limit5kY}
+                  y2={limitY}
                   stroke="#f43f5e"
                   strokeOpacity="0.65"
                   strokeWidth="1.25"
@@ -302,13 +303,13 @@ export function PowerChart({
                 />
                 <text
                   x={width - padR - 4}
-                  y={limit5kY - 5}
+                  y={limitY - 5}
                   textAnchor="end"
                   fill="#fb7185"
                   fontSize="10"
                   fontWeight="600"
                 >
-                  {t.tier2LimitLine}
+                  {t.limitLine(formatNumberNb(limitW, 0, locale))}
                 </text>
               </g>
             )}

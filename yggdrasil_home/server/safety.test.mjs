@@ -112,6 +112,21 @@ test('read failures block writes and the queue recovers after repair', async t =
   await assert.rejects(store.write({ bindings: {}, revisions: { bindings: null } }), { code: 'ENOENT' })
 })
 
+test('power limit: none in new installations, unchanged in earlier ones, and checked', async t => {
+  const { store, file } = await fixture(t)
+  const first = await store.write({ lang: 'en', revisions: { lang: null } })
+  assert.deepEqual((await store.read()).powerLimit, { limitKw: null })
+  for (const bad of [null, 5, {}, { limitKw: 0 }, { limitKw: 101 }, { limitKw: '5' }, { limitKw: 5, more: 1 }]) {
+    assert.equal(await store.write({ powerLimit: bad, revisions: { powerLimit: null } }), 400)
+  }
+  assert.ok((await store.write({ powerLimit: { limitKw: 7.5 }, revisions: { powerLimit: null } })).ok)
+  assert.deepEqual((await store.read()).powerLimit, { limitKw: 7.5 })
+  // A file from before the limit could be chosen says nothing about it, and still does after a write.
+  await writeFile(file, JSON.stringify({ lang: 'en', updatedAt: '2026-01-01T00:00:00.000Z', revisions: first.revisions }))
+  assert.ok((await store.write({ lang: 'nb', revisions: first.revisions })).ok)
+  assert.equal((await store.read()).powerLimit, undefined)
+})
+
 test('explicit reset clears healthy state, blocks stale writes and fails closed on corrupt state', async t => {
   const { store, file } = await fixture(t)
   const first = await store.write({ lang: 'en', revisions: { lang: null } })
@@ -179,7 +194,8 @@ test('live loopback server with isolated data and no HA credentials', async t =>
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ confirm: true }),
       })).status, 200)
-      assert.deepEqual(await (await fetch(base + '/api/storage')).json(), { updatedAt: null, revisions: {} })
+      assert.deepEqual(await (await fetch(base + '/api/storage')).json(),
+        { updatedAt: null, revisions: {}, powerLimit: { limitKw: null } })
       const statusAfterReset = await (await fetch(base + '/api/archive/status')).json()
       assert.ok(statusAfterReset.snapshots.some(s => s.kind === 'reset'))
       assert.ok(statusAfterReset.events.some(e => e.code === 'conflict'))
