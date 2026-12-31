@@ -7,6 +7,7 @@ import { ArcGauge } from './ArcGauge'
 import { ClimateCard } from './ClimateCard'
 import { DeviceCardHeader } from './DeviceCardHeader'
 import { LightCard } from './LightCard'
+import { PowerThrottleCard } from './PowerThrottleCard'
 import { SensorCard, type LoadSensorHistory } from './SensorCard'
 import { isNumericSensor } from '../utils/sensors'
 import { canControl } from '../services/serverSync'
@@ -65,6 +66,29 @@ export function CustomEntityCard({
         tone="cyan"
         footer={
           <div className="flex items-center justify-between text-slate-400">
+            <span className="truncate">{entityId}</span>
+            {ageSec !== null && <span className="tabular-nums shrink-0">{t.updatedAgo(ageSec)}</span>}
+          </div>
+        }
+      />
+    )
+  }
+
+  // Stil 1b: Horisontal throttle-bar for numerisk sensor
+  if (style === 'throttle') {
+    const maxVal = card.gaugeMax ?? (unit === 'W' ? 3000 : unit === 'kW' ? 8 : unit === '°C' ? 40 : unit === '%' ? 100 : 10)
+    return (
+      <PowerThrottleCard
+        title={title}
+        subtitle={entityId}
+        value={numericVal}
+        displayValue={formatNumberNb(numericVal, unit === 'W' || unit === '%' ? 0 : 1, locale)}
+        unit={unit}
+        min={0}
+        max={maxVal}
+        locale={locale}
+        footer={
+          <div className="flex items-center justify-between gap-2 text-slate-400">
             <span className="truncate">{entityId}</span>
             {ageSec !== null && <span className="tabular-nums shrink-0">{t.updatedAgo(ageSec)}</span>}
           </div>

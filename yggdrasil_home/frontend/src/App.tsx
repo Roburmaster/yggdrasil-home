@@ -17,6 +17,7 @@ import {
   Maximize2,
   Minimize2,
   Pencil,
+  Plug,
   Plus,
   RotateCcw,
   Settings,
@@ -37,6 +38,7 @@ import { cardEntityIds, sensorDecimals, suggestedTitle } from './utils/sensors'
 import { AddCardModal } from './components/AddCardModal'
 import { AdditionalEntitiesPanel } from './components/AdditionalEntitiesPanel'
 import { ArcGauge } from './components/ArcGauge'
+import { PowerThrottleCard } from './components/PowerThrottleCard'
 import { CollapsibleCardFrame } from './components/CollapsibleCardFrame'
 import { ConnectionModal } from './components/ConnectionModal'
 import { CustomEntityCard } from './components/CustomEntityCard'
@@ -253,6 +255,18 @@ export function App() {
     EFFEKTVAKT_RULES.targetTierLimitKw
   )
 
+  const recentPeakPowerW = useMemo(() => {
+    const cutoff = now.getTime() - 15 * 60 * 1000
+    const pts = bindings.totalPower ? history[bindings.totalPower] ?? [] : []
+    let peak = totalPowerW ?? -Infinity
+    for (const p of pts) {
+      if (p.ts >= cutoff && Number.isFinite(p.value) && p.value > peak) {
+        peak = p.value
+      }
+    }
+    return Number.isFinite(peak) && peak > 0 ? peak : null
+  }, [history, bindings.totalPower, totalPowerW, now])
+
   const powerTone =
     totalPowerW === null
       ? 'cyan'
@@ -369,6 +383,12 @@ export function App() {
           summary: `${formatNumberNb(totalPowerW, 0, locale)} W`,
           tone: powerTone,
         }
+      case 'power_throttle':
+        return {
+          title: t.powerThrottleTitle,
+          summary: `${formatNumberNb(totalPowerW, 0, locale)} W`,
+          tone: powerTone,
+        }
       case 'forecast_gauge':
         return {
           title: t.hourlyForecast,
@@ -475,6 +495,92 @@ export function App() {
             }
           />
         )
+
+      case 'power_throttle': {
+        const limitW = 5000
+        const overLimit = totalPowerW !== null && totalPowerW >= limitW
+        const kwText = totalPowerW !== null ? `${formatNumberNb(totalPowerW / 1000, 2, locale)} kW` : null
+        const tierLabel = capacitySummary.tier ? `${t.tierPrefix} ${capacitySummary.tier}` : null
+        const pillLabel = kwText
+          ? overLimit
+            ? `${kwText} · ${t.throttleOverLimit}`
+            : tierLabel
+              ? `${kwText} · ${tierLabel}`
+              : kwText
+          : undefined
+        const diffW = totalPowerW !== null ? Math.round(limitW - totalPowerW) : null
+
+        return (
+          <PowerThrottleCard
+            title={t.powerNow}
+            subtitle={t.powerThrottleSub}
+            value={totalPowerW}
+            displayValue={formatNumberNb(totalPowerW, 0, locale)}
+            unit="W"
+            min={0}
+            max={8000}
+            threshold={limitW}
+            thresholdLabel="5 kW"
+            peakValue={recentPeakPowerW}
+            peakLabel={
+              recentPeakPowerW !== null
+                ? t.throttleRecentPeak(formatNumberNb(recentPeakPowerW, 0, locale))
+                : undefined
+            }
+            tone={powerTone}
+            locale={locale}
+            statusPill={
+              pillLabel
+                ? { label: pillLabel, tone: overLimit ? 'rose' : powerTone }
+                : undefined
+            }
+            footer={
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
+                  {tvRoomPowerW !== null && (
+                    <span className="inline-flex items-center gap-1.5 text-slate-300">
+                      <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span className="text-slate-400">{t.throttleHeaterShort}</span>
+                      <strong className="text-slate-100">{formatNumberNb(tvRoomPowerW, 0, locale)} W</strong>
+                    </span>
+                  )}
+                  {otherLoadW !== null && (
+                    <span className="inline-flex items-center gap-1.5 text-slate-300">
+                      <Plug className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span className="text-slate-400">{t.otherLoad}</span>
+                      <strong className="text-slate-100">{formatNumberNb(otherLoadW, 0, locale)} W</strong>
+                    </span>
+                  )}
+                  {(voltageV !== null || currentA !== null) && (
+                    <span className="text-slate-200 font-medium">
+                      {[
+                        voltageV !== null ? `${formatNumberNb(voltageV, 0, locale)} V` : null,
+                        currentA !== null ? `${formatNumberNb(currentA, 1, locale)} A` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  )}
+                </div>
+
+                {isCutActive ? (
+                  <span className="text-rose-400 font-semibold">{t.effektkuttActiveBadge}</span>
+                ) : diffW !== null ? (
+                  diffW >= 0 ? (
+                    <span className="text-emerald-400 font-medium tabular-nums">
+                      {t.throttleHeadroom(formatNumberNb(diffW, 0, locale))}
+                    </span>
+                  ) : (
+                    <span className="text-rose-400 font-semibold tabular-nums">
+                      {t.throttleOverBy(formatNumberNb(Math.abs(diffW), 0, locale))}
+                    </span>
+                  )
+                ) : null}
+              </div>
+            }
+          />
+        )
+      }
 
       case 'forecast_gauge':
         return (

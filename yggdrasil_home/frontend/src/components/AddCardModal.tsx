@@ -23,9 +23,11 @@ import {
 } from '../utils/sensors'
 import { isShowcase, showcaseStyleFor } from '../utils/showcase'
 import { LazyShowcase } from './LazyShowcase'
+import { PowerThrottleCard } from './PowerThrottleCard'
 import { RoomCardForm } from './RoomCardForm'
 import { SensorCard, type LoadSensorHistory } from './SensorCard'
 import type { ShowcaseContext } from './showcase/parts'
+import { formatNumberNb, parseNumericState } from '../utils/format'
 
 interface AddCardModalProps {
   /** The entity card to change, or null to add a new card. */
@@ -83,7 +85,7 @@ export function AddCardModal({
   loadHistory,
   showcase,
 }: AddCardModalProps) {
-  const { t } = useLanguage()
+  const { t, locale } = useLanguage()
   const [tab, setTab] = useState<'builtin' | 'entity' | 'room'>(
     editing ? (editing.entityStyle === 'room' ? 'room' : 'entity') : 'builtin'
   )
@@ -136,6 +138,7 @@ export function AddCardModal({
     icon: typeof Zap
   }> = [
     { kind: 'power_gauge', title: t.powerNow, desc: t.powerNowSub, defaultWidth: 'half', icon: Zap },
+    { kind: 'power_throttle', title: t.powerThrottleTitle, desc: t.powerThrottleDesc, defaultWidth: 'full', icon: Zap },
     { kind: 'forecast_gauge', title: t.hourlyForecast, desc: t.elviaSub, defaultWidth: 'half', icon: Gauge },
     { kind: 'kpi_strip', title: t.kpiRowTitle, desc: `${t.thisHour}, ${t.todayUsage}, ${t.voltage}, ${t.current1Phase}`, defaultWidth: 'full', icon: LayoutGrid },
     { kind: 'power_chart', title: t.powerHistory, desc: '6t / 12t / 24t + TV-rom ovn', defaultWidth: 'half', icon: Activity },
@@ -181,6 +184,7 @@ export function AddCardModal({
     }
     const unit = String(e.attributes.unit_of_measurement ?? '')
     if (unit === 'W') setGaugeMax('3000')
+    else if (unit === 'kW') setGaugeMax('8')
     else if (unit === '°C') setGaugeMax('40')
     else if (unit === '%') setGaugeMax('100')
     else setGaugeMax('10')
@@ -192,7 +196,7 @@ export function AddCardModal({
     entityStyle,
     width,
     customTitle: customTitle.trim() || undefined,
-    ...(entityStyle === 'gauge' && max > 0 && { gaugeMax: max }),
+    ...((entityStyle === 'gauge' || entityStyle === 'throttle') && max > 0 && { gaugeMax: max }),
     ...(combinable && {
       ...(selected.length > 1 && { extraEntityIds: selected.slice(1) }),
       graph,
@@ -425,6 +429,7 @@ export function AddCardModal({
                       >
                         <option value="stat">{t.styleStat}</option>
                         <option value="gauge">{t.styleGauge}</option>
+                        <option value="throttle">{t.styleThrottle}</option>
                         <option value="toggle">{t.styleToggle}</option>
                         <option value="climate">{t.styleClimate}</option>
                         {showcaseStyle && (
@@ -437,7 +442,7 @@ export function AddCardModal({
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {entityStyle === 'gauge' && (
+                    {(entityStyle === 'gauge' || entityStyle === 'throttle') && (
                       <div>
                         <label className="text-xs text-slate-400 block mb-1">{t.customMaxLabel}</label>
                         <input
@@ -484,6 +489,27 @@ export function AddCardModal({
                       />
                     </div>
                   )}
+
+                  {entityStyle === 'throttle' && primary && (() => {
+                    const previewEntity = states[primary]
+                    const previewUnit = String(previewEntity?.attributes.unit_of_measurement ?? '')
+                    const previewVal = parseNumericState(previewEntity)
+                    const previewMax = max > 0 ? max : previewUnit === 'W' ? 3000 : previewUnit === 'kW' ? 8 : previewUnit === '°C' ? 40 : previewUnit === '%' ? 100 : 10
+                    return (
+                      <div>
+                        <span className="text-xs text-slate-400 block mb-1.5">{t.sensor.preview}</span>
+                        <PowerThrottleCard
+                          title={customTitle || primary}
+                          subtitle={primary}
+                          value={previewVal}
+                          displayValue={formatNumberNb(previewVal, previewUnit === 'W' || previewUnit === '%' ? 0 : 1, locale)}
+                          unit={previewUnit}
+                          max={previewMax}
+                          locale={locale}
+                        />
+                      </div>
+                    )
+                  })()}
 
                   {isShowcase(entityStyle) && (
                     <div>
