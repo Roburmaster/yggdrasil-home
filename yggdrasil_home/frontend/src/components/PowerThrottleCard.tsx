@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { Zap } from 'lucide-react'
 import { formatNumberNb } from '../utils/format'
+import { useTheme } from '../theme/ThemeContext'
+import type { ThemeMeterStyle } from '../theme/themeConfig'
 
 export type ThrottleTone = 'emerald' | 'cyan' | 'amber' | 'rose'
 
@@ -25,6 +27,7 @@ export interface PowerThrottleCardProps {
   footer?: ReactNode
   tone?: ThrottleTone
   locale?: string
+  meterStyle?: ThemeMeterStyle
 }
 
 export interface ThrottleTick {
@@ -221,7 +224,11 @@ export function PowerThrottleCard({
   footer,
   tone,
   locale = 'nb-NO',
+  meterStyle,
 }: PowerThrottleCardProps) {
+  const { theme } = useTheme()
+  const activeMeterStyle: ThemeMeterStyle = meterStyle ?? theme.meterStyle
+  const isSciFi = theme.surface === 'scifi'
   const effectiveMax = computeEffectiveMax(max, unit, value, peakValue, threshold)
   const span = Math.max(1e-6, effectiveMax - min)
   const clamped = value === null ? min : Math.max(min, Math.min(effectiveMax, value))
@@ -301,7 +308,7 @@ export function PowerThrottleCard({
 
         <div className="flex items-center gap-2.5 sm:gap-3 ml-auto">
           <div className="flex items-baseline gap-1.5 tabular-nums">
-            <span className="text-2xl sm:text-[2rem] font-bold tracking-tight text-white leading-none">
+            <span className="ygg-hero-num text-2xl sm:text-[2rem] font-bold tracking-tight text-white leading-none">
               {displayValue}
             </span>
             {unit && <span className={`text-sm sm:text-base font-semibold ${palette.unitText}`}>{unit}</span>}
@@ -332,7 +339,126 @@ export function PowerThrottleCard({
           </div>
         )}
 
-        {/* Innfelt throttle-spor */}
+        {/* Innfelt throttle-spor (tilpasser seg aktivt tema: Segmentert LED / Smooth Modern / Classic Luxury) */}
+        {activeMeterStyle === 'smooth' ? (
+          <div
+            role="meter"
+            aria-label={title}
+            aria-valuemin={min}
+            aria-valuemax={effectiveMax}
+            aria-valuenow={value ?? undefined}
+            aria-valuetext={value !== null ? `${displayValue} ${unit}`.trim() : '—'}
+            data-meter-style="smooth"
+            className="relative h-5 sm:h-6 rounded-full bg-slate-900/90 border border-white/10 p-0.5 shadow-[inset_0_2px_8px_rgba(0,0,0,0.55)]"
+          >
+            <div className="relative w-full h-full rounded-full overflow-hidden">
+              <div
+                className="absolute inset-0 opacity-22"
+                style={{
+                  background:
+                    'linear-gradient(90deg, #10b981 0%, #38bdf8 34%, #f5b971 62%, #f97316 80%, #f43f5e 100%)',
+                }}
+              />
+              {value !== null && (
+                <div
+                  className="h-full rounded-full transition-all duration-500 ease-out"
+                  style={{
+                    width: `${Math.max(1.5, Math.min(100, fillPct))}%`,
+                    background:
+                      'linear-gradient(90deg, #10b981 0%, #38bdf8 40%, #f5b971 72%, #f97316 88%, #f43f5e 100%)',
+                    boxShadow: `0 0 18px ${activeColor}66`,
+                  }}
+                />
+              )}
+            </div>
+
+            {peakPct !== null && (
+              <div
+                title={peakLabel}
+                aria-label={peakLabel}
+                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full border-2 border-white/80 bg-slate-950/90 z-10 transition-all duration-500"
+                style={{ left: `${peakPct}%` }}
+              />
+            )}
+
+            {thresholdPct !== null && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-1.5 -bottom-1.5 w-[2px] -translate-x-1/2 bg-amber-200/80 rounded-full z-10 shadow-[0_0_8px_rgba(251,191,36,0.75)]"
+                style={{ left: `${thresholdPct}%` }}
+              />
+            )}
+
+            {value !== null && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-6 sm:w-7 sm:h-7 rounded-full border-2 border-white/90 bg-white/25 backdrop-blur-md z-20 transition-all duration-500 ease-out"
+                style={{
+                  left: `${Math.max(2, Math.min(98, fillPct))}%`,
+                  boxShadow: `0 0 18px ${activeColor}aa, inset 0 1px 4px rgba(255,255,255,0.6)`,
+                }}
+              />
+            )}
+          </div>
+        ) : activeMeterStyle === 'classic' ? (
+          <div
+            role="meter"
+            aria-label={title}
+            aria-valuemin={min}
+            aria-valuemax={effectiveMax}
+            aria-valuenow={value ?? undefined}
+            aria-valuetext={value !== null ? `${displayValue} ${unit}`.trim() : '—'}
+            data-meter-style="classic"
+            className="relative rounded-full bg-[#0a0d14] border border-[#d4af77]/35 px-1.5 py-1.5 shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)]"
+          >
+            <div className="relative h-3.5 sm:h-4 rounded-full bg-[#151923] overflow-hidden">
+              {thresholdPct !== null && (
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-y-0 right-0 bg-[#9f2d42]/28"
+                  style={{ left: `${thresholdPct}%` }}
+                />
+              )}
+              {value !== null && (
+                <div
+                  className="h-full rounded-full transition-all duration-500 ease-out"
+                  style={{
+                    width: `${Math.max(1.5, Math.min(100, fillPct))}%`,
+                    background: isOverThreshold
+                      ? 'linear-gradient(90deg, #a6824d 0%, #d4af77 45%, #c77b3d 75%, #b9384d 100%)'
+                      : 'linear-gradient(90deg, #9b7642 0%, #d4af77 65%, #f0d7a7 100%)',
+                    boxShadow: 'inset 0 1px 0 rgba(255,248,230,0.45)',
+                  }}
+                />
+              )}
+            </div>
+
+            {peakPct !== null && (
+              <div
+                title={peakLabel}
+                aria-label={peakLabel}
+                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#f6f1e7] border border-[#b8935c] z-10 transition-all duration-500"
+                style={{ left: `${peakPct}%` }}
+              />
+            )}
+
+            {thresholdPct !== null && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-1.5 -bottom-1.5 w-[1.5px] -translate-x-1/2 bg-rose-400/90 z-10"
+                style={{ left: `${thresholdPct}%` }}
+              />
+            )}
+
+            {value !== null && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-6 sm:h-7 rounded-full border border-[#f6e3be]/80 bg-gradient-to-b from-[#f0d5a4] via-[#d4af77] to-[#8d6938] z-20 transition-all duration-500 ease-out shadow-[0_2px_10px_rgba(212,175,119,0.55)]"
+                style={{ left: `${Math.max(1.5, Math.min(98.5, fillPct))}%` }}
+              />
+            )}
+          </div>
+        ) : (
         <div
           role="meter"
           aria-label={title}
@@ -340,7 +466,10 @@ export function PowerThrottleCard({
           aria-valuemax={effectiveMax}
           aria-valuenow={value ?? undefined}
           aria-valuetext={value !== null ? `${displayValue} ${unit}`.trim() : '—'}
-          className="relative rounded-xl bg-[#090f1b]/95 border border-slate-700/45 px-2 sm:px-2.5 py-2 sm:py-2.5 shadow-[inset_0_2px_8px_rgba(0,0,0,0.65)]"
+          data-meter-style="segmented"
+          className={`relative bg-[#090f1b]/95 border px-2 sm:px-2.5 py-2 sm:py-2.5 shadow-[inset_0_2px_8px_rgba(0,0,0,0.65)] ${
+            isSciFi ? 'rounded-md border-cyan-500/35' : 'rounded-xl border-slate-700/45'
+          }`}
         >
           <div className="relative h-7 sm:h-9 flex items-center gap-[2px] sm:gap-[3.5px]">
             {Array.from({ length: SEGMENTS }, (_, idx) => {
@@ -353,7 +482,7 @@ export function PowerThrottleCard({
               return (
                 <span
                   key={idx}
-                  className="flex-1 h-full rounded-[3px] transition-all duration-300"
+                  className={`flex-1 h-full transition-all duration-300 ${isSciFi ? 'rounded-[1px]' : 'rounded-[3px]'}`}
                   style={{
                     backgroundColor: isLit
                       ? color
@@ -403,6 +532,7 @@ export function PowerThrottleCard({
             )}
           </div>
         </div>
+        )}
 
         {/* Presisjonsskala under sporet */}
         <div className="relative mt-2 px-2 sm:px-2.5 select-none">

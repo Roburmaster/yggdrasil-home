@@ -223,9 +223,9 @@ function limitedProject(req, state) {
 // Changes when the page should load again: another project, other access, other PINs or
 // another version of the add-on. The language is left out, because tablets may change it.
 function projectRevision(state) {
-  const { layout, floorplan, bindings, userAccess: users, tabletAccess, powerLimit } = state.revisions
+  const { layout, floorplan, bindings, userAccess: users, tabletAccess, powerLimit, theme } = state.revisions
   return createHash('sha256')
-    .update(JSON.stringify([RELEASE.version, layout, floorplan, bindings, users, tabletAccess, powerLimit, viewLocks.revision()]))
+    .update(JSON.stringify([RELEASE.version, layout, floorplan, bindings, users, tabletAccess, powerLimit, theme, viewLocks.revision()]))
     .digest('hex')
 }
 

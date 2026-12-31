@@ -16,6 +16,7 @@ import {
   LayoutDashboard,
   Maximize2,
   Minimize2,
+  Palette,
   Pencil,
   Plug,
   Plus,
@@ -39,6 +40,8 @@ import { AddCardModal } from './components/AddCardModal'
 import { AdditionalEntitiesPanel } from './components/AdditionalEntitiesPanel'
 import { ArcGauge } from './components/ArcGauge'
 import { PowerThrottleCard } from './components/PowerThrottleCard'
+import { ThemeModal } from './components/ThemeModal'
+import { useTheme } from './theme/ThemeContext'
 import { CollapsibleCardFrame } from './components/CollapsibleCardFrame'
 import { ConnectionModal } from './components/ConnectionModal'
 import { CustomEntityCard } from './components/CustomEntityCard'
@@ -81,8 +84,10 @@ import { computeRemainingHourBudgetKwh, resolveHybridEnergy } from './utils/hybr
 
 export function App() {
   const { lang, setLang, t, locale } = useLanguage()
+  const { theme } = useTheme()
   const [historyHours, setHistoryHours] = useState(6)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [themeModalOpen, setThemeModalOpen] = useState(false)
   const [loadOpen, setLoadOpen] = useState<boolean | null>(null)
   const [packageModalOpen, setPackageModalOpen] = useState(false)
   const [addCardOpen, setAddCardOpen] = useState(false)
@@ -908,6 +913,23 @@ export function App() {
 
       {/* Verktøyknapper + NO/EN språkvelger */}
       <div className="flex items-center gap-2 flex-wrap">
+        {/* Tema-velger / Tema-bygger (fungerer også lokalt på veggnettbrett) */}
+        <button
+          type="button"
+          onClick={() => setThemeModalOpen(true)}
+          title={t.themeStudio.title}
+          className={`px-2.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+            theme.preset !== 'standard'
+              ? 'ygg-accent-pill'
+              : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:text-white hover:border-slate-600'
+          }`}
+        >
+          <Palette className="w-4 h-4 shrink-0" />
+          <span className="hidden md:inline">
+            {theme.preset === 'standard' ? t.themeBtn : t.themeStudio.presets[theme.preset].name}
+          </span>
+        </button>
+
         {/* NO / EN toggle */}
         <div
           className="flex items-center bg-slate-900/90 border border-slate-800 rounded-xl p-0.5 text-[11px] font-semibold"
@@ -1652,6 +1674,8 @@ export function App() {
           setEditMode(true)
         }}
       />
+
+      <ThemeModal open={themeModalOpen} onClose={() => setThemeModalOpen(false)} />
     </div>
     </PowerGoalsContext.Provider>
   )

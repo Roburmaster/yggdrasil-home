@@ -5,6 +5,17 @@ import { validTabletAccess, validUserAccess } from './userAccess.mjs'
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const validFloor = floor => record(floor) && Array.isArray(floor.rooms) &&
   floor.rooms.every(record) && Array.isArray(floor.nodes) && floor.nodes.every(record)
+const THEME_KEYS = new Set(['preset', 'surface', 'backdrop', 'palette', 'typography', 'meterStyle', 'heaterStyle', 'accentHex'])
+const validTheme = value => record(value) &&
+  Object.keys(value).every(key => THEME_KEYS.has(key)) &&
+  ['standard', 'smooth', 'scifi', 'luxury', 'custom'].includes(value.preset) &&
+  ['standard', 'smooth', 'scifi', 'luxury'].includes(value.surface) &&
+  ['obsidian', 'mist', 'grid', 'bronze'].includes(value.backdrop) &&
+  ['standard', 'smooth', 'scifi', 'luxury'].includes(value.palette) &&
+  ['sans', 'hud', 'serif'].includes(value.typography) &&
+  ['segmented', 'smooth', 'classic'].includes(value.meterStyle) &&
+  ['nordic', 'smooth', 'scifi', 'luxury'].includes(value.heaterStyle) &&
+  (value.accentHex === '' || (typeof value.accentHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(value.accentHex)))
 const validators = {
   floorplan: value => record(value) && (Array.isArray(value.floors)
     ? value.floors.length > 0 && value.floors.every(validFloor)
@@ -18,6 +29,7 @@ const validators = {
   powerLimit: value => record(value) && Object.keys(value).length === 1 &&
     (value.limitKw === null || (Number.isFinite(value.limitKw) && value.limitKw >= 1 && value.limitKw <= 100)),
   lang: value => value === 'en' || value === 'nb',
+  theme: validTheme,
   // Ratatosk inbox acknowledgement: a timestamp (seconds) and up to 500 dismissed device ids.
   ratatosk: value => record(value) && Number.isFinite(value.acknowledgedAt) && value.acknowledgedAt >= 0 &&
     Array.isArray(value.dismissed) && value.dismissed.length <= 500 &&
