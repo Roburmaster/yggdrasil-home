@@ -23,7 +23,7 @@ The app comes with Yggdrasil Home. After an update of the add-on, a paired table
 
 - **Automatic:** on by default. The app installs the new version when the panel is dark, or after half an hour without touch or movement. This needs Android 12 or later and two choices made once on the tablet. Until then someone must confirm each update.
   - **Allow installation**, under Settings > About. Without it, Android asks every time. The app only installs new versions of itself.
-  - The panel must be able to open itself again: be the home screen, be device owner, or be allowed to display over other apps.
+  - **Display over other apps**, on the same page, so that the panel can open itself again. Android refuses this after an update even for the home screen. A device owner needs neither.
 - **From Home Assistant:** HA Setup shows the app version of each tablet, with a button to update it. The tablet does it as soon as the panel is dark, or two minutes after the last touch.
 - **On the tablet:** Settings > About > **Update now**. Android may ask for a confirmation.
 
@@ -116,6 +116,7 @@ To also test against a real server, run an isolated Yggdrasil Home with its own 
 | Server check | Yes | Against a real isolated server | On the home network |
 | Restoring and forgetting the pairing | Yes | Storage, scripts and when they run | In the WebView |
 | Recovery | Yes | Decisions, and replacing a crashed browser | Real outages |
+| Battery report for charging | Yes | Header to the server | Not tested |
 | Heat and battery | Yes | Decisions | Real values |
 | Kiosk lock, home screen, startup | Yes | No | All of it |
 | Settings and diagnostics | Yes | Every page opens. Code, settings button | Touch and readability |

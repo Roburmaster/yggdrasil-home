@@ -37,7 +37,7 @@ class PanelApp : Application() {
         updater = Updater(
             this, settings,
             offer = { runtime.lastProbe?.release },
-            canRestart = { runtime.kiosk.canStartAlone },
+            canRestart = { runtime.kiosk.canReopen },
             quiet = { runtime.isQuiet(it) },
             fetch = { release, file ->
                 val address = settings.address ?: throw UpdateException(UpdateFault.NETWORK, "No address")
@@ -49,7 +49,8 @@ class PanelApp : Application() {
     }
 
     /** Asks the server for its status. Blocks, so never call it on the main thread. */
-    fun probe(address: ServerAddress, session: String?) = ServerProbe().run(address, settings.authority, session, updater.report())
+    fun probe(address: ServerAddress, session: String?) =
+        ServerProbe().run(address, settings.authority, session, updater.report(), runtime.reading.report())
 
     @SuppressLint("ApplySharedPref") // The process ends on the next line.
     private fun restartAfterCrash() {

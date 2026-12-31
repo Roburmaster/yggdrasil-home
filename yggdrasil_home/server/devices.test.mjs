@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import WebSocket, { WebSocketServer } from 'ws'
 import { createDevices, deviceName } from './devices.mjs'
+import { createCharging, createPlugSwitch, reportedBattery, validPlug } from './charging.mjs'
 import { createViewLocks } from './viewLocks.mjs'
 import { loadWallpanel, reportedApp } from './wallpanel.mjs'
 import { DEFAULT_TABLET_PROFILE, validTabletAccess } from './userAccess.mjs'
@@ -203,6 +204,91 @@ function suite() {
     assert.deepEqual(reopened.list().map(d => d.app), [{ version: '0.2.0', update: 'manual' }, undefined])
   })
 
+  test('charging: limits, wrong plug, silence and failures', async t => {
+    assert.deepEqual(reportedBattery('72; plugged=yes'), { percent: 72, plugged: true })
+    for (const bad of [undefined, '', ['x'], '101; plugged=yes', '-1; plugged=no', '7', '7; plugged=maybe', '7; plugged=no\n']) {
+      assert.equal(reportedBattery(bad), null)
+    }
+    for (const bad of ['light.demo', 'switch.', 'switch.A', 'switch.a/../b', 'switch.a\n', null, ['switch.a']]) assert.equal(validPlug(bad), false)
+
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+    const plugs = new Map([['hall', 'switch.hall']])
+    const devices = {
+      plug: id => plugs.get(id), list: () => [{ id: 'hall' }, { id: 'other' }],
+      setPlug: async (id, plug) => { if (plug) plugs.set(id, plug); else plugs.delete(id) },
+    }
+    let sent = []
+    let broken = false
+    const charging = createCharging({ devices, logger: { error() {} }, switchPlug: async (plug, on) => {
+      if (broken) throw new Error('down')
+      sent.push(plug + (on ? ' on' : ' off'))
+    } })
+    const says = async (percent, plugged, id = 'hall') => {
+      sent = []
+      await charging.report(id, { percent, plugged })
+      return sent
+    }
+    // It charges all the way up, and then rests all the way down.
+    assert.deepEqual(await says(41, true), [])
+    assert.deepEqual(await says(79, true), [])
+    assert.deepEqual(await says(80, true), ['switch.hall off'])
+    assert.deepEqual(await says(80, false), [])
+    assert.deepEqual(await says(41, false), [])
+    assert.deepEqual(await says(40, false), ['switch.hall on'])
+    assert.deepEqual(await says(5, false, 'other'), [], 'no plug chosen')
+    assert.deepEqual(await says(60, true), [])
+
+    // Switching it off changes nothing for the tablet: the plug feeds something else and gets its power back.
+    for (let i = 0; i < 3; i++) assert.deepEqual(await says(90, true), ['switch.hall off'])
+    assert.equal(charging.info('hall').charging.problem, undefined)
+    assert.deepEqual(await says(90, true), ['switch.hall on'])
+    assert.deepEqual(await says(90, true), [], 'and is then left alone')
+    assert.equal(charging.info('hall').charging.problem, 'no-effect')
+    // Another plug starts afresh, and the old one stays on.
+    sent = []
+    await charging.choose('hall', 'switch.right')
+    assert.deepEqual(sent, ['switch.hall on', 'switch.right off'])
+    assert.equal(charging.info('hall').charging.problem, undefined)
+
+    // Failures are shown and tried again, and do not count as a wrong plug.
+    broken = true
+    for (let i = 0; i < 5; i++) await says(30, false)
+    assert.equal(charging.info('hall').charging.problem, 'unreachable')
+    broken = false
+    assert.deepEqual(await says(30, false), ['switch.right on'])
+    assert.deepEqual(charging.info('hall'), { battery: { percent: 30, plugged: false }, charging: { plug: 'switch.right' } })
+
+    // A silent tablet gets power once, also when the first attempt fails.
+    await says(60, false)
+    const later = async ms => {
+      t.mock.timers.setTime(Date.now() + ms)
+      sent = []
+      await charging.check()
+      return sent
+    }
+    assert.deepEqual(await later(19 * 60_000), [])
+    broken = true
+    assert.deepEqual(await later(60_000), [])
+    broken = false
+    assert.deepEqual(await later(60_000), ['switch.right on'])
+    assert.deepEqual(await later(60_000), [])
+
+    sent = []
+    await charging.choose('hall', null)
+    assert.deepEqual(sent, ['switch.right on'], 'a plug that is no longer used stays on')
+    assert.deepEqual(await says(95, true), [])
+
+    // The command itself.
+    let request
+    const upstream = { restBaseUrl: 'http://ha.test/api', token: 'demo' }
+    const answer = ok => async (url, options) => { request = { url, ...options }; return { ok, status: ok ? 200 : 500 } }
+    await createPlugSwitch(() => upstream, answer(true))('switch.hall', false)
+    assert.deepEqual([request.url, request.method, request.body, request.redirect],
+      ['http://ha.test/api/services/switch/turn_off', 'POST', '{"entity_id":"switch.hall"}', 'error'])
+    await assert.rejects(createPlugSwitch(() => upstream, answer(false))('switch.hall', true))
+    await assert.rejects(createPlugSwitch(() => null, answer(true))('switch.hall', true))
+  })
+
   test('view locks: hashing, attempts, time and damaged files', async t => {
     const dir = await mkdtemp(join(tmpdir(), 'yggdrasil-locks-'))
     t.after(() => rm(dir, { recursive: true, force: true }))
@@ -272,8 +358,20 @@ function suite() {
   test('a paired tablet survives a server restart and a revoked one does not', { timeout: 60000 }, async t => {
     const dir = await mkdtemp(join(tmpdir(), 'yggdrasil-restart-'))
     const file = join(dir, 'tablet-devices.json')
-    const mock = new WebSocketServer({ host: loopback, port: 0 })
-    await once(mock, 'listening')
+    // Home Assistant: WebSocket commands, and the REST service calls that switch a plug.
+    const switched = []
+    const rest = http.createServer((req, res) => {
+      let text = ''
+      req.on('data', chunk => { text += chunk })
+      req.on('end', () => {
+        switched.push(req.url.split('/').at(-1) + ' ' + JSON.parse(text).entity_id)
+        res.end('[]')
+      })
+    })
+    rest.listen(0, loopback)
+    await once(rest, 'listening')
+    t.after(() => rest.close())
+    const mock = new WebSocketServer({ server: rest })
     mock.on('connection', ws => {
       ws.send(JSON.stringify({ type: 'auth_required' }))
       ws.once('message', () => {
@@ -404,6 +502,28 @@ function suite() {
     assert.equal((await offer(hall.session, 'wallpanel/0.3.0; update=auto')).requested, false, 'done')
     assert.deepEqual(await apps(), [['0.3.0', false], ['0.2.0', false]])
 
+    // Charging: only an administrator chooses the plug, and one plug serves one tablet.
+    const plug = { id: hall.device.id, plug: 'switch.demo_hall', confirm: true }
+    const choose = (body, user) => ingress('/api/tablet-devices/charging', body, user).then(r => r.status)
+    assert.equal(await choose(plug, 'demo-user'), 403)
+    assert.equal((await ask('/api/tablet-devices/charging', hall.session, plug)).status, 403)
+    for (const bad of [{ ...plug, confirm: false }, { ...plug, plug: 'light.demo' }, { ...plug, plug: undefined }, { ...plug, id: 1 }]) {
+      assert.equal(await choose(bad), 400)
+    }
+    assert.equal(await choose({ ...plug, id: 'unknown' }), 404)
+    assert.equal(await choose(plug), 200)
+    assert.equal(await choose({ ...plug, id: kitchen.device.id }), 409)
+    const battery = (session, value) => ask('/api/info', session, undefined, { 'x-yggdrasil-app': 'wallpanel/0.3.0; update=auto', 'x-yggdrasil-battery': value })
+    const until = async count => { for (let i = 0; i < 100 && switched.length < count; i++) await new Promise(resolve => setTimeout(resolve, 20)) }
+    await battery(kitchen.session, '90; plugged=yes')
+    await battery(hall.session, '85; plugged=yes')
+    await until(1)
+    await battery(hall.session, '40; plugged=no')
+    await until(2)
+    assert.deepEqual(switched, ['turn_off switch.demo_hall', 'turn_on switch.demo_hall'])
+    assert.deepEqual((await ingress('/api/tablet-devices')).data.devices.map(d => [d.battery.percent, d.charging?.plug]),
+      [[40, 'switch.demo_hall'], [90, undefined]])
+
     // Neither the disk nor the log contains a key or a code.
     const stored = await readFile(file, 'utf8')
     for (const secret of [hall.session, kitchen.session, plain.session]) {
@@ -430,6 +550,7 @@ function suite() {
     assert.equal((await ask('/api/info', hall.session)).status, 200)
     assert.equal((await ask('/api/info', kitchen.session)).status, 200)
     assert.equal((await ask('/api/info', plain.session)).status, 401)
+    assert.equal((await ingress('/api/tablet-devices')).data.devices[0].charging.plug, 'switch.demo_hall')
 
     // Tablets see everyday parts only, unless an administrator chooses otherwise.
     const put = (body, revisions = {}) => send(http, { port: ports.ingress, path: '/api/storage', method: 'PUT',

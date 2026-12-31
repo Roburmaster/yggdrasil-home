@@ -101,7 +101,8 @@ class TlsTest {
 
     @Test fun `reads the server's status with the session`() {
         val address = serve("200 OK", """{"serverMode":true,"version":"0.1.3"}""")
-        val report = ServerProbe().run(address, authority, session)
+        val report = ServerProbe().run(address, authority, session, battery = "72; plugged=yes")
+        assertTrue(lastRequest.contains("X-Yggdrasil-Battery: 72; plugged=yes", ignoreCase = true))
         assertEquals(report.detail, ProbeResult.OK, report.result)
         assertEquals("0.1.3", report.serverVersion)
         assertTrue(lastRequest.startsWith("GET /api/info "))

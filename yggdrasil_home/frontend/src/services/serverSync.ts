@@ -68,6 +68,10 @@ export interface PairedDevice {
   updating?: boolean
   /** Only set for the wall panel app. `auto`: it can update without anyone at the tablet. */
   app?: { version: string; update: 'auto' | 'manual' | 'failed' }
+  /** What the app said last. Only from version 0.2.1. */
+  battery?: { percent: number; plugged: boolean }
+  /** The smart plug that keeps the battery between two limits. */
+  charging?: { plug: string; problem?: 'unreachable' | 'no-effect' }
 }
 
 interface SharedServerState {
@@ -175,6 +179,11 @@ export async function revokeDevice(id: string) {
 /** The tablet installs the app version in this add-on as soon as nobody is using it. */
 export async function requestAppUpdate(id: string) {
   const res = await request('tablet-devices/update', { id, confirm: true })
+  if (!res.ok) throw new Error(String(res.status))
+}
+
+export async function chooseChargingPlug(id: string, plug: string | null) {
+  const res = await request('tablet-devices/charging', { id, plug, confirm: true })
   if (!res.ok) throw new Error(String(res.status))
 }
 

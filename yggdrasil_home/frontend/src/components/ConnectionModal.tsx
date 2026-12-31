@@ -223,7 +223,7 @@ export function ConnectionModal({
           )}
           {canReset && <UserAccessPanel views={views} />}
           {canPair && <TabletAccessPanel views={views} />}
-          {tablet && <TabletSetup tablet={tablet} canPair={canPair} />}
+          {tablet && <TabletSetup tablet={tablet} canPair={canPair} states={states} />}
           {status === 'connected' && mode === 'live' && config.mode === 'live' && (
             <BindingPicker states={states} bindings={bindings} onSave={onUpdateBindings} />
           )}

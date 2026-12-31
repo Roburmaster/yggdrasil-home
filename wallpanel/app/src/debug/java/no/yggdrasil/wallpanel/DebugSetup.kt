@@ -16,5 +16,6 @@ class DebugSetup : BroadcastReceiver() {
         settings.night = false
         settings.dimAfter = 5
         settings.offAfter = 10
+        runtime.kiosk.offerHome(true)
     }
 }

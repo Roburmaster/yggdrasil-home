@@ -150,7 +150,7 @@
     <string name="save_on_battery">Spar strøm uten lader</string>
     <string name="save_on_battery_note">Gjelder når det er 30 prosent eller mindre igjen.</string>
     <string name="always_charging">Alltid på lading</string>
-    <string name="always_charging_note">En app kan ikke begrense ladingen. Et gammelt batteri som holdes fullt og varmt, kan svulme opp. Sjekk av og til at skjermen og baksiden er flate, og vurder en smartplugg som lar batteriet ligge mellom 40 og 80 prosent.</string>
+    <string name="always_charging_note">En app kan ikke begrense ladingen. Et gammelt batteri som holdes fullt og varmt, kan svulme opp. Yggdrasil Home kan holde det mellom 40 og 80 prosent med en smartplugg: velg pluggen under Tilkoblede enheter i HA-oppsett. Sjekk av og til at skjermen og baksiden er flate.</string>
     <string name="plugged">lader</string>
     <string name="unplugged">lader ikke</string>
 
@@ -260,7 +260,7 @@
     <string name="update_alone_android">Automatisk oppdatering krever Android 12 eller nyere. På dette nettbrettet oppdaterer du her.</string>
     <string name="update_alone_allow">For automatisk oppdatering må Android tillate at denne appen installerer apper. Den installerer bare nye versjoner av seg selv.</string>
     <string name="update_allow">Tillat installering</string>
-    <string name="update_alone_restart">For automatisk oppdatering må panelet kunne åpne seg selv. Velg det som startskjerm under Kiosk og oppstart, eller tillat visning over andre apper.</string>
+    <string name="update_alone_restart">For automatisk oppdatering må panelet kunne vises over andre apper. Ellers lar ikke Android det åpne seg igjen etterpå, selv som startskjerm.</string>
     <string name="update_downloading">Laster ned…</string>
     <string name="update_installing">Installerer. Appen lukkes i noen sekunder.</string>
     <string name="update_confirm">Bekreft i vinduet fra Android. Er det borte, velger du Oppdater nå på nytt.</string>

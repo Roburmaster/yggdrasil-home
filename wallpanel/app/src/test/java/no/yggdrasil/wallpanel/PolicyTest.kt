@@ -97,6 +97,12 @@ class LightTest {
 }
 
 class PowerPolicyTest {
+    @Test fun `tells the server about the battery once it has been read`() {
+        assertEquals("72; plugged=yes", PowerReading(20f, true, 72).report())
+        assertEquals("0; plugged=no", PowerReading(20f, false, 0).report())
+        assertEquals(null, PowerReading(null, true, -1).report())
+    }
+
     private val policy = PowerPolicy()
     private fun at(t: Float?, plugged: Boolean = true, percent: Int = 100, status: Int = 0) =
         policy.evaluate(PowerReading(t, plugged, percent, status), 43, 50, true)

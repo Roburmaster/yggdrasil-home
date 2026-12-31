@@ -94,7 +94,10 @@ class BrightnessFollower {
 
 enum class PowerLevel { NORMAL, SAVING, HOT, CRITICAL }
 
-data class PowerReading(val temperature: Float?, val plugged: Boolean, val percent: Int, val thermalStatus: Int = 0)
+data class PowerReading(val temperature: Float?, val plugged: Boolean, val percent: Int, val thermalStatus: Int = 0) {
+    /** What the server needs to keep the battery between two limits. Null until the battery has been read. */
+    fun report() = if (percent in 0..100) "$percent; plugged=" + (if (plugged) "yes" else "no") else null
+}
 
 data class PowerLimits(val level: PowerLevel, val frameFactor: Int, val camera: Boolean, val maxBrightness: Int, val timeoutFactor: Float)
 

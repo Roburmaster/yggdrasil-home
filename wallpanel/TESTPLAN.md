@@ -34,11 +34,16 @@ Take the parts in order. The first ones decide whether the rest is worth testing
 
 - [ ] HA Setup shows the app version of the tablet.
 - [ ] Update from the settings on the tablet: the pairing and settings are kept.
-- [ ] Allow installation under Settings > About. HA Setup then offers to update the tablet.
+- [ ] Allow installation and display over other apps under Settings > About. HA Setup then offers to update the tablet.
 - [ ] Update from HA Setup: the panel closes, opens again by itself and is still paired.
 - [ ] Nothing is installed while you are using the panel.
 
-## 6. A week on the wall
+## 6. Charging
+
+- [ ] Choose the plug in HA Setup. The battery and whether it has power are shown there.
+- [ ] At 80 % the plug turns off, and at 40 % it turns on.
+
+## 7. A week on the wall
 
 - [ ] The battery stays below 40 °C, and free memory does not fall day by day.
 - [ ] The log has no repeated camera faults or restarts.
