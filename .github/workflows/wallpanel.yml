@@ -41,6 +41,8 @@ jobs:
     name: Self-update on Android ${{ matrix.android }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      ANDROID_AVD_HOME: ${{ github.workspace }}/avd
     strategy:
       fail-fast: false
       matrix:
@@ -79,6 +81,7 @@ jobs:
           wait "$frontend" || { cat frontend.log; exit 1; }
           wait "$server" || { cat server.log; exit 1; }
           wait "$sdk" || { tail -50 sdk.log; exit 1; }
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$tools/avdmanager" create avd -n panel -k "$IMAGE" -d pixel_c
 
       - name: Update the app from a real server
