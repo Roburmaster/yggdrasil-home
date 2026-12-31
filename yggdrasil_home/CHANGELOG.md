@@ -5,10 +5,10 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.3-alpha.9 (2026-12-31)
 
 ### Added
-- **Power Throttle card (`power_throttle` & `throttle` entity style):** Added a new horizontal segmented LED throttle bar card alongside the existing Arc Gauge (never replacing existing cards). Displays real-time power from left to right across emerald → cyan → amber → orange → crimson zones, with a linear kW scale, `5 kW` capacity threshold marker, 15-minute peak-hold indicator, live voltage/current/load footer, and optional use on any numeric Home Assistant sensor via **Add Card → Any HA Entity → Throttle Bar**.
+- **Power Throttle card:** A new horizontal power meter with 48 colored segments, next to the arc gauge you already have. It shows the 5 kW limit, the peak of the last 15 minutes, voltage, current, and how much is left before the limit. Choose it under **Add Card**, or use the **Throttle Bar** style for any numeric sensor.
 
 ---
 

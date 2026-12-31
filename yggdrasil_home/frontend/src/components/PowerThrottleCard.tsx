@@ -112,14 +112,15 @@ export function computeEffectiveMax(
   threshold?: number
 ): number {
   const safeBase = Number.isFinite(baseMax) && baseMax > 0 ? baseMax : 100
+  // The chosen range stays until something is outside it. Room to spare is only added above it.
+  if (![value, peakValue].some((v) => v != null && v > safeBase) && !(threshold !== undefined && threshold >= safeBase)) return safeBase
+
   const highest = Math.max(
     safeBase,
     value !== null && Number.isFinite(value) ? value * 1.08 : 0,
     peakValue !== null && peakValue !== undefined && Number.isFinite(peakValue) ? peakValue * 1.04 : 0,
     threshold !== undefined && Number.isFinite(threshold) ? threshold * 1.15 : 0
   )
-  if (highest <= safeBase) return safeBase
-
   if (unit === 'W') {
     const wattSteps = [1000, 2000, 3000, 4000, 6000, 8000, 10000, 12000, 15000, 20000, 25000]
     const match = wattSteps.find((s) => s >= highest)
