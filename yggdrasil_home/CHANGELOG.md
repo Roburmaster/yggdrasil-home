@@ -5,7 +5,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.3-alpha.5 (2026-12-31)
 
 ### Added
 - **More room on wall tablets:** The header and menus are now a small tab at the top of paired tablets. Tap it or pull it down to open the menu. It closes when you choose something, or after 20 seconds.
