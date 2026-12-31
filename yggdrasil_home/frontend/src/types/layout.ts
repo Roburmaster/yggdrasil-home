@@ -1,5 +1,6 @@
 export type BuiltinCardKind =
   | 'power_gauge'
+  | 'power_throttle'
   | 'forecast_gauge'
   | 'kpi_strip'
   | 'power_chart'
@@ -11,7 +12,7 @@ export type BuiltinCardKind =
 /** Large animated cards, offered next to the standard styles. */
 export type ShowcaseStyle = 'aura' | 'dial' | 'window' | 'turbine' | 'sky' | 'stage' | 'orbit' | 'room'
 
-export type CustomEntityStyle = 'stat' | 'gauge' | 'toggle' | 'climate' | ShowcaseStyle
+export type CustomEntityStyle = 'stat' | 'gauge' | 'throttle' | 'toggle' | 'climate' | ShowcaseStyle
 
 export type SensorGraph = 'none' | 'small' | 'large'
 
