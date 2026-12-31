@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -211,4 +212,21 @@ test('live project restore validates checksum, takes pre-restore safety snapshot
   advance(60000)
   await rec.run(() => rec.restore({ name: withAccess }))
   assert.deepEqual((await storage.read()).userAccess, narrow)
+
+  // A snapshot from before the power limit could be chosen leaves the limit alone. Installations
+  // without a choice had 5 kW.
+  const older = structuredClone(snapEnvelope)
+  delete older.data.fields.powerLimit
+  older.sha256 = createHash('sha256').update(JSON.stringify(older.data)).digest('hex')
+  const limitAfter = async powerLimit => {
+    const { revisions, updatedAt, powerLimit: _, ...rest } = await storage.read()
+    if (powerLimit) assert.ok((await storage.write({ powerLimit, revisions })).ok)
+    else await writeFile(join(dir, 'state.json'), JSON.stringify({ ...rest, revisions, updatedAt }))
+    advance(60000)
+    await rec.run(() => rec.restore({ envelope: older }))
+    return (await storage.read()).powerLimit
+  }
+  assert.deepEqual(await limitAfter({ limitKw: 10 }), { limitKw: 10 })
+  assert.deepEqual(await limitAfter({ limitKw: null }), { limitKw: null })
+  assert.deepEqual(await limitAfter(undefined), { limitKw: 5 })
 })

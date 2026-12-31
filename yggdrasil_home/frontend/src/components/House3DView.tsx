@@ -18,6 +18,7 @@ import {
   RotateCw,
   Thermometer,
 } from 'lucide-react'
+import { mainMeterColor, usePowerGoals } from '../config/powerLimit'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { FloorplanFloor, FloorplanNode, FloorplanNodeIcon, RoofConfig, RoofType } from '../types/floorplan'
 import type { HAEntityState } from '../types/ha'
@@ -112,6 +113,7 @@ export function House3DView({
   onCallService,
 }: House3DViewProps) {
   const { t, locale } = useLanguage()
+  const goals = usePowerGoals()
   const alerts = useMemo(() => {
     const map = new Map<string, Category>()
     if (!healthReady) return map
@@ -205,7 +207,7 @@ export function House3DView({
         }
 
         let accent = '#22d3ee'
-        if (node.isHub) accent = totalMeterW >= 5000 ? '#f43f5e' : totalMeterW >= 4200 ? '#f59e0b' : '#22d3ee'
+        if (node.isHub) accent = mainMeterColor(totalMeterW, goals)
         else if (watts !== null) accent = watts >= 700 ? '#f59e0b' : watts >= 100 ? '#38bdf8' : watts >= 5 ? '#10b981' : '#64748b'
         else if (isClimate) accent = isHeating ? '#f59e0b' : '#ec4899'
         else if (node.icon === 'thermostat') accent = '#a855f7'

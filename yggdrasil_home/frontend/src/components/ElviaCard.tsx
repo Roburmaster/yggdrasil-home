@@ -1,4 +1,5 @@
-import { EFFEKTVAKT_RULES } from '../config/haEntities'
+import { CAPACITY_TIERS } from '../config/haEntities'
+import { NO_LIMIT_SCALE_KW, usePowerGoals } from '../config/powerLimit'
 import { AuditPanel, type LoadHours } from './AuditPanel'
 import { Award, TrendingUp } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
@@ -12,10 +13,15 @@ interface ElviaCardProps {
 
 export function ElviaCard({ summary, load }: ElviaCardProps) {
   const { t, locale } = useLanguage()
-  const isOverGoal = summary.averageKw !== null && summary.averageKw > EFFEKTVAKT_RULES.targetTierLimitKw
+  const goals = usePowerGoals()
+  const scaleKw = goals?.scaleKw ?? NO_LIMIT_SCALE_KW
+  const goal = goals && formatNumberNb(goals.targetKwh, 1, locale)
+  const isOverGoal = goals !== null && summary.averageKw !== null && summary.averageKw > goals.targetKwh
+  // A tier is fine when it ends at or below the chosen limit.
+  const tierOver = goals !== null && (CAPACITY_TIERS.find(({ tier }) => tier === summary.tier)?.maxKw ?? 0) > goals.limitKw
   const progressPct =
-    summary.averageKw !== null ? Math.min(100, Math.max(0, (summary.averageKw / 8.0) * 100)) : 0
-  const limitPct = (EFFEKTVAKT_RULES.targetTierLimitKw / 8.0) * 100
+    summary.averageKw !== null ? Math.min(100, Math.max(0, (summary.averageKw / scaleKw) * 100)) : 0
+  const limitPct = goals && (goals.targetKwh / scaleKw) * 100
 
   return (
     <section className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-4 flex-1">
@@ -39,7 +45,7 @@ export function ElviaCard({ summary, load }: ElviaCardProps) {
         {summary.tier !== null && (
           <span
             className={`px-2.5 py-1 rounded-lg text-xs font-semibold border whitespace-nowrap ${
-              summary.tier <= 2
+              !tierOver
                 ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
                 : 'bg-rose-500/15 border-rose-500/35 text-rose-300'
             }`}
@@ -75,7 +81,7 @@ export function ElviaCard({ summary, load }: ElviaCardProps) {
                   </div>
                 </>
               ) : (
-                <div className="text-xs text-slate-400">{summary.peaks.length < 3 ? t.audit.provisional : summary.tier === null ? t.audit.limit : t.goalLabel}</div>
+                <div className="text-xs text-slate-400">{summary.peaks.length < 3 ? t.audit.provisional : summary.tier === null ? t.audit.limit : goal && t.goalLabel(goal)}</div>
               )}
               {summary.targetMarginKw !== null && (
                 <div
@@ -101,12 +107,12 @@ export function ElviaCard({ summary, load }: ElviaCardProps) {
                 }`}
                 style={{ width: `${progressPct}%` }}
               />
-              <div className="absolute top-0 bottom-0 w-0.5 bg-white/80" style={{ left: `${limitPct}%` }} />
+              {limitPct !== null && <div className="absolute top-0 bottom-0 w-0.5 bg-white/80" style={{ left: `${limitPct}%` }} />}
             </div>
             <div className="flex justify-between text-[10px] text-slate-500 mt-1 tabular-nums">
               <span>0 kW</span>
-              <span className="text-slate-300 font-medium">{t.goalLabel}</span>
-              <span>8 kW</span>
+              <span className="text-slate-300 font-medium">{goal && t.goalLabel(goal)}</span>
+              <span>{scaleKw} kW</span>
             </div>
           </div>
 
@@ -130,7 +136,7 @@ export function ElviaCard({ summary, load }: ElviaCardProps) {
                 </div>
                 <span
                   className={`font-semibold tabular-nums ${
-                    peak.kwh > EFFEKTVAKT_RULES.targetTierLimitKw ? 'text-rose-400' : 'text-emerald-400'
+                    goals && peak.kwh > goals.targetKwh ? 'text-rose-400' : 'text-emerald-400'
                   }`}
                 >
                   {formatNumberNb(peak.kwh, 2, locale)} kWh
@@ -147,7 +153,11 @@ export function ElviaCard({ summary, load }: ElviaCardProps) {
                   ? t.elviaHybridFooter(summary.distinctDaysWithData)
                   : t.elviaHaFooter(summary.distinctDaysWithData)}
             </span>
-            <span className="tabular-nums">{t.daysAbove5(summary.daysAbove5Kw)}</span>
+            {goals && summary.daysAboveLimit !== null && (
+              <span className="tabular-nums">
+                {t.daysAboveLimit(summary.daysAboveLimit, formatNumberNb(goals.limitKw, Number.isInteger(goals.limitKw) ? 0 : 1, locale))}
+              </span>
+            )}
           </div>
         </>
       )}

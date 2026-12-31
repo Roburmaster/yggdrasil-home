@@ -33,6 +33,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { useFloorplan } from '../hooks/useFloorplan'
+import { mainMeterColor, usePowerGoals } from '../config/powerLimit'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { FloorplanFloor, FloorplanNode, FloorplanNodeIcon } from '../types/floorplan'
 import type { HAEntityState } from '../types/ha'
@@ -148,6 +149,7 @@ export function EnergyFloorplanView({
   onCallService,
 }: EnergyFloorplanViewProps) {
   const { t, locale } = useLanguage()
+  const goals = usePowerGoals()
   const {
     floors,
     activeFloor,
@@ -311,7 +313,7 @@ export function EnergyFloorplanView({
 
       let accentColor = '#22d3ee'
       if (node.isHub) {
-        accentColor = totalMeterW >= 5000 ? '#f43f5e' : totalMeterW >= 4200 ? '#f59e0b' : '#22d3ee'
+        accentColor = mainMeterColor(totalMeterW, goals)
       } else if (watts !== null) {
         accentColor = watts >= 800 ? '#f59e0b' : watts >= 100 ? '#38bdf8' : watts >= 5 ? '#10b981' : '#64748b'
       } else if (isClimate) {
@@ -351,7 +353,7 @@ export function EnergyFloorplanView({
         flowSpeedSec,
       }
     })
-  }, [activeFloor.nodes, activeFloor.rooms, globalNodeScale, states, locale, totalMeterW])
+  }, [activeFloor.nodes, activeFloor.rooms, globalNodeScale, states, locale, totalMeterW, goals])
 
   const hubNode = useMemo(
     () => resolvedNodes.find((r) => r.node.isHub) ?? null,

@@ -58,7 +58,7 @@ const RatatoskView = lazy(() => import('./ratatosk/RatatoskView'))
 const VanaheimView = lazy(() => import('./vanaheim/VanaheimView'))
 const LoadWizard = lazy(() => import('./components/LoadWizard'))
 const PeakGuardPackageModal = lazy(() => import('./components/PeakGuardPackageModal'))
-import { EFFEKTVAKT_RULES } from './config/haEntities'
+import { NO_LIMIT_SCALE_KW, PowerGoalsContext, powerToneFor } from './config/powerLimit'
 import { useDashboardLayout } from './hooks/useDashboardLayout'
 import { resetStoredFloorplanPreset, saveFloorplanDirectly } from './hooks/useFloorplan'
 import { useHomeAssistant } from './hooks/useHomeAssistant'
@@ -103,6 +103,8 @@ export function App() {
     saveConfig,
     bindings,
     updateBindings,
+    goals,
+    updatePowerLimit,
     snapshotReady,
     status,
     error,
@@ -252,8 +254,10 @@ export function App() {
 
   const remainingBudget = computeRemainingHourBudgetKwh(
     hourlyEnergyKwh,
-    EFFEKTVAKT_RULES.targetTierLimitKw
+    goals?.targetKwh ?? null
   )
+  const scaleKw = goals?.scaleKw ?? NO_LIMIT_SCALE_KW
+  const shortNumber = (value: number) => formatNumberNb(value, Number.isInteger(value) ? 0 : 1, locale)
 
   const recentPeakPowerW = useMemo(() => {
     const cutoff = now.getTime() - 15 * 60 * 1000
@@ -267,21 +271,14 @@ export function App() {
     return Number.isFinite(peak) && peak > 0 ? peak : null
   }, [history, bindings.totalPower, totalPowerW, now])
 
-  const powerTone =
-    totalPowerW === null
-      ? 'cyan'
-      : totalPowerW >= 5000
-        ? 'rose'
-        : totalPowerW >= 4200
-          ? 'amber'
-          : 'cyan'
+  const powerTone = powerToneFor(totalPowerW, goals)
 
   const forecastTone =
-    hourlyForecastKwh === null
+    hourlyForecastKwh === null || !goals
       ? 'emerald'
-      : hourlyForecastKwh > EFFEKTVAKT_RULES.targetTierLimitKw
+      : hourlyForecastKwh > goals.targetKwh
         ? 'rose'
-        : hourlyForecastKwh >= EFFEKTVAKT_RULES.cutForecastKwh
+        : hourlyForecastKwh >= goals.cutForecastKwh
           ? 'amber'
           : 'emerald'
 
@@ -292,7 +289,7 @@ export function App() {
   const powerBreakdown = useMemo(() => buildPowerBreakdown(states, bindings), [states, bindings])
 
   const hourlyTargetPct =
-    hourlyEnergyKwh !== null ? Math.min(100, Math.max(0, (hourlyEnergyKwh / EFFEKTVAKT_RULES.targetTierLimitKw) * 100)) : 0
+    hourlyEnergyKwh !== null && goals ? Math.min(100, Math.max(0, (hourlyEnergyKwh / goals.targetKwh) * 100)) : 0
   const isCutActive = bindings.peakGuardToggle ? states[bindings.peakGuardToggle]?.state === 'on' : false
 
   const canEdit = serverInfo.canEdit !== false
@@ -469,9 +466,9 @@ export function App() {
             displayValue={formatNumberNb(totalPowerW, 0, locale)}
             unit="W"
             min={0}
-            max={8000}
+            max={scaleKw * 1000}
             tone={powerTone}
-            markers={[{ value: 5000, label: '5kW', color: '#fb7185' }]}
+            markers={goals ? [{ value: goals.limitW, label: `${shortNumber(goals.limitKw)} kW`, color: '#fb7185' }] : []}
             badge={
               totalPowerW !== null && (
                 <span className="px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-800 text-xs font-semibold text-slate-200 tabular-nums">
@@ -497,8 +494,8 @@ export function App() {
         )
 
       case 'power_throttle': {
-        const limitW = 5000
-        const overLimit = totalPowerW !== null && totalPowerW >= limitW
+        const limitW = goals?.limitW
+        const overLimit = totalPowerW !== null && limitW !== undefined && totalPowerW >= limitW
         const kwText = totalPowerW !== null ? `${formatNumberNb(totalPowerW / 1000, 2, locale)} kW` : null
         const tierLabel = capacitySummary.tier ? `${t.tierPrefix} ${capacitySummary.tier}` : null
         const pillLabel = kwText
@@ -508,7 +505,7 @@ export function App() {
               ? `${kwText} · ${tierLabel}`
               : kwText
           : undefined
-        const diffW = totalPowerW !== null ? Math.round(limitW - totalPowerW) : null
+        const diffW = totalPowerW !== null && limitW !== undefined ? Math.round(limitW - totalPowerW) : null
 
         return (
           <PowerThrottleCard
@@ -518,9 +515,9 @@ export function App() {
             displayValue={formatNumberNb(totalPowerW, 0, locale)}
             unit="W"
             min={0}
-            max={8000}
+            max={scaleKw * 1000}
             threshold={limitW}
-            thresholdLabel="5 kW"
+            thresholdLabel={goals ? `${shortNumber(goals.limitKw)} kW` : undefined}
             peakValue={recentPeakPowerW}
             peakLabel={
               recentPeakPowerW !== null
@@ -591,35 +588,35 @@ export function App() {
             displayValue={formatNumberNb(hourlyForecastKwh, 2, locale)}
             unit="kWh"
             min={0}
-            max={8}
+            max={scaleKw}
             tone={forecastTone}
-            markers={[
-              { value: EFFEKTVAKT_RULES.resetForecastKwh, label: formatNumberNb(3.3, 1, locale), color: '#34d399' },
-              { value: EFFEKTVAKT_RULES.cutForecastKwh, label: formatNumberNb(4.6, 1, locale), color: '#fbbf24' },
-              { value: EFFEKTVAKT_RULES.targetTierLimitKw, label: formatNumberNb(EFFEKTVAKT_RULES.targetTierLimitKw, 1, locale), color: '#fb7185' },
-            ]}
+            markers={goals ? [
+              { value: goals.resetForecastKwh, label: shortNumber(goals.resetForecastKwh), color: '#34d399' },
+              { value: goals.cutForecastKwh, label: shortNumber(goals.cutForecastKwh), color: '#fbbf24' },
+              { value: goals.targetKwh, label: shortNumber(goals.targetKwh), color: '#fb7185' },
+            ] : []}
             badge={
-              hourlyForecastKwh !== null && (
+              hourlyForecastKwh !== null && goals && (
                 <span
                   className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
-                    hourlyForecastKwh > EFFEKTVAKT_RULES.targetTierLimitKw
+                    hourlyForecastKwh > goals.targetKwh
                       ? 'bg-rose-500/15 border-rose-500/35 text-rose-300'
-                      : hourlyForecastKwh > EFFEKTVAKT_RULES.cutForecastKwh
+                      : hourlyForecastKwh > goals.cutForecastKwh
                         ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
                         : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
                   }`}
                 >
-                  {hourlyForecastKwh > EFFEKTVAKT_RULES.targetTierLimitKw
+                  {hourlyForecastKwh > goals.targetKwh
                     ? t.overTier2
-                    : hourlyForecastKwh > EFFEKTVAKT_RULES.cutForecastKwh
+                    : hourlyForecastKwh > goals.cutForecastKwh
                       ? t.cutZone
                       : t.withinTier2}
                 </span>
               )
             }
-            footer={
+            footer={!goals ? <span className="text-slate-400">{t.powerLimit.notChosen}</span> :
               <div className="flex flex-wrap items-center justify-between gap-2 tabular-nums">
-                <span className="text-slate-400">{t.remainingBudgetThisHour}</span>
+                <span className="text-slate-400">{t.remainingBudgetThisHour(shortNumber(goals.targetKwh))}</span>
                 <span
                   className={`font-semibold ${
                     remainingBudget.tone === 'rose'
@@ -634,7 +631,7 @@ export function App() {
                   {remainingBudget.remainingKwh === null
                     ? '—'
                     : remainingBudget.exceeded
-                      ? t.passed5Kwh
+                      ? t.passedTarget(shortNumber(goals.targetKwh))
                       : `${formatNumberNb(remainingBudget.remainingKwh, 2, locale)} kWh`}
                 </span>
               </div>
@@ -670,15 +667,19 @@ export function App() {
                     {formatNumberNb(hourlyEnergyKwh, 2, locale)}{' '}
                     <span className="text-xs font-medium text-slate-400">kWh</span>
                   </div>
-                  <div className="h-1.5 rounded-full bg-slate-950 mt-2 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        (hourlyEnergyKwh ?? 0) >= 4.4 ? 'bg-rose-500' : 'bg-cyan-400'
-                      }`}
-                      style={{ width: `${hourlyTargetPct}%` }}
-                    />
-                  </div>
-                  <div className="text-[10px] text-slate-500 mt-1 tabular-nums">{t.cutAt44}</div>
+                  {goals && <>
+                    <div className="h-1.5 rounded-full bg-slate-950 mt-2 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          (hourlyEnergyKwh ?? 0) >= goals.cutHourlyKwh ? 'bg-rose-500' : 'bg-cyan-400'
+                        }`}
+                        style={{ width: `${hourlyTargetPct}%` }}
+                      />
+                    </div>
+                    <div className="text-[10px] text-slate-500 mt-1 tabular-nums">
+                      {t.cutAt(shortNumber(goals.cutHourlyKwh), shortNumber(goals.targetKwh))}
+                    </div>
+                  </>}
                 </div>
               </div>
 
@@ -1285,6 +1286,7 @@ export function App() {
   )
 
   return (
+    <PowerGoalsContext.Provider value={goals}>
     <div className="min-h-screen bg-[#080c14] text-slate-100 safe-area-pad">
       {/* Bakgrunnsglød */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden -z-10">
@@ -1589,6 +1591,8 @@ export function App() {
         views={views}
         tablet={serverInfo.tablet}
         onUpdateBindings={updateBindings}
+        limitKw={goals?.limitKw ?? null}
+        onUpdateLimit={canEdit ? updatePowerLimit : undefined}
         onReopenSetup={reopenSetup}
         status={status}
         error={error}
@@ -1649,6 +1653,7 @@ export function App() {
         }}
       />
     </div>
+    </PowerGoalsContext.Provider>
   )
 }
 

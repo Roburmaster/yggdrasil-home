@@ -1,5 +1,8 @@
 import { stringify } from 'yaml'
 import { EFFEKTVAKT_RULES } from '../config/haEntities'
+import { EARLIER_LIMIT_KW, powerGoals } from '../config/powerLimit'
+
+const FALLBACK = powerGoals(EARLIER_LIMIT_KW)!
 
 const SENSOR_ID_RE = /^sensor\.[a-z0-9_]{1,128}$/
 const CLIMATE_ID_RE = /^climate\.[a-z0-9_]{1,128}$/
@@ -78,10 +81,10 @@ export function generatePeakGuardHaPackage(options: PeakGuardPackageOptions): Ge
       ? rawForecast
       : 'sensor.yggdrasil_hourly_forecast'
 
-  const cutForecastKwh = Number(clamp(options.cutForecastKwh, 0.5, 50, EFFEKTVAKT_RULES.cutForecastKwh).toFixed(2))
-  const cutHourlyKwh = Number(clamp(options.cutHourlyKwh, 0.5, 50, EFFEKTVAKT_RULES.cutHourlyKwh).toFixed(2))
+  const cutForecastKwh = Number(clamp(options.cutForecastKwh, 0.5, 50, FALLBACK.cutForecastKwh).toFixed(2))
+  const cutHourlyKwh = Number(clamp(options.cutHourlyKwh, 0.5, 50, FALLBACK.cutHourlyKwh).toFixed(2))
   const cutTargetTempC = Number(clamp(options.cutTargetTempC, 5, 30, EFFEKTVAKT_RULES.cutTargetTempC).toFixed(1))
-  const resetForecastKwh = Number(clamp(options.resetForecastKwh, 0.1, 50, EFFEKTVAKT_RULES.resetForecastKwh).toFixed(2))
+  const resetForecastKwh = Number(clamp(options.resetForecastKwh, 0.1, 50, FALLBACK.resetForecastKwh).toFixed(2))
   const cutFor = formatDurationMinutes(options.cutForecastMinutes)
   const resetFor = formatDurationMinutes(options.resetForecastMinutes)
 

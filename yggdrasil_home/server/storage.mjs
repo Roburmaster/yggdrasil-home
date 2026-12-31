@@ -14,6 +14,9 @@ const validators = {
   bindings: value => record(value) && Object.values(value).every(id => typeof id === 'string'),
   userAccess: validUserAccess,
   tabletAccess: validTabletAccess,
+  // The power limit of the household. Null: no limit.
+  powerLimit: value => record(value) && Object.keys(value).length === 1 &&
+    (value.limitKw === null || (Number.isFinite(value.limitKw) && value.limitKw >= 1 && value.limitKw <= 100)),
   lang: value => value === 'en' || value === 'nb',
   // Ratatosk inbox acknowledgement: a timestamp (seconds) and up to 500 dismissed device ids.
   ratatosk: value => record(value) && Number.isFinite(value.acknowledgedAt) && value.acknowledgedAt >= 0 &&
@@ -21,6 +24,10 @@ const validators = {
     value.dismissed.every(id => typeof id === 'string' && id.length <= 128) &&
     Object.keys(value).every(key => key === 'acknowledgedAt' || key === 'dismissed'),
 }
+
+// Installations from before the limit could be chosen have none stored, and keep the 5 kW they had.
+export const NO_POWER_LIMIT = { limitKw: null }
+export const EARLIER_POWER_LIMIT = { limitKw: 5 }
 
 function validFields(data) {
   return Object.entries(validators).every(([key, validate]) => !Object.hasOwn(data, key) || validate(data[key]))
@@ -56,6 +63,7 @@ export function createStorage(file) {
     if (!record(body.revisions) || keys.some(key => !Object.hasOwn(body.revisions, key))) return 428
 
     const state = await read()
+    if (state.updatedAt === null) state.powerLimit ??= NO_POWER_LIMIT
     const revisions = {}
     for (const key of keys) {
       if (body.revisions[key] !== (state.revisions[key] ?? null)) return 409

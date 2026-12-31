@@ -15,22 +15,22 @@ function makeState(entity_id: string, state: string, unit_of_measurement?: strin
 
 describe('computeRemainingHourBudgetKwh', () => {
   it('applies exact color thresholds (green > 1.5, amber 0.5-1.5, red <= 0.5, exceeded <= 0)', () => {
-    expect(computeRemainingHourBudgetKwh(null)).toEqual({ remainingKwh: null, exceeded: false, tone: 'slate' })
+    expect(computeRemainingHourBudgetKwh(null, 4.9)).toEqual({ remainingKwh: null, exceeded: false, tone: 'slate' })
 
-    expect(computeRemainingHourBudgetKwh(1.9)).toEqual({ remainingKwh: 3.0, exceeded: false, tone: 'emerald' })
+    expect(computeRemainingHourBudgetKwh(1.9, 4.9)).toEqual({ remainingKwh: 3.0, exceeded: false, tone: 'emerald' })
 
-    expect(computeRemainingHourBudgetKwh(3.4)).toEqual({ remainingKwh: 1.5, exceeded: false, tone: 'amber' })
+    expect(computeRemainingHourBudgetKwh(3.4, 4.9)).toEqual({ remainingKwh: 1.5, exceeded: false, tone: 'amber' })
 
-    const r06 = computeRemainingHourBudgetKwh(4.3)
+    const r06 = computeRemainingHourBudgetKwh(4.3, 4.9)
     expect(r06.tone).toBe('amber')
     expect(r06.exceeded).toBe(false)
     expect(r06.remainingKwh).toBeCloseTo(0.6, 6)
 
-    expect(computeRemainingHourBudgetKwh(4.4)).toEqual({ remainingKwh: 0.5, exceeded: false, tone: 'rose' })
+    expect(computeRemainingHourBudgetKwh(4.4, 4.9)).toEqual({ remainingKwh: 0.5, exceeded: false, tone: 'rose' })
 
-    expect(computeRemainingHourBudgetKwh(4.9)).toEqual({ remainingKwh: 0, exceeded: true, tone: 'rose' })
+    expect(computeRemainingHourBudgetKwh(4.9, 4.9)).toEqual({ remainingKwh: 0, exceeded: true, tone: 'rose' })
 
-    const over = computeRemainingHourBudgetKwh(5.3)
+    const over = computeRemainingHourBudgetKwh(5.3, 4.9)
     expect(over.exceeded).toBe(true)
     expect(over.tone).toBe('rose')
     expect(over.remainingKwh).toBeCloseTo(-0.4, 6)

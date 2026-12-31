@@ -1,5 +1,6 @@
 import { FileCode2, Flame, Minus, Plus, Power, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { EFFEKTVAKT_RULES } from '../config/haEntities'
+import { usePowerGoals } from '../config/powerLimit'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { HAEntityState } from '../types/ha'
 import { formatNumberNb, bindingValue, parseNumericState } from '../utils/format'
@@ -39,6 +40,8 @@ export function EffektvaktCard({
   onOpenYamlPackage,
 }: EffektvaktCardProps) {
   const { t, locale } = useLanguage()
+  const goals = usePowerGoals()
+  const kwh = (value: number) => formatNumberNb(value, 1, locale)
   const isCutActive = effektkuttEntity?.state === 'on'
   const savedTemp = parseNumericState(savedTempEntity)
 
@@ -57,9 +60,9 @@ export function EffektvaktCard({
   const tvVoltage = parseNumericState(tvVoltageEntity)
 
   const nearCut =
-    !isCutActive &&
-    ((hourlyForecastKwh !== null && hourlyForecastKwh >= 4.2) ||
-      (hourlyEnergyKwh !== null && hourlyEnergyKwh >= 4.0))
+    !isCutActive && goals !== null &&
+    ((hourlyForecastKwh !== null && hourlyForecastKwh >= goals.nearForecastKwh) ||
+      (hourlyEnergyKwh !== null && hourlyEnergyKwh >= goals.nearHourlyKwh))
 
   return (
     <section className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-4 flex-1">
@@ -202,14 +205,14 @@ export function EffektvaktCard({
       </div>
 
       <div className="text-[11px] text-slate-400 leading-relaxed bg-slate-900/40 rounded-xl px-3 py-2 border border-slate-800/60 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-col gap-0.5">
+        {!goals ? <span>{t.powerLimit.notChosen}</span> : <div className="flex flex-col gap-0.5">
           <div>
-            <span className="text-rose-400 font-medium">{t.cutRuleLabel}</span> {t.cutRuleText}
+            <span className="text-rose-400 font-medium">{t.cutRuleLabel}</span> {t.cutRuleText(kwh(goals.cutForecastKwh), kwh(goals.cutHourlyKwh))}
           </div>
           <div>
-            <span className="text-emerald-400 font-medium">{t.resetRuleLabel}</span> {t.resetRuleText}
+            <span className="text-emerald-400 font-medium">{t.resetRuleLabel}</span> {t.resetRuleText(kwh(goals.resetForecastKwh))}
           </div>
-        </div>
+        </div>}
         {onLoadPlan && (
           <button
             type="button"

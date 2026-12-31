@@ -1,4 +1,4 @@
-import { EFFEKTVAKT_RULES, type EntityBindings } from '../config/haEntities'
+import type { EntityBindings } from '../config/haEntities'
 import type { ConnectionMode, EnergyEngineSnapshot, HAEntityState } from '../types/ha'
 import { bindingValue } from './format'
 
@@ -42,9 +42,9 @@ export function localHourKey(date: Date): string {
  */
 export function computeRemainingHourBudgetKwh(
   hourlyEnergyKwh: number | null,
-  limitKwh = EFFEKTVAKT_RULES.targetTierLimitKw
+  limitKwh: number | null
 ): RemainingBudgetStatus {
-  if (hourlyEnergyKwh === null || !Number.isFinite(hourlyEnergyKwh)) {
+  if (limitKwh === null || hourlyEnergyKwh === null || !Number.isFinite(hourlyEnergyKwh)) {
     return { remainingKwh: null, exceeded: false, tone: 'slate' }
   }
   const remainingKwh = Number((limitKwh - hourlyEnergyKwh).toFixed(9))

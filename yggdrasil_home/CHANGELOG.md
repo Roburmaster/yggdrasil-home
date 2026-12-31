@@ -5,6 +5,13 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## v0.1.3-alpha.10 (2026-12-31)
+
+### Added
+- **Choose your own power limit:** The 5 kW limit was fixed. Choose 2, 5, 10, 15 or 20 kW, another number or no limit under **HA Setup → Power limit**. Gauges, colors, charts, forecasts and texts follow it on all devices. You keep 5 kW until you choose something else. New installations start without a limit. Automations already in Home Assistant are not changed.
+
+---
+
 ## v0.1.3-alpha.9 (2026-12-31)
 
 ### Added

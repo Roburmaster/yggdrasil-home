@@ -61,13 +61,9 @@ export const EXCLUDED_ENTITY_PATTERNS = [
 ]
 
 export const EFFEKTVAKT_RULES = {
-  cutForecastKwh: 4.6,
   cutForecastMinutes: 2,
-  cutHourlyKwh: 4.4,
   cutTargetTempC: 10,
-  resetForecastKwh: 3.3,
   resetForecastMinutes: 5,
-  targetTierLimitKw: 4.9,
 } as const
 
 export interface CapacityTier {
