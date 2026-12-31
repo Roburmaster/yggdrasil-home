@@ -79,6 +79,7 @@ interface SharedServerState {
   layout?: unknown
   bindings?: unknown
   lang?: 'nb' | 'en'
+  theme?: unknown
   /** Ratatosk inbox: when new devices were last acknowledged. */
   ratatosk?: unknown
   userAccess?: UserAccess
@@ -324,6 +325,7 @@ const LOCAL_STORAGE_KEYS = [
   'yggdrasil_ha_config_v1',
   'yggdrasil_entity_bindings_v1',
   'strom_dashboard_lang_v1',
+  'yggdrasil_theme_device_v1',
 ] as const
 
 window.addEventListener('beforeunload', event => {

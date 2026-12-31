@@ -97,6 +97,37 @@ test('Ratatosk inbox state is validated before it is stored', async t => {
   assert.deepEqual((await store.read()).ratatosk, { acknowledgedAt: 1700000000.5, dismissed: ['abc'] })
 })
 
+test('Theme configuration is validated before it is stored', async t => {
+  const { store } = await fixture(t)
+  const valid = {
+    preset: 'luxury',
+    surface: 'luxury',
+    backdrop: 'bronze',
+    palette: 'luxury',
+    typography: 'serif',
+    meterStyle: 'classic',
+    heaterStyle: 'luxury',
+    accentHex: '#d4af77',
+  }
+  const ok = await store.write({ theme: valid, revisions: { theme: null } })
+  assert.ok(ok.ok)
+  for (const bad of [
+    { ...valid, preset: 'neon' },
+    { ...valid, surface: 'glass' },
+    { ...valid, backdrop: 'stars' },
+    { ...valid, palette: 'gold' },
+    { ...valid, typography: 'comic' },
+    { ...valid, meterStyle: 'dial' },
+    { ...valid, heaterStyle: 'flame' },
+    { ...valid, accentHex: 'red' },
+    { ...valid, accentHex: '#fff' },
+    { ...valid, extra: true },
+  ]) {
+    assert.equal(await store.write({ theme: bad, revisions: { theme: ok.revisions.theme } }), 400, JSON.stringify(bad))
+  }
+  assert.deepEqual((await store.read()).theme, valid)
+})
+
 test('read failures block writes and the queue recovers after repair', async t => {
   const { store, file } = await fixture(t)
   const patch = { lang: 'en', revisions: { lang: null } }
