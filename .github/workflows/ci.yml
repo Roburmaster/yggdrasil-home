@@ -82,6 +82,7 @@ jobs:
           node --test --test-concurrency=1
           yggdrasil_home/server/safety.test.mjs
           yggdrasil_home/server/tablet.test.mjs
+          yggdrasil_home/server/devices.test.mjs
           yggdrasil_home/server/vanaheim.test.mjs
           yggdrasil_home/server/energyEngine.test.mjs
           yggdrasil_home/server/energyAudit.test.mjs

@@ -73,7 +73,24 @@ Zigbee2MQTT and Z-Wave JS networks are not shown yet. Network data is kept in me
 
 ### Pair a standalone device
 
-From the Home Assistant sidebar, open Yggdrasil Home → **HA Setup** and generate a tablet pairing code. Enter it on the standalone device. Each code works once, expires after five minutes and allows five attempts. A paired tab can view the shared project and control the devices placed in it. Pair only trusted devices. Pair again after closing the tab, restarting the add-on or reaching the 24-hour session limit.
+From the Home Assistant sidebar, open Yggdrasil Home → **HA Setup** and generate a tablet pairing code. Enter it on the standalone device. Each code works once, expires after five minutes and allows five attempts. A paired tab can view the shared project and control the devices placed in it. Pair only trusted devices. With **Remember this device** on, the device gets a name and stays paired through browser, tablet and add-on restarts until you revoke it, or until it has been away for 90 days. With it off, pair again after closing the tab, restarting the add-on or reaching the 24-hour session limit. **Paired devices** in HA Setup shows each named device with its last contact, and **Revoke** signs out that one device and closes its live connection. The server stores only a hash of each device key, in `/data/tablet-devices.json`. Check the list after restoring an older add-on backup, because devices revoked since that backup are paired again.
+
+### Connecting an app
+
+A wall panel app uses the same API as the dashboard, over HTTPS on the tablet port. Trust the household CA for this connection only. Never put a code or key in a URL or a log.
+
+| Step | Request | Response |
+| --- | --- | --- |
+| Pair | `POST /api/pair` with `Content-Type: application/json` and `{"code":"1234567890","name":"Hallway"}` | `200 {"session":"<64 hex characters>","device":{"id":"...","name":"Hallway"}}` |
+| Use | Header `X-Yggdrasil-Session: <key>` on every `/api/` request | `GET /api/info` returns `device: {"id","name","rotate"}` |
+| Live data | WebSocket `/api/ha-ws` with the key as `Sec-WebSocket-Protocol` | Home Assistant messages, starting with `auth_ok` |
+| Replace the key | `POST /api/tablet-key/rotate` with the current key, when `device.rotate` is true | `200 {"session":"<new key>"}` |
+
+- `name` is 1 to 40 characters. Without `name` the response has no `device` and the session ends after 24 hours or a restart, as before.
+- Pairing answers `400` for an invalid name (the code can still be used), `401` for a wrong, used or expired code and `503` when the device could not be saved.
+- For a stored key, only `401` means that it has been revoked or has expired. Keep the key on `503`, other errors and lost connections, and try again later.
+- Save a new key before using it. The old key works until the new one has been used, and for 24 hours after that.
+- A request with an `Origin` header must use the server's own address. Native clients can leave the header out.
 
 #### Limited access
 

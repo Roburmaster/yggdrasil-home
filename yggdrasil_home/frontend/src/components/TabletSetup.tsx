@@ -1,7 +1,16 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, ExternalLink, QrCode, ShieldCheck } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
-import { renewalDue, revokeTabletSessions, serverInfo, tabletUrl, type TabletStatus } from '../services/serverSync'
+import {
+  pairedDevices,
+  renewalDue,
+  revokeDevice,
+  revokeTabletSessions,
+  serverInfo,
+  tabletUrl,
+  type PairedDevice,
+  type TabletStatus,
+} from '../services/serverSync'
 import { PairingCode } from './SyncGate'
 
 const QR = lazy(() => import('qrcode.react').then((module) => ({ default: module.QRCodeSVG })))
@@ -116,6 +125,99 @@ function CertificateWizard({ tablet }: { tablet: Ready }) {
   )
 }
 
+function PairedDevices() {
+  const { t, locale } = useLanguage()
+  const [devices, setDevices] = useState<PairedDevice[] | null>(null)
+  const [unreadable, setUnreadable] = useState(false)
+  const [confirming, setConfirming] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  const refresh = useCallback(async () => {
+    try {
+      setDevices(await pairedDevices())
+      setUnreadable(false)
+    } catch {
+      setUnreadable(true)
+    }
+  }, [])
+
+  // Shows a tablet soon after it has used the code.
+  useEffect(() => {
+    void refresh()
+    const timer = setInterval(() => void refresh(), 10000)
+    return () => clearInterval(timer)
+  }, [refresh])
+
+  const revoke = async (id: string) => {
+    setConfirming(null)
+    setFailed(false)
+    try {
+      await revokeDevice(id)
+    } catch {
+      setFailed(true)
+    }
+    await refresh()
+  }
+
+  return (
+    <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
+      <h4 className="text-[11px] font-semibold text-slate-200">{t.tls.devices}</h4>
+      {unreadable && <p className="text-[11px] text-amber-300">{t.tls.devicesUnreadable}</p>}
+      {!unreadable && devices?.length === 0 && <p className="text-[11px] text-slate-400">{t.tls.devicesNone}</p>}
+      {!unreadable && devices && devices.length > 0 && (
+        <ul className="space-y-1">
+          {devices.map((device) => (
+            <li
+              key={device.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1.5"
+            >
+              <div className="min-w-0">
+                <div className="text-slate-100 font-medium break-words">{device.name}</div>
+                <div className="text-[11px] text-slate-400">
+                  {device.connected ? (
+                    <span className="text-emerald-300">{t.tls.deviceConnected}</span>
+                  ) : (
+                    t.tls.deviceSeen + ' ' + new Date(device.seenAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
+                  )}
+                  {' · ' + t.tls.devicePaired + ' ' + new Date(device.createdAt).toLocaleDateString(locale)}
+                </div>
+              </div>
+              {confirming === device.id ? (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void revoke(device.id)}
+                    className="rounded-lg bg-rose-600 hover:bg-rose-500 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                  >
+                    {t.tls.deviceRevokeConfirm}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirming(null)}
+                    className="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-200 cursor-pointer"
+                  >
+                    {t.tls.revokeCancel}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={t.tls.deviceRevoke + ': ' + device.name}
+                  onClick={() => setConfirming(device.id)}
+                  className="rounded-lg bg-slate-800 hover:bg-slate-700 border border-rose-500/40 px-2.5 py-1.5 text-[11px] font-medium text-rose-200 cursor-pointer"
+                >
+                  {t.tls.deviceRevoke}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {failed && <p role="alert" className="text-[11px] text-amber-300">{t.tls.deviceRevokeFailed}</p>}
+    </div>
+  )
+}
+
 function RevokeTablets() {
   const { t } = useLanguage()
   const [state, setState] = useState<'idle' | 'confirm' | 'busy' | 'done' | 'failed'>('idle')
@@ -223,6 +325,7 @@ export function TabletSetup({ tablet, canPair }: { tablet: TabletStatus; canPair
               </div>
             )}
 
+            {canPair && <PairedDevices />}
             {canPair && <RevokeTablets />}
 
             <div className="text-[11px] text-slate-400 flex flex-wrap gap-x-3 gap-y-0.5 pt-1 border-t border-slate-800/60">

@@ -26,6 +26,6 @@ You will receive an acknowledgement as soon as possible, and validated issues wi
 Yggdrasil Home is designed for **trusted local-network operation** inside Home Assistant OS (HAOS):
 
 - **Home Assistant Ingress (`:8100`):** Internal HTTP listener restricted to the Home Assistant Supervisor socket (`172.30.32.2`). Never expose or publish port `8100`.
-- **Standalone Tablet Access (`:8099`):** Enforces TLS 1.2+ (HTTPS/WSS) with no plaintext HTTP fallback, single-use Ingress-issued pairing codes (5-minute expiry, 5-attempt limit), 24-hour tab sessions, read-only project state, and a strict WebSocket service allowlist. **Never port-forward port `8099` to the public internet.**
+- **Standalone Tablet Access (`:8099`):** Enforces TLS 1.2+ (HTTPS/WSS) with no plaintext HTTP fallback, single-use Ingress-issued pairing codes (5-minute expiry, 5-attempt limit), device keys that are stored only as SHA-256 hashes and can be revoked one by one (or 24-hour tab sessions for unnamed devices), read-only project state, and a strict WebSocket service allowlist. **Never port-forward port `8099` to the public internet.**
 - **Certificates & Secrets:** `/ssl` is mounted read-only (`ssl:ro`). Private keys, certificates (`.pem`, `.key`, `.crt`, `.pfx`, `.p12`, `.csr`), and personal HA tokens must never be committed to this repository.
 - **Public Repository Privacy:** This repository is public and must remain completely generic (no personal Home Assistant entity IDs, LAN IP addresses, MAC/IEEE addresses, or private credentials).
