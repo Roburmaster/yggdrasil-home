@@ -12,6 +12,7 @@ import { createEnergyEngine, createHaEnergyCollector } from './energyEngine.mjs'
 import { checkLimitedMessage, projectEntities } from './wsPolicy.mjs'
 import { canSee, controlDomains, tabletProfile, userAccess, visibleProject } from './userAccess.mjs'
 import { createViewLocks, validPin, validViewId } from './viewLocks.mjs'
+import { loadWallpanel, reportedApp } from './wallpanel.mjs'
 import { createHash } from 'node:crypto'
 import http from 'node:http'
 import fs from 'node:fs/promises'
@@ -25,7 +26,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DATA_DIR = process.env.DATA_DIR ?? path.resolve(__dirname, '..', 'data')
 const STATE_FILE = path.join(DATA_DIR, 'yggdrasil-state.json')
 const ENERGY_FILE = path.join(DATA_DIR, 'yggdrasil-energy.json')
-const RELEASE = { version: '0.1.3-alpha.5' } // kept in step by release.ps1
+const RELEASE = { version: '0.1.3-alpha.6' } // kept in step by release.ps1
 const MAX_BODY_BYTES = 16 * 1024 * 1024 // 16 MB (støtter opplastede plantegningsbilder)
 const MAX_PAIR_BODY_BYTES = 4096 // pairing is unauthenticated: keep it tiny
 const MAX_WS_CLIENT_PAYLOAD = 256 * 1024
@@ -107,6 +108,7 @@ const energyCollector = createHaEnergyCollector({
 await fs.mkdir(DATA_DIR, { recursive: true })
 await devices.load()
 await viewLocks.load()
+const wallpanel = await loadWallpanel(process.env.WALLPANEL_DIR ?? path.join(__dirname, 'wallpanel'))
 
 function sendJson(res, statusCode, payload) {
   const body = JSON.stringify(payload)
@@ -239,13 +241,30 @@ async function revokeTablets() {
 
 async function revokeDevice(id) {
   const removed = devices.remove(id)
+  updateRequests.delete(id)
   for (const [ws, device] of tabletSockets) if (device === id) ws.terminate()
   return removed
 }
 
+// Tablets an administrator has asked to update. Kept in memory: after a restart, ask again.
+const updateRequests = new Set()
+
 function deviceList() {
   const connected = new Set(tabletSockets.values())
-  return devices.list().map(device => ({ ...device, connected: connected.has(device.id) }))
+  return devices.list().map(device => ({
+    ...device, connected: connected.has(device.id), updating: updateRequests.has(device.id),
+  }))
+}
+
+// The app release in this add-on, for administrators and for the app itself.
+function wallpanelInfo(req) {
+  const app = reportedApp(req.headers['x-yggdrasil-app'])
+  if (req.device && app) {
+    devices.report(req.device.id, app)
+    if (app.version === wallpanel?.release.versionName) updateRequests.delete(req.device.id)
+  }
+  if (!wallpanel || (!app && !access.trusted(req))) return undefined
+  return { ...wallpanel.release, requested: Boolean(req.device) && updateRequests.has(req.device.id) }
 }
 
 async function handleRequest(req, res) {
@@ -353,6 +372,57 @@ async function handleRequest(req, res) {
     return
   }
 
+  // The tablet installs the update itself, when nobody is using it.
+  if (urlPath === '/api/tablet-devices/update') {
+    if (req.method !== 'POST') {
+      res.writeHead(405).end()
+      return
+    }
+    if (!supervised || !access.trusted(req)) {
+      sendJson(res, 403, { ok: false })
+      return
+    }
+    if (!req.headers['content-type']?.startsWith('application/json')) {
+      sendJson(res, 415, { ok: false })
+      return
+    }
+    const body = await readJsonBody(req, MAX_PAIR_BODY_BYTES).catch(() => null)
+    if (body?.confirm !== true || typeof body.id !== 'string') {
+      sendJson(res, 400, { ok: false })
+      return
+    }
+    const device = devices.list().find(device => device.id === body.id)
+    if (!device || !wallpanel) sendJson(res, 404, { ok: false })
+    else if (device.app?.update !== 'auto') sendJson(res, 409, { ok: false })
+    else {
+      updateRequests.add(device.id)
+      sendJson(res, 200, { ok: true })
+    }
+    return
+  }
+
+  // Public software, but only for those who are signed in: a browser that has not been told to
+  // trust the household certificate should not be taught to click past the warning for it.
+  if (urlPath === '/api/wallpanel/apk') {
+    if (req.method !== 'GET') {
+      res.writeHead(405).end()
+      return
+    }
+    if (!wallpanel) {
+      sendJson(res, 404, { ok: false })
+      return
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/vnd.android.package-archive',
+      'Content-Length': wallpanel.bytes.length,
+      'Content-Disposition': `attachment; filename="YggdrasilWallPanel-${wallpanel.release.versionName}.apk"`,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+    })
+    res.end(wallpanel.bytes)
+    return
+  }
+
   if (urlPath === '/api/pair-code' && req.method === 'POST' && supervised && access.trusted(req) && tablet.status().state === 'ready') {
     sendJson(res, 200, { code: access.issue() })
     return
@@ -429,6 +499,7 @@ async function handleRequest(req, res) {
       panel,
       project,
       device: req.device,
+      wallpanel: wallpanelInfo(req),
       canPair: supervised && access.trusted(req),
       canReset: !supervised || access.trusted(req),
       canDeploy: access.trusted(req) && Boolean(upstream),

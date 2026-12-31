@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WallPanel test</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #080c14; color: #f1f5f9; font: 16px Roboto, sans-serif; overscroll-behavior: none; }
+  body { display: grid; grid-template-columns: 380px 1fr; gap: 16px; padding: 20px; }
+  section { background: linear-gradient(#151e30, #0e1422); border: 1px solid rgba(148, 163, 184, .15); border-radius: 18px; padding: 20px; min-height: 0; }
+  #left { display: flex; flex-direction: column; gap: 16px; }
+  h1 { font-size: 18px; font-weight: 500; }
+  #clock { font-size: 56px; font-weight: 300; font-variant-numeric: tabular-nums; }
+  p { color: #94a3b8; line-height: 1.45; margin-top: 6px; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; margin-top: 12px; }
+  dt { color: #94a3b8; }
+  .ok { color: #34d399; } .bad { color: #fda4af; }
+  #paint { position: relative; padding: 0; overflow: hidden; }
+  #paint h1, #paint p { position: relative; pointer-events: none; padding: 0 20px; }
+  #paint h1 { padding-top: 20px; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+</style>
+</head>
+<body>
+<div id="left">
+  <section><div id="clock">--:--:--</div><p id="hint"></p></section>
+  <section style="flex:1; overflow:auto"><h1 id="checksTitle"></h1><dl id="checks"></dl></section>
+</div>
+<section id="paint"><canvas></canvas><h1 id="paintTitle"></h1><p id="paintHint"></p></section>
+<script>
+var nb = /^(nb|nn|no)/i.test(navigator.language);
+document.documentElement.lang = nb ? 'nb' : 'en';
+var text = nb ? {
+  hint: 'Trykk på den lille knappen nede til høyre for å åpne innstillingene.',
+  checks: 'Nettleseren', paint: 'Berøring', paintHint: 'Tegn med flere fingre. Alle strekene skal følge fingrene, også helt ut i kantene.',
+  yes: 'Ja', no: 'Nei', fps: 'Bilder per sekund', size: 'Størrelse', colors: 'Farger dashboardet bruker', layers: 'CSS-lag',
+  gl: '3D-grafikk', touch: 'Berøringspunkter', chrome: 'Chrome-versjon', store: 'Lagring', timeout: 'Tidsavbrudd i nettverkskall'
+} : {
+  hint: 'Tap the small button in the lower right corner to open the settings.',
+  checks: 'Browser', paint: 'Touch', paintHint: 'Draw with several fingers. Every line should follow its finger, all the way to the edges.',
+  yes: 'Yes', no: 'No', fps: 'Frames per second', size: 'Size', colors: 'Colours the dashboard uses', layers: 'CSS layers',
+  gl: '3D graphics', touch: 'Touch points', chrome: 'Chrome version', store: 'Storage', timeout: 'Network call timeout'
+};
+function el(id) { return document.getElementById(id); }
+el('hint').textContent = text.hint; el('checksTitle').textContent = text.checks;
+el('paintTitle').textContent = text.paint; el('paintHint').textContent = text.paintHint;
+
+function row(name, value, good) {
+  var dt = document.createElement('dt'), dd = document.createElement('dd');
+  dt.textContent = name; dd.textContent = value;
+  if (good !== undefined) dd.className = good ? 'ok' : 'bad';
+  el('checks').append(dt, dd);
+  return dd;
+}
+function check(name, test) {
+  var good = false;
+  try { good = !!test(); } catch (e) {}
+  row(name, good ? text.yes : text.no, good);
+}
+var chrome = Number((/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1] || 0);
+row(text.chrome, chrome || '?', chrome >= 111);
+check(text.colors, function () { return CSS.supports('color', 'color-mix(in oklab, red, blue)') && CSS.supports('color', 'oklch(50% 0.1 200)'); });
+check(text.layers, function () { return 'CSSLayerBlockRule' in window; });
+check(text.timeout, function () { return AbortSignal.timeout(1000); });
+check(text.gl, function () { return document.createElement('canvas').getContext('webgl'); });
+check(text.store, function () { localStorage.setItem('t', '1'); return localStorage.getItem('t') === '1'; });
+row(text.touch, navigator.maxTouchPoints);
+var size = row(text.size, ''), fps = row(text.fps, '');
+
+var canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d'), last = {};
+function fit() {
+  canvas.width = canvas.clientWidth * devicePixelRatio; canvas.height = canvas.clientHeight * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  size.textContent = innerWidth + ' x ' + innerHeight + ' @' + devicePixelRatio;
+}
+fit(); addEventListener('resize', fit);
+var colors = ['#22d3ee', '#34d399', '#a855f7', '#fcd34d', '#fda4af'];
+function point(e) { var r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+canvas.addEventListener('pointerdown', function (e) { last[e.pointerId] = point(e); });
+canvas.addEventListener('pointermove', function (e) {
+  var from = last[e.pointerId]; if (!from) return;
+  var to = point(e);
+  ctx.strokeStyle = colors[e.pointerId % colors.length]; ctx.lineWidth = 6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(from[0], from[1]); ctx.lineTo(to[0], to[1]); ctx.stroke();
+  last[e.pointerId] = to;
+});
+['pointerup', 'pointercancel'].forEach(function (n) { canvas.addEventListener(n, function (e) { delete last[e.pointerId]; }); });
+
+var frames = 0, since = performance.now();
+(function frame(now) {
+  frames++;
+  if (now - since >= 1000) {
+    fps.textContent = Math.round(frames * 1000 / (now - since)); frames = 0; since = now;
+    // Let old strokes fade, so that the page can stay up for hours.
+    ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = 'rgba(0,0,0,.15)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.globalCompositeOperation = 'source-over';
+  }
+  requestAnimationFrame(frame);
+})(since);
+(function tick() { el('clock').textContent = new Date().toLocaleTimeString(nb ? 'nb-NO' : 'en-GB'); setTimeout(tick, 1000); })();
+</script>
+</body>
+</html>

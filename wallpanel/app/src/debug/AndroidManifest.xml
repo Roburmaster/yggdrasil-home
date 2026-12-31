@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only. Lets the update test in e2e set up the app without touching the screen. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <receiver android:name=".DebugSetup" android:exported="true" tools:ignore="ExportedReceiver" />
+    </application>
+</manifest>

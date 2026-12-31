@@ -12,6 +12,7 @@ import {
   type TabletStatus,
 } from '../services/serverSync'
 import { PairingCode } from './SyncGate'
+import { AppVersion, WallpanelApp } from './WallpanelApp'
 
 const QR = lazy(() => import('qrcode.react').then((module) => ({ default: module.QRCodeSVG })))
 
@@ -181,6 +182,7 @@ function PairedDevices() {
                   )}
                   {' · ' + t.tls.devicePaired + ' ' + new Date(device.createdAt).toLocaleDateString(locale)}
                 </div>
+                <AppVersion device={device} release={serverInfo()?.wallpanel} changed={() => void refresh()} />
               </div>
               {confirming === device.id ? (
                 <div className="flex gap-2">
@@ -270,6 +272,7 @@ function RevokeTablets() {
 
 export function TabletSetup({ tablet, canPair }: { tablet: TabletStatus; canPair?: boolean }) {
   const { t, locale } = useLanguage()
+  const app = serverInfo()?.wallpanel
   return (
     <section className="rounded-xl bg-slate-900 border border-slate-700 p-3.5 text-xs leading-relaxed space-y-3">
       <div className="space-y-1">
@@ -342,6 +345,7 @@ export function TabletSetup({ tablet, canPair }: { tablet: TabletStatus; canPair
             {tablet.local?.retry && <p className="text-amber-300 text-[11px]">{t.tls.retry}</p>}
           </div>
 
+          {canPair && app && <WallpanelApp release={app} local={Boolean(tablet.local)} secure={location.protocol === 'https:'} />}
           {canPair && <CertificateWizard key={tablet.local?.fingerprint ?? 'external'} tablet={tablet} />}
         </>
       ) : (

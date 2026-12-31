@@ -3,6 +3,7 @@
 
 import fs from 'node:fs/promises'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { validApp } from './wallpanel.mjs'
 
 const HOUR = 3600_000
 const DAY = 24 * HOUR
@@ -29,6 +30,7 @@ function validDevice(device) {
   return record(device) && typeof device.id === 'string' && device.id.length > 0 && device.id.length <= 64 &&
     deviceName(device.name) === device.name && HEX.test(device.hash) &&
     time(device.createdAt) && time(device.seenAt) && time(device.keyAt) &&
+    (device.app === undefined || validApp(device.app)) &&
     (device.nextHash === undefined || HEX.test(device.nextHash)) &&
     (device.oldHash === undefined || (HEX.test(device.oldHash) && time(device.oldUntil)))
 }
@@ -93,6 +95,14 @@ export function createDevices(file) {
     // would then look long gone as soon as the clock is corrected.
     if (now - device.seenAt < SAVE_SEEN_EVERY) return
     device.seenAt = now
+    saveSoon()
+  }
+
+  // The wall panel app's version, and whether it can update itself. Stored only when it changes.
+  function report(id, app) {
+    const device = devices.get(id)
+    if (!device || (device.app?.version === app.version && device.app.update === app.update)) return
+    device.app = app
     saveSoon()
   }
 
@@ -168,9 +178,9 @@ export function createDevices(file) {
 
   function list() {
     return [...devices.values()].filter(device => !expired(device))
-      .map(({ id, name, createdAt, seenAt }) => ({ id, name, createdAt, seenAt }))
+      .map(({ id, name, createdAt, seenAt, app }) => ({ id, name, createdAt, seenAt, ...(app && { app }) }))
       .sort((a, b) => a.name.localeCompare(b.name) || a.createdAt - b.createdAt)
   }
 
-  return { load, find, touch, add, rotate, remove, clear, flush, list, available: () => ready }
+  return { load, find, touch, report, add, rotate, remove, clear, flush, list, available: () => ready }
 }
