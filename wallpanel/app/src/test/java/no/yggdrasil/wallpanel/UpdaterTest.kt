@@ -1,5 +1,7 @@
 package no.yggdrasil.wallpanel
 
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
@@ -18,6 +20,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -69,6 +72,8 @@ class UpdaterTest {
     private var error: UpdateException? = null
     private var fetched = 0
     private val ours = Signature("abcd")
+
+    @Before fun allowed() = packages.setCanRequestPackageInstalls(true)
 
     private fun updater() = Updater(app, settings, { offer }, { restarts }, { quiet }, { _, file ->
         fetched++
@@ -132,6 +137,18 @@ class UpdaterTest {
         updater.tick()
         settle()
         assertEquals(1, installer.mySessions.size)
+    }
+
+    @Test fun `waits for someone until Android lets the app install, except as device owner`() {
+        downloaded()
+        packages.setCanRequestPackageInstalls(false)
+        val updater = updater()
+        updater.tick()
+        settle()
+        assertEquals(0, fetched)
+        assertTrue(updater.report().endsWith("update=manual"))
+        shadowOf(app.getSystemService(DevicePolicyManager::class.java)).setDeviceOwner(ComponentName(app, "Admin"))
+        assertTrue(updater.report().endsWith("update=auto"))
     }
 
     @Test @Config(sdk = [30]) fun `Android 11 always needs someone at the tablet`() {

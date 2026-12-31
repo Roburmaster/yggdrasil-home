@@ -34,6 +34,7 @@ Take the parts in order. The first ones decide whether the rest is worth testing
 
 - [ ] HA Setup shows the app version of the tablet.
 - [ ] Update from the settings on the tablet: the pairing and settings are kept.
+- [ ] Allow installation under Settings > About. HA Setup then offers to update the tablet.
 - [ ] Update from HA Setup: the panel closes, opens again by itself and is still paired.
 - [ ] Nothing is installed while you are using the panel.
 

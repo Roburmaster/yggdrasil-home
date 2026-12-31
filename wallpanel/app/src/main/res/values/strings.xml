@@ -257,7 +257,10 @@
     <string name="update_check">Check now</string>
     <string name="update_auto">Update automatically</string>
     <string name="update_auto_note">New versions come with Yggdrasil Home and are installed when nobody is using the panel.</string>
-    <string name="update_alone_needs">For automatic updates the tablet needs Android 12 or later, and the panel must be able to open itself. Choose it as home screen under Kiosk and startup, or allow it to display over other apps. Until then, update here.</string>
+    <string name="update_alone_android">Automatic updates need Android 12 or later. On this tablet you update here.</string>
+    <string name="update_alone_allow">For automatic updates, Android must allow this app to install apps. The app only installs new versions of itself.</string>
+    <string name="update_allow">Allow installation</string>
+    <string name="update_alone_restart">For automatic updates, the panel must be able to open itself. Choose it as home screen under Kiosk and startup, or allow it to display over other apps.</string>
     <string name="update_downloading">Downloading…</string>
     <string name="update_installing">Installing. The app closes for a few seconds.</string>
     <string name="update_confirm">Confirm in the window from Android. If it is gone, choose Update now again.</string>

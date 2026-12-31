@@ -21,7 +21,9 @@ Later, open the settings with the small button in the lower right corner. Withou
 
 The app comes with Yggdrasil Home. After an update of the add-on, a paired tablet finds the new version by itself, within five minutes.
 
-- **Automatic:** on by default. The app installs the new version when the panel is dark, or after half an hour without touch or movement. This needs Android 12 or later, and the panel must be able to open itself again: be the home screen, be device owner, or be allowed to display over other apps.
+- **Automatic:** on by default. The app installs the new version when the panel is dark, or after half an hour without touch or movement. This needs Android 12 or later and two choices made once on the tablet. Until then someone must confirm each update.
+  - **Allow installation**, under Settings > About. Without it, Android asks every time. The app only installs new versions of itself.
+  - The panel must be able to open itself again: be the home screen, be device owner, or be allowed to display over other apps.
 - **From Home Assistant:** HA Setup shows the app version of each tablet, with a button to update it. The tablet does it as soon as the panel is dark, or two minutes after the last touch.
 - **On the tablet:** Settings > About > **Update now**. Android may ask for a confirmation.
 

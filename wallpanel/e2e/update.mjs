@@ -58,7 +58,8 @@ try {
   assert.equal(ports.state, 'ready')
   const ingress = (path, body) => fetch(`http://127.0.0.1:${ports.ingress}/api/${path}`, {
     method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
-    headers: { 'x-remote-user-id': 'demo-admin', 'content-type': 'application/json' },
+    // The server closes idle connections, so each request gets its own.
+    headers: { 'x-remote-user-id': 'demo-admin', 'content-type': 'application/json', connection: 'close' },
   })
   const tablet = async () => (await (await ingress('tablet-devices')).json()).devices[0]
   const ca = Buffer.from(await (await ingress('tablet-ca')).arrayBuffer())
@@ -83,14 +84,20 @@ try {
   adb('shell', 'am', 'start', '-n', app + '/.MainActivity')
   await until('contact with the server', 60, async () => (await tablet()).app?.version === '0.2.0')
 
-  // Without a way back the panel must not disappear, so nothing happens.
+  // Without a way back the panel must not disappear, and without the permission Android would ask. Nothing happens.
   assert.equal((await tablet()).app.update, 'manual')
   assert.equal((await ingress('tablet-devices/update', { id: (await tablet()).id, confirm: true })).status, 409)
   await pause(25)
   assert.equal(installed(), 8, 'must not update before it can open itself again')
-  console.log('Waits when it cannot open itself again')
-
   adb('shell', 'appops', 'set', app, 'SYSTEM_ALERT_WINDOW', 'allow')
+  adb('shell', 'input', 'tap', '300', '300')
+  await pause(25)
+  assert.equal((await tablet()).app.update, 'manual', 'must not try before it may install')
+  assert.equal(installed(), 8)
+  console.log('Waits until it may install and can open itself again')
+
+  // What the user allows in Android's settings, from the button in the app.
+  adb('shell', 'appops', 'set', app, 'REQUEST_INSTALL_PACKAGES', 'allow')
   adb('shell', 'input', 'tap', '300', '300') // wakes the panel, which then asks the server at once
   await until('the ability to update alone', 30, async () => (await tablet()).app.update === 'auto')
   await until('the update', 90, () => installed() === 9)
