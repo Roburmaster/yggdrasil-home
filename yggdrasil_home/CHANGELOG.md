@@ -5,6 +5,13 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## v0.1.3-alpha.7 (2026-12-31)
+
+### Fixed
+- **Readings no longer race after a dark screen:** When a tablet had been asleep, **Power Now** and other cards could play back every reading since the last time, one by one. They now go straight to the current value, and the power graph loads the missing hours.
+
+---
+
 ## v0.1.3-alpha.6 (2026-12-31)
 
 ### Added

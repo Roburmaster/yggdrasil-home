@@ -32,7 +32,15 @@ export interface HAWebSocketCallbacks {
   onStatusChange: (status: 'connecting' | 'authenticating' | 'connected' | 'disconnected' | 'error', error?: string) => void
   onInitialStates: (states: Record<string, HAEntityState>, haVersion: string) => void
   onStateChanged: (entityId: string, newState: HAEntityState | null) => void
+  /** The page slept, and its newest states have just been delivered. What happened in between was skipped. */
+  onCaughtUp?: () => void
 }
+
+// A page that was awake checks the time every second. Browsers may slow a hidden page down to once a minute.
+const SLEPT_MS = 5000
+const QUIET_MS = 3000
+const PROMPT_MS = 500
+const MAX_MARKERS = 10
 
 export function buildWebSocketUrl(baseUrl: string): string {
   const trimmed = baseUrl.trim().replace(/\/+$/, '')
@@ -60,6 +68,14 @@ export class HAWebSocketClient {
   private subscriptionId: number | null = null
   private reconnectTimer: number | null = null
   private pingTimer: number | null = null
+  private wakeTimer: number | null = null
+  private lastTick = 0
+  private lastEvent = 0
+  /** Newest state per entity while old messages from a sleep are read. Null when the page is up to date. */
+  private held: Map<string, HAEntityState | null> | null = null
+  private marker = 0
+  private markerSent = 0
+  private markers = 0
   private reconnectAttempts = 0
   private intentionallyClosed = false
   private haVersion = ''
@@ -148,7 +164,48 @@ export class HAWebSocketClient {
     this.callbacks.onStatusChange('disconnected')
   }
 
+  /**
+   * Messages pile up while a dark tablet sleeps, and arrive all at once when it wakes. Showing each of
+   * them would play the readings back one by one. The answer to a ping comes after all of them, so only
+   * the newest state of each entity is kept until then.
+   */
+  private checkSleep() {
+    const now = Date.now()
+    const slept = this.lastTick > 0 && now - this.lastTick > SLEPT_MS
+    this.lastTick = now
+    if (slept && this.ws?.readyState === WebSocket.OPEN) {
+      this.held ??= new Map()
+      this.lastEvent = now
+      this.markers = 0
+      this.sendMarker()
+    } else if (this.held && now - this.lastEvent > QUIET_MS) {
+      this.catchUp()
+    }
+  }
+
+  private sendMarker() {
+    this.marker = this.msgId++
+    this.markerSent = Date.now()
+    this.markers++
+    this.ws?.send(JSON.stringify({ id: this.marker, type: 'ping' }))
+  }
+
+  private catchUp() {
+    const held = this.held
+    if (!held) return
+    this.held = null
+    // Delivered in one go, so the page draws once.
+    for (const [entityId, state] of held) this.callbacks.onStateChanged(entityId, state)
+    this.callbacks.onCaughtUp?.()
+  }
+
   private clearPing() {
+    if (this.wakeTimer !== null) {
+      window.clearInterval(this.wakeTimer)
+      this.wakeTimer = null
+    }
+    this.lastTick = 0
+    this.held = null
     if (this.pingTimer !== null) {
       window.clearInterval(this.pingTimer)
       this.pingTimer = null
@@ -212,6 +269,11 @@ export class HAWebSocketClient {
     }
 
     if (type === 'pong') {
+      if (this.held && msg.id === this.marker) {
+        // A slow answer means that more has piled up behind it. Ask again until the answer is prompt.
+        if (Date.now() - this.markerSent > PROMPT_MS && this.markers < MAX_MARKERS) this.sendMarker()
+        else this.catchUp()
+      }
       return
     }
 
@@ -220,7 +282,12 @@ export class HAWebSocketClient {
       const entityId = eventObj?.data?.entity_id
       const newState = eventObj?.data?.new_state
       if (entityId && newState !== undefined) {
-        this.callbacks.onStateChanged(entityId, newState)
+        // The first old message can come before the timer.
+        this.checkSleep()
+        if (this.held) {
+          this.lastEvent = Date.now()
+          this.held.set(entityId, newState)
+        } else this.callbacks.onStateChanged(entityId, newState)
       }
       return
     }
@@ -245,6 +312,8 @@ export class HAWebSocketClient {
 
   private startPing() {
     this.clearPing()
+    this.lastTick = Date.now()
+    this.wakeTimer = window.setInterval(() => this.checkSleep(), 1000)
     this.pingTimer = window.setInterval(() => {
       if (this.ws && this.ws.readyState === WebSocket.OPEN) {
         const id = this.msgId++

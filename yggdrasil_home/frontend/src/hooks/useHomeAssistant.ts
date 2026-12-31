@@ -113,6 +113,8 @@ export function useHomeAssistant(historyHours: number) {
   const clientRef = useRef<HAWebSocketClient | null>(null)
   const liveBindingsRef = useRef(liveBindings)
   liveBindingsRef.current = liveBindings
+  const historyHoursRef = useRef(historyHours)
+  historyHoursRef.current = historyHours
 
   // Aktive sensor-koblinger: demo-ID-er i Demo-modus, brukerens/auto-oppdagede i Live-modus
   const activeBindings: EntityBindings =
@@ -327,6 +329,13 @@ export function useHomeAssistant(historyHours: number) {
               })
             }
           }
+        },
+        onCaughtUp: () => {
+          // The graph has no points from the sleep.
+          void refreshLiveHistory(historyHoursRef.current)
+          void fetchEnergySnapshot().then(snap => {
+            if (snap) setEnergySnapshot(snap)
+          })
         },
         onStateChanged: (entityId, newState) => {
           const prevEntity = statesRef.current[entityId]
