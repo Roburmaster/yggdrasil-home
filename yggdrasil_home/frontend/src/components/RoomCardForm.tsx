@@ -103,7 +103,7 @@ export function RoomCardForm({ editing, structure, context, onSave }: RoomCardFo
               <input type="text" value={title} onChange={event => setTypedTitle(event.target.value)}
                 className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500" />
             </label>
-            <div role="group" aria-label={t.cardWidthLabel}>
+            {!editing && <div role="group" aria-label={t.cardWidthLabel}>
               <span className="text-xs text-slate-400 block mb-1">{t.cardWidthLabel}</span>
               <div className="flex gap-1.5">
                 {([['half', t.widthHalf], ['full', t.widthFull]] as const).map(([option, name]) => (
@@ -113,7 +113,7 @@ export function RoomCardForm({ editing, structure, context, onSave }: RoomCardFo
                   </button>
                 ))}
               </div>
-            </div>
+            </div>}
           </div>
           <div>
             <span className="text-xs text-slate-400 block mb-1.5">{t.sensor.preview}</span>

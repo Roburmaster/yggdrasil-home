@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { Activity, RefreshCw } from 'lucide-react'
 import { usePowerGoals } from '../config/powerLimit'
 import { useLanguage } from '../i18n/LanguageContext'
 import { useCardTitle } from './CardTitle'
+import { useSize } from '../hooks/useSize'
 import type { HistoryPoint } from '../types/ha'
 import { formatNumberNb, formatTimeShort } from '../utils/format'
 
@@ -17,7 +18,7 @@ interface PowerChartProps {
 
 const HOUR_OPTIONS = [6, 12, 24] as const
 
-export function PowerChart({
+export const PowerChart = memo(function PowerChart({
   totalPoints,
   tvRoomPoints,
   hoursBack,
@@ -31,8 +32,8 @@ export function PowerChart({
   const [showTvOverlay, setShowTvOverlay] = useState(true)
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
 
-  const width = 760
-  const height = 250
+  // The chart fills the card, so the text keeps its size when the card does not.
+  const [plot, { width, height }] = useSize<HTMLDivElement>({ width: 760, height: 250 })
   const padL = 48
   const padR = 16
   const padT = 18
@@ -95,7 +96,7 @@ export function PowerChart({
       yT.push({ val, y: toY(val) })
     }
 
-    const xTickCount = 6
+    const xTickCount = Math.max(1, Math.min(6, Math.floor(plotW / 62)))
     const xT: Array<{ label: string; x: number }> = []
     for (let i = 0; i <= xTickCount; i++) {
       const ts = startTs + (spanTs / xTickCount) * i
@@ -247,15 +248,15 @@ export function PowerChart({
       </div>
 
       {/* Graf */}
-      <div className="relative w-full">
+      <div ref={plot} className="relative w-full flex-1 min-h-[200px]">
         {totalCoords.length < 2 ? (
-          <div className="h-[220px] flex items-center justify-center rounded-xl bg-slate-900/40 border border-dashed border-slate-800 text-sm text-slate-400">
+          <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-slate-900/40 border border-dashed border-slate-800 text-sm text-slate-400">
             {loading ? t.loadingHistory : t.noHistory}
           </div>
         ) : (
           <svg
             viewBox={`0 0 ${width} ${height}`}
-            className="w-full h-auto select-none touch-none"
+            className="absolute inset-0 w-full h-full select-none touch-none"
             onPointerMove={handlePointerMove}
             onPointerDown={handlePointerMove}
             onPointerLeave={() => setHoverIdx(null)}
@@ -371,6 +372,9 @@ export function PowerChart({
             )}
           </svg>
         )}
+      </div>
+
+      <div>
 
         {/* Flytende inspeksjonsboks */}
         {hoveredPoint && (
@@ -393,4 +397,4 @@ export function PowerChart({
       </div>
     </section>
   )
-}
+})

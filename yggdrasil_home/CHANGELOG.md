@@ -5,10 +5,18 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.3-alpha.14 (2027-01-01)
 
 ### Added
-- **Compact Circular Light Button with Long-Press Center Overlay (`compactButton`):** Any light card (**Switch / Toggle** or **Color wheel with brightness ring**) can now be switched between **Full card** (default, existing layout unchanged) and **Circle button (hold)** in **Add / Edit Card**. Consecutive circle buttons sit tightly side-by-side in a compact row without a bulky card frame. A short tap toggles the light on/off immediately; holding the circle fills an outer progress ring and opens a centered floating light control overlay above all other cards (with both interactive color wheel / moods and precision sliders / RGB swatches). Also accessible via right-click or `Shift+Enter`.
+- **Place cards freely:** On screens at least 1024 pixels wide, **Customize** now lets you put a card anywhere in a grid of 12 columns, and leave empty space where you want it. Cards in the way move, and never end up on top of each other.
+- **Change the size of cards:** Drag the right or bottom edge, or the corner. Gauges and the power history grow with the card. A card never gets smaller than its content.
+- **More ways to place a card:** Choose a card for buttons that move it and change its size, or use the arrow keys, with Shift for the size. **Undo** (Ctrl+Z) takes back changes, also a removed card, and **Tidy up** removes empty space.
+- **Round light button:** A light can be a round button instead of a card, chosen under **Display** when you add or edit it. Tap to switch it on or off, hold to open the color wheel and sliders. Right-click and Shift+Enter open them too. The buttons stand side by side, and grow when you make them larger.
+
+### Changed
+- Views you already have look as before, until you move or resize a card in them. Phones still show one column, in reading order.
+- The size of a card is changed in the grid, and no longer under the pencil.
+- Cards for devices are drawn again only when something about them changes, and not every second. This should be easier on slow wall tablets.
 
 ---
 

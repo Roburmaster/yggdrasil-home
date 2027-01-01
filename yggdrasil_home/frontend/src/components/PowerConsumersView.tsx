@@ -145,7 +145,7 @@ export function PowerConsumersView({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="@container flex flex-col gap-4">
       {/* Intro-banner */}
       <div className="glass-card rounded-2xl p-4 sm:p-5 relative overflow-hidden">
         <div className="absolute -right-20 -top-20 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none" />
@@ -161,7 +161,7 @@ export function PowerConsumersView({
           </div>
 
           {/* 4 kompakte sammendragstall */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full lg:w-auto">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full @3xl:w-auto">
             <div className="rounded-xl bg-slate-900/75 border border-slate-800 px-3.5 py-2">
               <div className="text-[10px] uppercase tracking-wider text-slate-400">{t.powerNow}</div>
               <div className="text-lg font-bold text-cyan-300 tabular-nums">
@@ -195,9 +195,9 @@ export function PowerConsumersView({
       </div>
 
       {/* Hovedvisning: Interaktiv Donut + Rangert forbruksliste */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+      <div className="grid grid-cols-1 @5xl:grid-cols-12 gap-4 items-stretch">
         {/* Venstre: Fancy interaktiv Donut & Strømflyt */}
-        <section className="xl:col-span-5 glass-card rounded-2xl p-5 flex flex-col justify-between">
+        <section className="@5xl:col-span-5 glass-card rounded-2xl p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2">
               <Layers className="w-4 h-4 text-cyan-400" />
@@ -306,7 +306,7 @@ export function PowerConsumersView({
         </section>
 
         {/* Høyre: Rangert liste med animerte forbruksbarer og direktestyring */}
-        <section className="xl:col-span-7 glass-card rounded-2xl p-5 flex flex-col gap-3">
+        <section className="@5xl:col-span-7 glass-card rounded-2xl p-5 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Zap className="w-4 h-4 text-amber-400" />
@@ -451,9 +451,9 @@ export function PowerConsumersView({
       </div>
 
       {/* Bunnrad: Effekt-simulator + Enheter uten wattmåler */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+      <div className="grid grid-cols-1 @5xl:grid-cols-12 gap-4 items-start">
         {/* Effekt-simulator ("Hva om jeg slår av...?") */}
-        <section className="xl:col-span-7 glass-card rounded-2xl p-5 flex flex-col gap-4">
+        <section className="@5xl:col-span-7 glass-card rounded-2xl p-5 flex flex-col gap-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-violet-500/15 border border-violet-500/35 text-violet-300 flex items-center justify-center">
@@ -535,7 +535,7 @@ export function PowerConsumersView({
         </section>
 
         {/* Aktive varme-/strømenheter uten wattmåler */}
-        <section className="xl:col-span-5 glass-card rounded-2xl p-5 flex flex-col gap-3">
+        <section className="@5xl:col-span-5 glass-card rounded-2xl p-5 flex flex-col gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 flex items-center justify-center">
               <Activity className="w-4 h-4" />

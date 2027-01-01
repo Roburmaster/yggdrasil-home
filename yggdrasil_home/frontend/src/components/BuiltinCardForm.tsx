@@ -19,6 +19,8 @@ interface BuiltinCardFormProps {
   states: Record<string, HAEntityState>
   editing: DashboardCardConfig | null
   initial: { width: CardWidth; look?: MeterLook }
+  /** The size of a card that is already there is changed in the grid. */
+  canChooseWidth: boolean
   /** Whether the last 24 hours of the main meter can be shown. */
   hasPowerSensor: boolean
   /** Draws the card as it will be. */
@@ -28,7 +30,7 @@ interface BuiltinCardFormProps {
 }
 
 /** Choose the type, title, size and content of a built-in card, both when it is added and later. */
-export function BuiltinCardForm({ kind, title, states, editing, initial, hasPowerSensor, preview, onBack, onSave }: BuiltinCardFormProps) {
+export function BuiltinCardForm({ canChooseWidth, kind, title, states, editing, initial, hasPowerSensor, preview, onBack, onSave }: BuiltinCardFormProps) {
   const { t } = useLanguage()
   const looks = looksFor(kind, hasPowerSensor)
   const [look, setLook] = useState<MeterLook | undefined>(editing?.look ?? initial.look ?? looks[0])
@@ -87,7 +89,7 @@ export function BuiltinCardForm({ kind, title, states, editing, initial, hasPowe
             className="mt-1 w-full min-h-11 rounded-xl bg-slate-950 border border-slate-700 px-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
           />
         </label>
-        <div role="group" aria-label={t.cardWidthLabel}>
+        {canChooseWidth && <div role="group" aria-label={t.cardWidthLabel}>
           <span className="text-xs text-slate-400 block mb-1">{t.cardWidthLabel}</span>
           <div className="grid grid-cols-2 gap-2">
             {(['half', 'full'] as const).map(item => (
@@ -96,7 +98,7 @@ export function BuiltinCardForm({ kind, title, states, editing, initial, hasPowe
               </button>
             ))}
           </div>
-        </div>
+        </div>}
       </div>
       {items.length > 0 && (
         <div role="group" aria-label={t.cardForm.show}>

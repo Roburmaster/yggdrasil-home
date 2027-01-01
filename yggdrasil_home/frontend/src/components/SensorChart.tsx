@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
+import { useSize } from '../hooks/useSize'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { HistoryPoint } from '../types/ha'
 import { formatNumberNb } from '../utils/format'
@@ -65,20 +66,6 @@ export function Sparkline({ series, from, to }: { series: SensorSeries; from: nu
   )
 }
 
-function useSize() {
-  const ref = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ width: 0, height: 0 })
-  useEffect(() => {
-    if (!ref.current) return
-    const observer = new ResizeObserver(([entry]) => setSize({
-      width: Math.round(entry.contentRect.width), height: Math.round(entry.contentRect.height),
-    }))
-    observer.observe(ref.current)
-    return () => observer.disconnect()
-  }, [])
-  return [ref, size] as const
-}
-
 const HOUR = 3600 * 1000
 const PAD = { left: 40, right: 8, top: 8, bottom: 6 }
 
@@ -104,7 +91,7 @@ function timeTicks(from: number, to: number, width: number): number[] {
 export function SensorChart({ series, from, to }: { series: SensorSeries[]; from: number; to: number }) {
   const { t, locale } = useLanguage()
   // Every plot is equally large and grows with the card, so the first one is measured.
-  const [ref, { width, height }] = useSize()
+  const [ref, { width, height }] = useSize<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
   const gradient = useId()
 

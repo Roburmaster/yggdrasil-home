@@ -48,11 +48,12 @@ import { MeterCard } from './components/MeterCard'
 import { lookOf } from './utils/meterLook'
 import { PowerThrottleCard } from './components/PowerThrottleCard'
 import { ThemeModal } from './components/ThemeModal'
-import { useCardDrag } from './hooks/useCardDrag'
 import { useTheme } from './theme/ThemeContext'
 import { CollapsibleCardFrame } from './components/CollapsibleCardFrame'
+import { CardGrid } from './components/CardGrid'
+import { EntityCard } from './components/EntityCard'
+import { isCircle } from './utils/cardGrid'
 import { ConnectionModal } from './components/ConnectionModal'
-import { CustomEntityCard } from './components/CustomEntityCard'
 import { lightInfo } from './utils/light'
 import { EffektvaktCard } from './components/EffektvaktCard'
 import { ElviaCard } from './components/ElviaCard'
@@ -89,6 +90,8 @@ import { PanelClock, PanelMenu, PanelOffline } from './components/PanelMenu'
 import { ViewPinDialog, ViewUnlock } from './components/ViewLock'
 import { useOpenedView, usePanel } from './hooks/usePanel'
 import { computeRemainingHourBudgetKwh, resolveHybridEnergy } from './utils/hybridEnergy'
+
+const NO_POINTS: never[] = []
 
 export function App() {
   const { lang, setLang, t, locale } = useLanguage()
@@ -170,7 +173,8 @@ export function App() {
     removeCard,
     moveCard,
     moveCardTo,
-    toggleCardWidth,
+    setCards,
+    placeCards,
   } = useDashboardLayout()
 
   const isInsideHaIngress =
@@ -356,10 +360,6 @@ export function App() {
   const isActivityTab = activeTab === 'activity'
   const backupConnected = config.mode === 'live' && status === 'connected' && snapshotReady
   const isHeimdallTab = activeTab === 'heimdall'
-  const startCardDrag = useCardDrag((id, targetId, before) => {
-    if (activeView) moveCardTo(activeView.id, id, targetId, before)
-  })
-
   const isRatatoskTab = activeTab === 'ratatosk'
 
   const allCollapsedInActiveView = useMemo(() => {
@@ -479,7 +479,7 @@ export function App() {
   const renderCardContent = (card: DashboardCardConfig) => {
     if (card.type === 'entity') {
       return (
-        <CustomEntityCard
+        <EntityCard
           card={card}
           states={states}
           showcase={showcase}
@@ -692,7 +692,7 @@ export function App() {
 
       case 'kpi_strip':
         return (
-          <div className="glass-card rounded-2xl p-3 sm:p-4">
+          <div className="glass-card rounded-2xl p-3 sm:p-4 flex flex-col">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pr-8">
               <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
                 {card.customTitle || t.kpiRowTitle}
@@ -706,7 +706,7 @@ export function App() {
                 </span>
               )}
             </div>
-            <div className={`grid grid-cols-2 sm:grid-cols-3 gap-3 ${['', 'lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4'][5 - (card.hiddenItems?.length ?? 0)] || 'lg:grid-cols-5'}`}>
+            <div className="grid flex-1 gap-3 grid-cols-[repeat(auto-fit,minmax(min(8.75rem,100%),1fr))]">
               {/* Denne timen */}
               <div hidden={card.hiddenItems?.includes('hour')} className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between">
                 <div className="flex items-center justify-between text-xs text-slate-400">
@@ -792,7 +792,7 @@ export function App() {
               </div>
 
               {/* Sikringsskap */}
-              <div hidden={card.hiddenItems?.includes('cabinet')} className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between col-span-2 sm:col-span-1">
+              <div hidden={card.hiddenItems?.includes('cabinet')} className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between">
                 <div className="flex items-center justify-between text-xs text-slate-400">
                   <span>{t.cabinetTemp}</span>
                   <Thermometer className="w-3.5 h-3.5 text-rose-400" />
@@ -824,8 +824,8 @@ export function App() {
       case 'power_chart':
         return (
           <PowerChart
-            totalPoints={bindings.totalPower ? history[bindings.totalPower] ?? [] : []}
-            tvRoomPoints={bindings.primaryClimatePower ? history[bindings.primaryClimatePower] ?? [] : []}
+            totalPoints={history[bindings.totalPower] ?? NO_POINTS}
+            tvRoomPoints={history[bindings.primaryClimatePower] ?? NO_POINTS}
             hoursBack={historyHours}
             onChangeHours={setHistoryHours}
             loading={historyLoading}
@@ -1603,35 +1603,42 @@ export function App() {
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-                {activeView.cards.map((card, idx) => {
+              <CardGrid
+                key={activeView.id}
+                cards={activeView.cards}
+                editMode={editMode && canEdit}
+                titleOf={(card) => card.customTitle || getCardMeta(card).title}
+                onPlace={(places) => placeCards(activeView.id, places)}
+                onMoveNextTo={(id, targetId, before) => moveCardTo(activeView.id, id, targetId, before)}
+                onRestore={(cards) => setCards(activeView.id, cards)}
+                onEdit={setEditingCard}
+                onRemove={(card) => removeCard(activeView.id, card.id)}
+                renderCard={(card, slot, idx) => {
                   const usual = getCardMeta(card)
                   const meta = { ...usual, title: card.customTitle || usual.title }
                   return (
                     <CollapsibleCardFrame
                       key={card.id}
                       id={card.id}
-                      onDragStart={startCardDrag}
+                      slot={slot}
+                      bare={isCircle(card)}
                       title={meta.title}
                       summaryValue={meta.summary}
                       summaryTone={meta.tone}
                       collapsed={Boolean(collapsedCards[card.id])}
                       onToggleCollapse={() => toggleCardCollapsed(card.id)}
-                      editMode={editMode}
-                      width={card.width}
                       canMoveUp={idx > 0}
                       canMoveDown={idx < activeView.cards.length - 1}
                       onMoveUp={() => moveCard(activeView.id, card.id, -1)}
                       onMoveDown={() => moveCard(activeView.id, card.id, 1)}
-                      onToggleWidth={() => toggleCardWidth(activeView.id, card.id)}
                       onRemove={() => removeCard(activeView.id, card.id)}
                       onEdit={() => setEditingCard(card)}
                     >
                       <CardTitle value={card.customTitle}>{renderCardContent(card)}</CardTitle>
                     </CollapsibleCardFrame>
                   )
-                })}
-              </div>
+                }}
+              />
             )}
           </>
         )}

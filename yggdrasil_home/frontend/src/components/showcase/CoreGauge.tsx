@@ -36,10 +36,11 @@ export default function CoreGauge({
         </div>
         {badge}
       </div>
+      <div className="flex-1 min-h-[min(20rem,calc(100cqw-2.5rem))] flex items-center justify-center [container-type:size]">
       <div
         role="meter" aria-label={title} aria-valuemin={min} aria-valuemax={max} aria-valuenow={value ?? undefined}
         aria-valuetext={value === null ? '—' : `${displayValue} ${unit}`}
-        className="relative w-full max-w-80 aspect-square mx-auto my-auto"
+        className="relative w-[min(100cqw,100cqh,36rem)] aspect-square"
       >
         <div className="absolute inset-[18%] rounded-full" style={{ background: `radial-gradient(circle, color-mix(in srgb, ${color} 30%, #020617), #020617 68%, transparent 72%)` }} />
         <ShaderCanvas
@@ -83,6 +84,7 @@ export default function CoreGauge({
           <span className="text-4xl font-bold text-white tabular-nums tracking-tight leading-none">{displayValue}</span>
           <span className="text-sm font-semibold text-white mt-1">{unit}</span>
         </div>
+      </div>
       </div>
       {footer && <div className="pt-3 border-t border-white/10 text-xs text-slate-300">{footer}</div>}
     </Shell>

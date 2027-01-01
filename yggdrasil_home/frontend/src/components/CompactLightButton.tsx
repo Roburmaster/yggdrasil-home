@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Lightbulb, SlidersHorizontal, Sparkles, X } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
@@ -73,13 +73,20 @@ export function CompactLightButton({
     disabledLongPress: preview,
   })
 
+  const button = useRef<HTMLDivElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!overlayOpen) return
+    const opener = button.current
+    closeButton.current?.focus()
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOverlayOpen(false)
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      opener?.focus({ preventScroll: true })
+    }
   }, [overlayOpen])
 
   const level = light.brightnessPct ?? (light.isOn ? 100 : 0)
@@ -106,7 +113,7 @@ export function CompactLightButton({
           role="dialog"
           aria-modal="true"
           aria-label={`${title} — ${t.light.detailsTitle}`}
-          className="fixed inset-0 z-[120] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4 ygg-overlay-fade"
+          className="fixed inset-0 z-[120] bg-slate-950/85 flex items-center justify-center p-4 ygg-overlay-fade"
           onClick={() => setOverlayOpen(false)}
         >
           <div
@@ -163,6 +170,7 @@ export function CompactLightButton({
                 )}
 
                 <button
+                  ref={closeButton}
                   type="button"
                   onClick={() => setOverlayOpen(false)}
                   aria-label={t.light.closeDetails}
@@ -199,17 +207,18 @@ export function CompactLightButton({
       <div
         data-compact-light-button="true"
         data-holding={holding ? 'true' : 'false'}
-        className="inline-flex flex-col items-center gap-2 w-[96px] sm:w-[104px] select-none"
+        className={`@container flex flex-col items-center gap-2 select-none ${preview ? 'w-[104px]' : 'w-full'}`}
       >
         {/* Selve den lille sirkelknappen: kort klikk = av/på, hold = åpne senter-overlay */}
         <div
+          ref={button}
           role="button"
           tabIndex={preview ? -1 : 0}
           aria-pressed={light.isOn}
           aria-label={`${title}: ${statusText}. ${t.light.holdHint}`}
           aria-disabled={locked || busy}
           title={`${title} · ${statusText} (${t.light.holdHint})`}
-          className={`relative w-[84px] h-[84px] sm:w-[92px] sm:h-[92px] rounded-full flex items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-transform duration-200 ${
+          className={`relative w-full max-w-64 aspect-square rounded-full flex items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-transform duration-200 ${
             holding ? 'scale-[0.93]' : 'hover:scale-[1.03] active:scale-95'
           } ${preview ? 'cursor-default' : locked ? 'opacity-60 cursor-pointer' : 'cursor-pointer'}`}
           style={{ touchAction: 'pan-y' }}
@@ -276,7 +285,7 @@ export function CompactLightButton({
 
           {/* Indre sirkel-puck */}
           <div
-            className={`relative w-[68px] h-[68px] sm:w-[74px] sm:h-[74px] rounded-full border flex flex-col items-center justify-center gap-0.5 transition-all duration-300 ${
+            className={`relative w-[80%] h-[80%] rounded-full border flex flex-col items-center justify-center gap-0.5 transition-all duration-300 ${
               light.isOn
                 ? 'border-white/35'
                 : 'bg-gradient-to-b from-[#172033] to-[#0d1320] border-slate-700/75 text-slate-400'
@@ -293,12 +302,12 @@ export function CompactLightButton({
             }
           >
             <Lightbulb
-              className={`w-6 h-6 transition-colors ${
+              className={`w-6 h-6 @min-[9rem]:w-10 @min-[9rem]:h-10 transition-colors ${
                 light.isOn ? 'text-slate-950/85' : 'text-slate-400'
               }`}
             />
             <span
-              className={`text-[10px] font-bold tabular-nums leading-none ${
+              className={`text-[10px] @min-[9rem]:text-base font-bold tabular-nums leading-none ${
                 light.isOn ? 'text-slate-950/80' : 'text-slate-500'
               }`}
             >

@@ -106,8 +106,8 @@ export function ArcGauge({
         {badge}
       </div>
 
-      <div className="relative flex items-center justify-center my-1">
-        <svg viewBox="0 0 280 216" className="w-full max-w-[270px] h-auto overflow-visible" aria-label={title}>
+      <div className="relative flex flex-1 min-h-[208px] items-center justify-center my-1 [container-type:size]">
+        <svg viewBox="0 0 280 216" className="w-[min(100cqw,130cqh,34rem)] h-auto overflow-visible" aria-label={title}>
           <defs>
             <filter id={`glow-${title.replace(/\s+/g, '-')}`} x="-25%" y="-25%" width="150%" height="150%">
               <feDropShadow dx="0" dy="0" stdDeviation="4.5" floodColor={palette.glow} />

@@ -11,6 +11,7 @@ import type {
 } from '../types/layout'
 
 import { moveNextTo } from '../utils/cardDrag'
+import { keepPlace, withPlaces, type Places } from '../utils/cardGrid'
 
 const LAYOUT_STORAGE_KEY = 'yggdrasil_layout_v1'
 
@@ -326,7 +327,7 @@ export function useDashboardLayout() {
       ...prev,
       views: prev.views.map((v) =>
         v.id === viewId
-          ? { ...v, cards: v.cards.map((c) => (c.id === cardId ? { ...input, id: c.id, type: 'entity' } : c)) }
+          ? { ...v, cards: v.cards.map((c) => (c.id === cardId ? keepPlace(c, { ...input, id: c.id, type: 'entity' }) : c)) }
           : v
       ),
     }))
@@ -337,7 +338,7 @@ export function useDashboardLayout() {
       ...prev,
       views: prev.views.map((v) =>
         v.id === viewId
-          ? { ...v, cards: v.cards.map((c) => (c.id === cardId ? { ...input, id: c.id, type: 'builtin' } : c)) }
+          ? { ...v, cards: v.cards.map((c) => (c.id === cardId ? keepPlace(c, { ...input, id: c.id, type: 'builtin' }) : c)) }
           : v
       ),
     }))
@@ -376,19 +377,14 @@ export function useDashboardLayout() {
     }))
   }, [])
 
-  const toggleCardWidth = useCallback((viewId: string, cardId: string) => {
+  const setCards = useCallback((viewId: string, cards: DashboardCardConfig[]) => {
+    setLayout((prev) => ({ ...prev, views: prev.views.map((v) => (v.id === viewId ? { ...v, cards } : v)) }))
+  }, [])
+
+  const placeCards = useCallback((viewId: string, places: Places) => {
     setLayout((prev) => ({
       ...prev,
-      views: prev.views.map((v) =>
-        v.id === viewId
-          ? {
-              ...v,
-              cards: v.cards.map((c) =>
-                c.id === cardId ? { ...c, width: c.width === 'full' ? 'half' : 'full' } : c
-              ),
-            }
-          : v
-      ),
+      views: prev.views.map((v) => (v.id === viewId ? { ...v, cards: withPlaces(v.cards, places) } : v)),
     }))
   }, [])
 
@@ -414,6 +410,7 @@ export function useDashboardLayout() {
     removeCard,
     moveCard,
     moveCardTo,
-    toggleCardWidth,
+    setCards,
+    placeCards,
   }
 }
