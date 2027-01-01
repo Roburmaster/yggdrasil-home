@@ -5,6 +5,7 @@ import type { DashboardCardConfig } from '../types/layout'
 import { formatNumberNb, parseNumericState, secondsSince } from '../utils/format'
 import { MeterCard } from './MeterCard'
 import { ClimateCard } from './ClimateCard'
+import { CompactLightButton } from './CompactLightButton'
 import { DeviceCardHeader } from './DeviceCardHeader'
 import { LightCard } from './LightCard'
 import { PowerThrottleCard } from './PowerThrottleCard'
@@ -48,6 +49,21 @@ export function CustomEntityCard({
   const numericVal = parseNumericState(entity)
   const ageSec = secondsSince(entity?.last_updated, nowMs)
   const style = card.entityStyle ?? 'stat'
+
+  // Kompakt lys-knapp (klikk = av/på, hold = åpne detaljkort i senter av skjermen)
+  if (domain === 'light' && card.compactButton && (style === 'toggle' || style === 'aura')) {
+    return (
+      <CompactLightButton
+        card={card}
+        title={title}
+        entityId={entityId}
+        entity={entity}
+        showcase={showcase}
+        busy={serviceBusy === entityId}
+        onCallService={onCallService}
+      />
+    )
+  }
 
   if (isShowcase(style)) return <LazyShowcase card={card} context={showcase} />
 

@@ -627,6 +627,17 @@ export const TRANSLATIONS = {
     light: {
       brightness: 'Lysstyrke', white: 'Hvit', color: 'Farge', effect: 'Lyseffekt',
       temperature: 'Fargetemperatur', hue: 'Fargetone', saturation: 'Metning', pickEffect: 'Velg lyseffekt …',
+      displayMode: 'Visning',
+      displayCard: 'Vanlig kort',
+      displayButton: 'Av/på-knapp (hold)',
+      holdHint: 'Klikk: av/på · Hold: farger og detaljer',
+      holdingFeedback: 'Holder inne — åpner detaljstyring …',
+      openDetails: 'Åpne detaljstyring',
+      closeDetails: 'Lukk detaljstyring',
+      detailsTitle: 'Detaljstyring · Lys',
+      controlMode: 'Styringsvisning',
+      viewWheel: 'Fargehjul',
+      viewSliders: 'Slidere',
     },
     sensor: {
       classes: {
@@ -1858,6 +1869,17 @@ export const TRANSLATIONS = {
     light: {
       brightness: 'Brightness', white: 'White', color: 'Color', effect: 'Light effect',
       temperature: 'Color temperature', hue: 'Hue', saturation: 'Saturation', pickEffect: 'Choose a light effect …',
+      displayMode: 'Display',
+      displayCard: 'Full card',
+      displayButton: 'On/off button (hold)',
+      holdHint: 'Tap: on/off · Hold: color & details',
+      holdingFeedback: 'Holding — opening details …',
+      openDetails: 'Open light controls',
+      closeDetails: 'Close light controls',
+      detailsTitle: 'Light Controls',
+      controlMode: 'Control layout',
+      viewWheel: 'Color wheel',
+      viewSliders: 'Sliders',
     },
     sensor: {
       classes: {
