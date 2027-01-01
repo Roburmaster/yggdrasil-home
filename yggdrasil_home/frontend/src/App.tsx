@@ -38,9 +38,14 @@ import {
 import { cardEntityIds, sensorDecimals, suggestedTitle } from './utils/sensors'
 import { AddCardModal } from './components/AddCardModal'
 import { AdditionalEntitiesPanel } from './components/AdditionalEntitiesPanel'
-import { ArcGauge } from './components/ArcGauge'
+import { CardTitle } from './components/CardTitle'
+import { LazyShowcase } from './components/LazyShowcase'
+import type { ArcGaugeProps } from './components/ArcGauge'
+import { MeterCard } from './components/MeterCard'
+import { lookOf } from './utils/meterLook'
 import { PowerThrottleCard } from './components/PowerThrottleCard'
 import { ThemeModal } from './components/ThemeModal'
+import { useCardDrag } from './hooks/useCardDrag'
 import { useTheme } from './theme/ThemeContext'
 import { CollapsibleCardFrame } from './components/CollapsibleCardFrame'
 import { ConnectionModal } from './components/ConnectionModal'
@@ -158,8 +163,10 @@ export function App() {
     addBuiltinCard,
     addEntityCard,
     updateEntityCard,
+    updateBuiltinCard,
     removeCard,
     moveCard,
+    moveCardTo,
     toggleCardWidth,
   } = useDashboardLayout()
 
@@ -337,6 +344,10 @@ export function App() {
   const isActivityTab = activeTab === 'activity'
   const backupConnected = config.mode === 'live' && status === 'connected' && snapshotReady
   const isHeimdallTab = activeTab === 'heimdall'
+  const startCardDrag = useCardDrag((id, targetId, before) => {
+    if (activeView) moveCardTo(activeView.id, id, targetId, before)
+  })
+
   const isRatatoskTab = activeTab === 'ratatosk'
 
   const allCollapsedInActiveView = useMemo(() => {
@@ -463,42 +474,16 @@ export function App() {
 
     switch (card.builtinKind) {
       case 'power_gauge':
-        return (
-          <ArcGauge
-            title={t.powerNow}
-            subtitle={t.powerNowSub}
-            value={totalPowerW}
-            displayValue={formatNumberNb(totalPowerW, 0, locale)}
-            unit="W"
-            min={0}
-            max={scaleKw * 1000}
-            tone={powerTone}
-            markers={goals ? [{ value: goals.limitW, label: `${shortNumber(goals.limitKw)} kW`, color: '#fb7185' }] : []}
-            badge={
-              totalPowerW !== null && (
-                <span className="px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-800 text-xs font-semibold text-slate-200 tabular-nums">
-                  {formatNumberNb(totalPowerW / 1000, 2, locale)} kW
-                </span>
-              )
-            }
-            footer={
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-3 tabular-nums">
-                  <span className="inline-flex items-center gap-1.5 text-amber-300">
-                    <Flame className="w-3.5 h-3.5" />
-                    {t.tvRoomHeater}: <strong>{formatNumberNb(tvRoomPowerW, 0, locale)} W</strong>
-                  </span>
-                  <span className="text-slate-400">
-                    {t.otherLoad}: <strong className="text-slate-200">{formatNumberNb(otherLoadW, 0, locale)} W</strong>
-                  </span>
-                </div>
-                {isCutActive && <span className="text-rose-400 font-semibold">{t.effektkuttActiveBadge}</span>}
-              </div>
-            }
-          />
-        )
-
       case 'power_throttle': {
+        const look = lookOf(card)
+        if (look === 'day' && bindings.totalPower) {
+          return (
+            <LazyShowcase
+              card={{ id: card.id, type: 'entity', entityStyle: 'orbit', entityId: bindings.totalPower, width: card.width, customTitle: card.customTitle || t.powerNow }}
+              context={showcase}
+            />
+          )
+        }
         const limitW = goals?.limitW
         const overLimit = totalPowerW !== null && limitW !== undefined && totalPowerW >= limitW
         const kwText = totalPowerW !== null ? `${formatNumberNb(totalPowerW / 1000, 2, locale)} kW` : null
@@ -512,9 +497,9 @@ export function App() {
           : undefined
         const diffW = totalPowerW !== null && limitW !== undefined ? Math.round(limitW - totalPowerW) : null
 
-        return (
+        if (look === 'throttle') return (
           <PowerThrottleCard
-            title={t.powerNow}
+            title={card.customTitle || t.powerNow}
             subtitle={t.powerThrottleSub}
             value={totalPowerW}
             displayValue={formatNumberNb(totalPowerW, 0, locale)}
@@ -582,25 +567,61 @@ export function App() {
             }
           />
         )
+
+        return (
+          <MeterCard
+            core={look === 'core'}
+            title={card.customTitle || t.powerNow}
+            subtitle={t.powerNowSub}
+            value={totalPowerW}
+            displayValue={formatNumberNb(totalPowerW, 0, locale)}
+            unit="W"
+            min={0}
+            max={scaleKw * 1000}
+            tone={powerTone}
+            markers={goals ? [{ value: goals.limitW, label: `${shortNumber(goals.limitKw)} kW`, color: '#fb7185' }] : []}
+            badge={
+              totalPowerW !== null && (
+                <span className="px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-800 text-xs font-semibold text-slate-200 tabular-nums">
+                  {formatNumberNb(totalPowerW / 1000, 2, locale)} kW
+                </span>
+              )
+            }
+            footer={
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-3 tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 text-amber-300">
+                    <Flame className="w-3.5 h-3.5" />
+                    {t.tvRoomHeater}: <strong>{formatNumberNb(tvRoomPowerW, 0, locale)} W</strong>
+                  </span>
+                  <span className="text-slate-400">
+                    {t.otherLoad}: <strong className="text-slate-200">{formatNumberNb(otherLoadW, 0, locale)} W</strong>
+                  </span>
+                </div>
+                {isCutActive && <span className="text-rose-400 font-semibold">{t.effektkuttActiveBadge}</span>}
+              </div>
+            }
+          />
+        )
       }
 
-      case 'forecast_gauge':
-        return (
-          <ArcGauge
-            title={t.hourlyForecast}
-            subtitle={`${t.clockHour} ${String(now.getHours()).padStart(2, '0')}:00–${String((now.getHours() + 1) % 24).padStart(2, '0')}:00`}
-            value={hourlyForecastKwh}
-            displayValue={formatNumberNb(hourlyForecastKwh, 2, locale)}
-            unit="kWh"
-            min={0}
-            max={scaleKw}
-            tone={forecastTone}
-            markers={goals ? [
+      case 'forecast_gauge': {
+        const look = lookOf(card)
+        const meter = {
+          title: card.customTitle || t.hourlyForecast,
+          subtitle: `${t.clockHour} ${String(now.getHours()).padStart(2, '0')}:00–${String((now.getHours() + 1) % 24).padStart(2, '0')}:00`,
+          value: hourlyForecastKwh,
+          displayValue: formatNumberNb(hourlyForecastKwh, 2, locale),
+          unit: 'kWh',
+          min: 0,
+          max: scaleKw,
+          tone: forecastTone as ArcGaugeProps['tone'],
+            markers: goals ? [
               { value: goals.resetForecastKwh, label: shortNumber(goals.resetForecastKwh), color: '#34d399' },
               { value: goals.cutForecastKwh, label: shortNumber(goals.cutForecastKwh), color: '#fbbf24' },
               { value: goals.targetKwh, label: shortNumber(goals.targetKwh), color: '#fb7185' },
-            ] : []}
-            badge={
+            ] : [],
+            badge: (
               hourlyForecastKwh !== null && goals && (
                 <span
                   className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
@@ -618,8 +639,8 @@ export function App() {
                       : t.withinTier2}
                 </span>
               )
-            }
-            footer={!goals ? <span className="text-slate-400">{t.powerLimit.notChosen}</span> :
+            ),
+            footer: (!goals ? <span className="text-slate-400">{t.powerLimit.notChosen}</span> :
               <div className="flex flex-wrap items-center justify-between gap-2 tabular-nums">
                 <span className="text-slate-400">{t.remainingBudgetThisHour(shortNumber(goals.targetKwh))}</span>
                 <span
@@ -640,16 +661,19 @@ export function App() {
                       : `${formatNumberNb(remainingBudget.remainingKwh, 2, locale)} kWh`}
                 </span>
               </div>
-            }
-          />
-        )
+            ),
+        }
+        return look === 'throttle'
+          ? <PowerThrottleCard {...meter} threshold={goals?.targetKwh} thresholdLabel={goals ? `${shortNumber(goals.targetKwh)} kWh` : undefined} locale={locale} />
+          : <MeterCard {...meter} core={look === 'core'} />
+      }
 
       case 'kpi_strip':
         return (
           <div className="glass-card rounded-2xl p-3 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pr-8">
               <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                {t.kpiRowTitle}
+                {card.customTitle || t.kpiRowTitle}
               </div>
               {usingFallbackEngine && (
                 <span
@@ -660,9 +684,9 @@ export function App() {
                 </span>
               )}
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            <div className={`grid grid-cols-2 sm:grid-cols-3 gap-3 ${['', 'lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4'][5 - (card.hiddenItems?.length ?? 0)] || 'lg:grid-cols-5'}`}>
               {/* Denne timen */}
-              <div className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between">
+              <div hidden={card.hiddenItems?.includes('hour')} className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between">
                 <div className="flex items-center justify-between text-xs text-slate-400">
                   <span>{t.thisHour}</span>
                   <Clock className="w-3.5 h-3.5 text-cyan-400" />
@@ -689,7 +713,7 @@ export function App() {
               </div>
 
               {/* Forbruk i dag */}
-              <div className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between">
+              <div hidden={card.hiddenItems?.includes('today')} className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between">
                 <div className="flex items-center justify-between text-xs text-slate-400">
                   <span>{t.todayUsage}</span>
                   <Activity className="w-3.5 h-3.5 text-emerald-400" />
@@ -706,7 +730,7 @@ export function App() {
               </div>
 
               {/* Spenning */}
-              <div className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between">
+              <div hidden={card.hiddenItems?.includes('voltage')} className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between">
                 <div className="flex items-center justify-between text-xs text-slate-400">
                   <span>{t.voltage}</span>
                   <Zap className="w-3.5 h-3.5 text-amber-400" />
@@ -727,7 +751,7 @@ export function App() {
               </div>
 
               {/* Strøm */}
-              <div className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between">
+              <div hidden={card.hiddenItems?.includes('current')} className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between">
                 <div className="flex items-center justify-between text-xs text-slate-400">
                   <span>{t.current1Phase}</span>
                   <Gauge className="w-3.5 h-3.5 text-cyan-400" />
@@ -746,7 +770,7 @@ export function App() {
               </div>
 
               {/* Sikringsskap */}
-              <div className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between col-span-2 sm:col-span-1">
+              <div hidden={card.hiddenItems?.includes('cabinet')} className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-3.5 flex flex-col justify-between col-span-2 sm:col-span-1">
                 <div className="flex items-center justify-between text-xs text-slate-400">
                   <span>{t.cabinetTemp}</span>
                   <Thermometer className="w-3.5 h-3.5 text-rose-400" />
@@ -1556,10 +1580,13 @@ export function App() {
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
                 {activeView.cards.map((card, idx) => {
-                  const meta = getCardMeta(card)
+                  const usual = getCardMeta(card)
+                  const meta = { ...usual, title: card.customTitle || usual.title }
                   return (
                     <CollapsibleCardFrame
                       key={card.id}
+                      id={card.id}
+                      onDragStart={startCardDrag}
                       title={meta.title}
                       summaryValue={meta.summary}
                       summaryTone={meta.tone}
@@ -1573,9 +1600,9 @@ export function App() {
                       onMoveDown={() => moveCard(activeView.id, card.id, 1)}
                       onToggleWidth={() => toggleCardWidth(activeView.id, card.id)}
                       onRemove={() => removeCard(activeView.id, card.id)}
-                      onEdit={card.type === 'entity' ? () => setEditingCard(card) : undefined}
+                      onEdit={() => setEditingCard(card)}
                     >
-                      {renderCardContent(card)}
+                      <CardTitle value={card.customTitle}>{renderCardContent(card)}</CardTitle>
                     </CollapsibleCardFrame>
                   )
                 })}
@@ -1657,7 +1684,11 @@ export function App() {
           showcase={showcase}
           states={states}
           existingCards={activeView.cards}
-          onAddBuiltin={(kind, width) => addBuiltinCard(activeView.id, kind, width)}
+          previewBuiltin={(card) => <CardTitle value={card.customTitle}>{renderCardContent(card)}</CardTitle>}
+          hasPowerSensor={Boolean(bindings.totalPower)}
+          onSaveBuiltin={(input) =>
+            editingCard ? updateBuiltinCard(activeView.id, editingCard.id, input) : addBuiltinCard(activeView.id, input)
+          }
           onSaveEntity={(input) =>
             editingCard
               ? updateEntityCard(activeView.id, editingCard.id, input)

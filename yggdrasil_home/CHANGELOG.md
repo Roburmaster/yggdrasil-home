@@ -5,6 +5,20 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## v0.1.3-alpha.12 (2027-01-01)
+
+### Added
+- **Energy core:** Power Now and Hourly Forecast can be a living energy core that moves faster and glows brighter as the power rises. Numeric sensors can use it too. The simple arc is still there.
+- **Edit every card:** The pencil in **Customize** now works on all cards. Choose the card type (energy core, simple arc, throttle or 24-hour ring), title, width, and which key figures to show. The same choices, with a preview, come up when you add a card.
+- **Drag and drop:** Drag a card to where you want it in **Customize**, with a mouse or a finger. A line shows where it lands.
+- **Animated cards with pictures:** **Add Card** now opens with the animated cards, shown as they look. Pick one, then the device.
+
+### Changed
+- **Themes change every card:** Gauges, rings, charts, numbers, corners and colors now follow the chosen theme on all cards, including the animated ones. Before, mostly the frame and the Power Throttle card changed. Standard looks the same as before.
+- While you customize, the buttons on the cards themselves are off, so nothing is switched by accident.
+
+---
+
 ## v0.1.3-alpha.11 (2027-01-01)
 
 ### Added

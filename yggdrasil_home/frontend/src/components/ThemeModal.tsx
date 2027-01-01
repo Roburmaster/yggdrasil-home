@@ -45,11 +45,11 @@ function PresetMiniPreview({ id }: { id: PresetCardId }) {
   if (id === 'scifi') {
     return (
       <div
-        className="h-14 rounded-md bg-[#080f1d] border border-cyan-400/40 p-2 flex flex-col justify-between overflow-hidden"
+        className="h-14 rounded-md bg-[#080f1d] border border-[#22d3ee]/40 p-2 flex flex-col justify-between overflow-hidden"
         style={{ backgroundImage: 'radial-gradient(rgba(0,229,255,0.18) 1px, transparent 1px)', backgroundSize: '8px 8px' }}
       >
         <div className="flex items-center justify-between">
-          <span className="w-12 h-1.5 bg-cyan-300/80" />
+          <span className="w-12 h-1.5 bg-[#67e8f9]/80" />
           <span className="text-[8px] font-mono text-amber-300">[HUD]</span>
         </div>
         <div className="flex gap-[2px] h-2.5 items-center">
@@ -65,7 +65,7 @@ function PresetMiniPreview({ id }: { id: PresetCardId }) {
           ))}
         </div>
         <div className="flex justify-between">
-          <span className="w-8 h-1 bg-cyan-400/45" />
+          <span className="w-8 h-1 bg-[#22d3ee]/45" />
           <span className="w-6 h-1 bg-emerald-400/60" />
         </div>
       </div>
@@ -99,7 +99,7 @@ function PresetMiniPreview({ id }: { id: PresetCardId }) {
     <div className="h-14 rounded-xl bg-gradient-to-b from-[#151e30] to-[#0e1422] border border-slate-700/70 p-2 flex flex-col justify-between overflow-hidden">
       <div className="flex items-center justify-between">
         <span className="w-10 h-1.5 rounded bg-slate-300/70" />
-        <span className="w-6 h-1.5 rounded-full bg-cyan-400/70" />
+        <span className="w-6 h-1.5 rounded-full bg-[#22d3ee]/70" />
       </div>
       <div className="flex gap-[2px] h-2.5 items-center">
         {Array.from({ length: 14 }, (_, i) => (

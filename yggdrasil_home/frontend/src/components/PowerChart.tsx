@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Activity, RefreshCw } from 'lucide-react'
 import { usePowerGoals } from '../config/powerLimit'
 import { useLanguage } from '../i18n/LanguageContext'
+import { useCardTitle } from './CardTitle'
 import type { HistoryPoint } from '../types/ha'
 import { formatNumberNb, formatTimeShort } from '../utils/format'
 
@@ -25,6 +26,7 @@ export function PowerChart({
   onRefresh,
 }: PowerChartProps) {
   const { t, locale } = useLanguage()
+  const cardTitle = useCardTitle(t.powerHistory)
   const limitW = usePowerGoals()?.limitW
   const [showTvOverlay, setShowTvOverlay] = useState(true)
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
@@ -173,7 +175,7 @@ export function PowerChart({
             <Activity className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-white">{t.powerHistory}</h2>
+            <h2 className="text-sm font-semibold text-white">{cardTitle}</h2>
             <p className="text-xs text-slate-400">{t.powerHistorySub(hoursBack)}</p>
           </div>
         </div>
@@ -260,8 +262,8 @@ export function PowerChart({
           >
             <defs>
               <linearGradient id="powerAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.32" />
-                <stop offset="100%" stopColor="#22d3ee" stopOpacity="0.01" />
+                <stop offset="0%" style={{ stopColor: 'var(--ygg-accent, #22d3ee)' }} stopOpacity="0.32" />
+                <stop offset="100%" style={{ stopColor: 'var(--ygg-accent, #22d3ee)' }} stopOpacity="0.01" />
               </linearGradient>
             </defs>
 
@@ -316,7 +318,7 @@ export function PowerChart({
 
             {/* Total effekt område + linje */}
             <path d={totalAreaPath} fill="url(#powerAreaGrad)" />
-            <path d={totalLinePath} fill="none" stroke="#22d3ee" strokeWidth="2.2" strokeLinejoin="round" />
+            <path d={totalLinePath} fill="none" stroke="var(--ygg-accent, #22d3ee)" strokeWidth="2.2" strokeLinejoin="round" />
 
             {/* TV-rom ovn overlegg */}
             {showTvOverlay && tvLinePath && (
@@ -362,7 +364,7 @@ export function PowerChart({
                   cy={hoveredPoint.y}
                   r="5"
                   fill="#0b1120"
-                  stroke="#22d3ee"
+                  stroke="var(--ygg-accent, #22d3ee)"
                   strokeWidth="2.5"
                 />
               </g>

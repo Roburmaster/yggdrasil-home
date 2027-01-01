@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   Activity,
   Award,
@@ -15,14 +15,18 @@ import {
 import { useLanguage } from '../i18n/LanguageContext'
 import type { HAEntityState } from '../types/ha'
 import type {
-  BuiltinCardKind, CardWidth, CustomEntityStyle, DashboardCardConfig, EntityCardInput, SensorGraph,
+  BuiltinCardInput, BuiltinCardKind, CardWidth, MeterLook, CustomEntityStyle, DashboardCardConfig, EntityCardInput, SensorGraph, ShowcaseStyle,
 } from '../types/layout'
 import type { HAStructureSnapshot } from '../utils/haFloorplanImport'
 import {
   cardEntityIds, DEFAULT_GRAPH_HOURS, GRAPH_HOURS, isNumericSensor, MAX_CARD_SENSORS, sensorLabels, siblingSensors, suggestedTitle,
 } from '../utils/sensors'
+import { lookOf, looksFor } from '../utils/meterLook'
 import { isShowcase, showcaseStyleFor } from '../utils/showcase'
+import { BuiltinCardForm } from './BuiltinCardForm'
 import { LazyShowcase } from './LazyShowcase'
+import { MeterCard } from './MeterCard'
+import { ShowcaseGallery } from './ShowcaseGallery'
 import { PowerThrottleCard } from './PowerThrottleCard'
 import { RoomCardForm } from './RoomCardForm'
 import { SensorCard, type LoadSensorHistory } from './SensorCard'
@@ -35,7 +39,9 @@ interface AddCardModalProps {
   onClose: () => void
   states: Record<string, HAEntityState>
   existingCards: DashboardCardConfig[]
-  onAddBuiltin: (kind: BuiltinCardKind, width: CardWidth) => void
+  onSaveBuiltin: (input: BuiltinCardInput) => void
+  previewBuiltin: (card: DashboardCardConfig) => ReactNode
+  hasPowerSensor: boolean
   onSaveEntity: (input: EntityCardInput) => void
   fetchHaStructure: () => Promise<HAStructureSnapshot | null>
   loadHistory: LoadSensorHistory
@@ -79,7 +85,9 @@ export function AddCardModal({
   onClose,
   states,
   existingCards,
-  onAddBuiltin,
+  onSaveBuiltin,
+  previewBuiltin,
+  hasPowerSensor,
   onSaveEntity,
   fetchHaStructure,
   loadHistory,
@@ -90,6 +98,14 @@ export function AddCardModal({
     editing ? (editing.entityStyle === 'room' ? 'room' : 'entity') : 'builtin'
   )
   const [query, setQuery] = useState('')
+  /** The built-in card that is being set up. */
+  const [builtin, setBuiltin] = useState<{ kind: BuiltinCardKind; width: CardWidth; look?: MeterLook } | null>(
+    editing?.type === 'builtin' && editing.builtinKind
+      ? { kind: editing.builtinKind, width: editing.width, ...(looksFor(editing.builtinKind, true).length > 0 && { look: lookOf(editing) }) }
+      : null
+  )
+  /** Chosen in the gallery: only devices that fit this card are listed. */
+  const [wanted, setWanted] = useState<ShowcaseStyle | null>(null)
   const [selected, setSelected] = useState<string[]>(() => (editing ? cardEntityIds(editing) : []))
   const [entityStyle, setEntityStyle] = useState<CustomEntityStyle>(editing?.entityStyle ?? 'stat')
   // Null until the user types a title, so the suggestion can follow the chosen measurements.
@@ -152,12 +168,13 @@ export function AddCardModal({
     const q = query.trim().toLowerCase()
     const all = Object.values(states)
     const matched = all.filter((e) => {
+      if (wanted && showcaseStyleFor(e.entity_id, e) !== wanted) return false
       if (!q) return true
       const name = String(e.attributes.friendly_name ?? '').toLowerCase()
       return e.entity_id.toLowerCase().includes(q) || name.includes(q)
     })
     return matched.sort((a, b) => a.entity_id.localeCompare(b.entity_id)).slice(0, 60)
-  }, [states, query])
+  }, [states, query, wanted])
 
   const toggleSensor = (id: string) => {
     setSelected((prev) =>
@@ -173,7 +190,9 @@ export function AddCardModal({
     setSelected([e.entity_id])
     setTypedTitle(null)
     const domain = e.entity_id.split('.')[0] ?? ''
-    if (domain === 'climate') {
+    if (wanted) {
+      setEntityStyle(wanted)
+    } else if (domain === 'climate') {
       setEntityStyle('climate')
     } else if (TOGGLE_DOMAINS.has(domain)) {
       setEntityStyle('toggle')
@@ -196,7 +215,7 @@ export function AddCardModal({
     entityStyle,
     width,
     customTitle: customTitle.trim() || undefined,
-    ...((entityStyle === 'gauge' || entityStyle === 'throttle') && max > 0 && { gaugeMax: max }),
+    ...((entityStyle === 'gauge' || entityStyle === 'core' || entityStyle === 'throttle') && max > 0 && { gaugeMax: max }),
     ...(combinable && {
       ...(selected.length > 1 && { extraEntityIds: selected.slice(1) }),
       graph,
@@ -239,7 +258,7 @@ export function AddCardModal({
           <div className="grid grid-cols-3 gap-2 p-1 rounded-xl bg-slate-900 border border-slate-800">
             <button
               type="button"
-              onClick={() => setTab('builtin')}
+              onClick={() => { setBuiltin(null); setTab('builtin') }}
               className={`py-2 px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
                 tab === 'builtin'
                   ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
@@ -250,7 +269,7 @@ export function AddCardModal({
             </button>
             <button
               type="button"
-              onClick={() => setTab('entity')}
+              onClick={() => { setBuiltin(null); setWanted(null); setTab('entity') }}
               className={`py-2 px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
                 tab === 'entity'
                   ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
@@ -261,7 +280,7 @@ export function AddCardModal({
             </button>
             <button
               type="button"
-              onClick={() => setTab('room')}
+              onClick={() => { setBuiltin(null); setTab('room') }}
               className={`py-2 px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
                 tab === 'room'
                   ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
@@ -274,7 +293,37 @@ export function AddCardModal({
         </div>}
 
         <div className="p-5 overflow-y-auto flex-1">
-          {tab === 'builtin' ? (
+          {builtin ? (
+            <BuiltinCardForm
+              key={builtin.kind}
+              kind={builtin.kind}
+              title={builtin.kind === 'power_throttle' ? t.powerNow : builtinCatalog.find((item) => item.kind === builtin.kind)?.title ?? ''}
+              editing={editing}
+              initial={builtin}
+              hasPowerSensor={hasPowerSensor}
+              preview={previewBuiltin}
+              onBack={editing ? undefined : () => setBuiltin(null)}
+              onSave={(input) => {
+                onSaveBuiltin(input)
+                onClose()
+              }}
+            />
+          ) : tab === 'builtin' ? (
+            <div className="flex flex-col gap-5">
+            <ShowcaseGallery
+              states={states}
+              onPickCore={() => setBuiltin({ kind: 'power_gauge', width: 'half', look: 'core' })}
+              onPick={(style) => {
+                if (style === 'room') return setTab('room')
+                setWanted(style)
+                setSelected([])
+                setTypedTitle(null)
+                setQuery('')
+                setTab('entity')
+              }}
+            />
+            <section>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2.5">{t.showcase.modules}</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {builtinCatalog.map((item) => {
                 const Icon = item.icon
@@ -284,8 +333,10 @@ export function AddCardModal({
                     key={item.kind}
                     type="button"
                     onClick={() => {
-                      onAddBuiltin(item.kind, item.defaultWidth)
-                      onClose()
+                      setBuiltin({
+                        kind: item.kind, width: item.defaultWidth,
+                        ...(item.kind === 'power_throttle' && { look: 'throttle' }),
+                      })
                     }}
                     className="rounded-xl p-3.5 bg-slate-900/75 hover:bg-slate-800/80 border border-slate-800 hover:border-cyan-500/40 text-left transition flex items-start gap-3 cursor-pointer"
                   >
@@ -307,6 +358,8 @@ export function AddCardModal({
                 )
               })}
             </div>
+            </section>
+            </div>
           ) : tab === 'room' ? (
             <RoomCardForm
               editing={editing}
@@ -319,6 +372,18 @@ export function AddCardModal({
             />
           ) : (
             <form onSubmit={handleConfirmEntity} className="flex flex-col gap-4">
+              {wanted && (
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-300">
+                  <span>{t.showcase.onlyFor(t.showcase.styles[wanted])}</span>
+                  <button
+                    type="button"
+                    onClick={() => setWanted(null)}
+                    className="min-h-8 px-2.5 rounded-lg border border-slate-700 text-slate-200 hover:border-slate-500 cursor-pointer"
+                  >
+                    {t.showcase.showAll}
+                  </button>
+                </div>
+              )}
               {/* Søk i alle HA-entiteter */}
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -429,6 +494,7 @@ export function AddCardModal({
                       >
                         <option value="stat">{t.styleStat}</option>
                         <option value="gauge">{t.styleGauge}</option>
+                        <option value="core">{t.cardForm.looks.core}</option>
                         <option value="throttle">{t.styleThrottle}</option>
                         <option value="toggle">{t.styleToggle}</option>
                         <option value="climate">{t.styleClimate}</option>
@@ -442,7 +508,7 @@ export function AddCardModal({
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {(entityStyle === 'gauge' || entityStyle === 'throttle') && (
+                    {(entityStyle === 'gauge' || entityStyle === 'core' || entityStyle === 'throttle') && (
                       <div>
                         <label className="text-xs text-slate-400 block mb-1">{t.customMaxLabel}</label>
                         <input
@@ -490,11 +556,25 @@ export function AddCardModal({
                     </div>
                   )}
 
-                  {entityStyle === 'throttle' && primary && (() => {
+                  {(entityStyle === 'throttle' || entityStyle === 'gauge' || entityStyle === 'core') && primary && (() => {
                     const previewEntity = states[primary]
                     const previewUnit = String(previewEntity?.attributes.unit_of_measurement ?? '')
                     const previewVal = parseNumericState(previewEntity)
                     const previewMax = max > 0 ? max : previewUnit === 'W' ? 3000 : previewUnit === 'kW' ? 8 : previewUnit === '°C' ? 40 : previewUnit === '%' ? 100 : 10
+                    if (entityStyle !== 'throttle') return (
+                      <div>
+                        <span className="text-xs text-slate-400 block mb-1.5">{t.sensor.preview}</span>
+                        <MeterCard
+                          core={entityStyle === 'core'}
+                          title={customTitle || primary}
+                          value={previewVal}
+                          displayValue={formatNumberNb(previewVal, previewUnit === 'W' || previewUnit === '%' ? 0 : 1, locale)}
+                          unit={previewUnit}
+                          max={previewMax}
+                          tone="cyan"
+                        />
+                      </div>
+                    )
                     return (
                       <div>
                         <span className="text-xs text-slate-400 block mb-1.5">{t.sensor.preview}</span>

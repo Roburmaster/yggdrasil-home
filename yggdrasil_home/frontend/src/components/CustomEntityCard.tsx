@@ -3,7 +3,7 @@ import { useLanguage } from '../i18n/LanguageContext'
 import type { HAEntityState } from '../types/ha'
 import type { DashboardCardConfig } from '../types/layout'
 import { formatNumberNb, parseNumericState, secondsSince } from '../utils/format'
-import { ArcGauge } from './ArcGauge'
+import { MeterCard } from './MeterCard'
 import { ClimateCard } from './ClimateCard'
 import { DeviceCardHeader } from './DeviceCardHeader'
 import { LightCard } from './LightCard'
@@ -52,10 +52,11 @@ export function CustomEntityCard({
   if (isShowcase(style)) return <LazyShowcase card={card} context={showcase} />
 
   // Stil 1: Buemåler for numerisk sensor
-  if (style === 'gauge') {
+  if (style === 'gauge' || style === 'core') {
     const maxVal = card.gaugeMax ?? (unit === 'W' ? 3000 : unit === '°C' ? 40 : unit === '%' ? 100 : 10)
     return (
-      <ArcGauge
+      <MeterCard
+        core={style === 'core'}
         title={title}
         subtitle={entityId}
         value={numericVal}

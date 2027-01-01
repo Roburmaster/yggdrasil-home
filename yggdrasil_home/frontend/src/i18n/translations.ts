@@ -343,6 +343,7 @@ export const TRANSLATIONS = {
     expandCard: 'Utvid kort',
     removeCard: 'Fjern kort',
     editCard: 'Endre kort',
+    dragCard: 'Dra kortet dit du vil ha det',
     moveUp: 'Flytt opp',
     moveDown: 'Flytt ned',
     widthHalf: 'Halv bredde',
@@ -583,7 +584,7 @@ export const TRANSLATIONS = {
     themeBtn: 'Tema',
     themeStudio: {
       title: 'Tema og utseende',
-      subtitle: 'Velg et ferdig helhetstema eller sett sammen ditt eget.',
+      subtitle: 'Alle kort bytter utseende sammen med temaet.',
       presetsHeading: 'Ferdige systemtemaer',
       presets: {
         standard: { name: 'Standard (Obsidian)', desc: 'Dagens Yggdrasil-utseende med mørkt glass og tydelige LED-indikatorer.' },
@@ -600,7 +601,7 @@ export const TRANSLATIONS = {
       backdropLabel: 'Bakgrunn',
       paletteLabel: 'Fargepalett',
       typographyLabel: 'Typografi',
-      meterStyleLabel: 'Stil på effekt-throttle',
+      meterStyleLabel: 'Målere og ringer',
       accentLabel: 'Aksentfarge',
       accentAuto: 'Standard',
       accentCustom: 'Velg selv',
@@ -654,6 +655,8 @@ export const TRANSLATIONS = {
     showcase: {
       group: 'Avansert',
       tab: 'Romkort',
+      gallery: 'Animerte kort', galleryHint: 'Velg et kort, og så enheten det skal vise.', modules: 'Moduler',
+      noDevice: 'Ingen enhet passer', onlyFor: (card: string) => `Enheter som passer til ${card}`, showAll: 'Vis alle',
       styles: {
         aura: 'Fargehjul med lysstyrkering', dial: 'Rund termostat', window: 'Vindu eller port', turbine: 'Vifterotor',
         sky: 'Levende himmel', stage: 'Mediespiller med cover', orbit: 'Døgnring', room: 'Romkort',
@@ -826,6 +829,10 @@ export const TRANSLATIONS = {
     resetSetupBtn: 'Start veiviser på nytt',
     redetectSensorsBtn: 'Søk etter sensorer på nytt',
     detectedSensorsLabel: 'Tilkoblede sensorer',
+    cardForm: {
+      back: 'Tilbake til kortene', show: 'Vis på kortet',
+      looks: { core: 'Energikjerne', arc: 'Enkel bue', throttle: 'Throttle', day: 'Døgnring' },
+    },
     powerLimit: {
       title: 'Effektgrense', none: 'Ingen grense', own: 'Eget tall',
       range: 'Skriv et tall fra 1 til 100.',
@@ -1553,6 +1560,7 @@ export const TRANSLATIONS = {
     expandCard: 'Expand card',
     removeCard: 'Remove card',
     editCard: 'Edit card',
+    dragCard: 'Drag the card to where you want it',
     moveUp: 'Move up',
     moveDown: 'Move down',
     widthHalf: 'Half width',
@@ -1793,7 +1801,7 @@ export const TRANSLATIONS = {
     themeBtn: 'Theme',
     themeStudio: {
       title: 'Theme & Appearance',
-      subtitle: 'Pick a full-system theme or compose your own.',
+      subtitle: 'All cards change their look with the theme.',
       presetsHeading: 'Built-in system themes',
       presets: {
         standard: { name: 'Standard (Obsidian)', desc: 'The classic Yggdrasil dark glass look with crisp LED indicators.' },
@@ -1810,7 +1818,7 @@ export const TRANSLATIONS = {
       backdropLabel: 'Backdrop',
       paletteLabel: 'Color palette',
       typographyLabel: 'Typography',
-      meterStyleLabel: 'Power Throttle card style',
+      meterStyleLabel: 'Gauges and dials',
       accentLabel: 'Accent color',
       accentAuto: 'Default',
       accentCustom: 'Custom',
@@ -1864,6 +1872,8 @@ export const TRANSLATIONS = {
     showcase: {
       group: 'Advanced',
       tab: 'Room card',
+      gallery: 'Animated cards', galleryHint: 'Choose a card, then the device it should show.', modules: 'Modules',
+      noDevice: 'No device fits', onlyFor: (card: string) => `Devices that fit ${card}`, showAll: 'Show all',
       styles: {
         aura: 'Color wheel with brightness ring', dial: 'Round thermostat', window: 'Window or garage door', turbine: 'Fan rotor',
         sky: 'Living sky', stage: 'Media player with cover art', orbit: '24-hour ring', room: 'Room card',
@@ -2036,6 +2046,10 @@ export const TRANSLATIONS = {
     resetSetupBtn: 'Re-run Setup Wizard',
     redetectSensorsBtn: 'Re-detect sensors',
     detectedSensorsLabel: 'Linked sensors',
+    cardForm: {
+      back: 'Back to the cards', show: 'Show on the card',
+      looks: { core: 'Energy core', arc: 'Simple arc', throttle: 'Throttle', day: '24-hour ring' },
+    },
     powerLimit: {
       title: 'Power limit', none: 'No limit', own: 'Another number',
       range: 'Enter a number from 1 to 100.',

@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { useTheme } from '../theme/ThemeContext'
+import { dialLook } from '../theme/themeConfig'
 
 export interface GaugeMarker {
   value: number
@@ -6,7 +8,7 @@ export interface GaugeMarker {
   color: string
 }
 
-interface ArcGaugeProps {
+export interface ArcGaugeProps {
   title: string
   subtitle?: string
   value: number | null
@@ -27,8 +29,8 @@ const TONE_MAP = {
     text: 'text-emerald-400',
   },
   cyan: {
-    stroke: '#22d3ee',
-    glow: 'rgba(34, 211, 238, 0.35)',
+    stroke: 'var(--ygg-accent, #22d3ee)',
+    glow: 'rgba(var(--ygg-accent-rgb, 34, 211, 238), 0.35)',
     text: 'text-cyan-300',
   },
   amber: {
@@ -84,6 +86,11 @@ export function ArcGauge({
   const needlePos = polarToCartesian(cx, cy, r, activeEnd)
 
   const palette = TONE_MAP[tone]
+  const look = dialLook(useTheme().theme)
+  const gradientId = `arc-${title.replace(/\s+/g, '-')}`
+  // Brass until the value is close to a limit.
+  const brass = tone === 'amber' || tone === 'rose' ? palette.stroke : 'var(--ygg-accent, #d4af77)'
+  const ticks = look === 'segments' ? 44 : 51
   const trackPath = describeArc(cx, cy, r, startAngle, endAngle)
   const activePath = ratio > 0.004 ? describeArc(cx, cy, r, startAngle, activeEnd) : ''
 
@@ -105,22 +112,51 @@ export function ArcGauge({
             </filter>
           </defs>
 
+          {/* Scale of the HUD and watchmaker looks */}
+          {(look === 'segments' || look === 'classic') && Array.from({ length: ticks }, (_, i) => {
+            const at = i / (ticks - 1)
+            const major = look === 'classic' && i % 5 === 0
+            const [from, to] = look === 'segments' ? [r - 9, r + 9] : [major ? r - 9 : r - 4, r + 5]
+            const a = polarToCartesian(cx, cy, from, startAngle + sweep * at)
+            const b = polarToCartesian(cx, cy, to, startAngle + sweep * at)
+            const lit = value !== null && ratio > 0 && at <= ratio
+            return (
+              <line
+                key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y}
+                strokeWidth={look === 'segments' ? 6 : major ? 2.6 : 1.3}
+                style={{ stroke: lit ? (look === 'segments' ? palette.stroke : brass) : 'rgba(148, 163, 184, 0.2)', transition: 'stroke 300ms' }}
+              />
+            )
+          })}
+          {look === 'classic' && value !== null && (() => {
+            const tip = polarToCartesian(cx, cy, r + 9, activeEnd)
+            const left = polarToCartesian(cx, cy, r - 24, activeEnd - 3)
+            const right = polarToCartesian(cx, cy, r - 24, activeEnd + 3)
+            return <path d={`M${tip.x} ${tip.y}L${left.x} ${left.y}L${right.x} ${right.y}Z`} fill="#f6e3be" stroke="#0b0e15" strokeWidth="1" strokeLinejoin="round" />
+          })()}
+
           {/* Bakgrunnsspor */}
-          <path
+          {(look === 'standard' || look === 'smooth') && <path
             d={trackPath}
             fill="none"
             stroke="rgba(148, 163, 184, 0.14)"
-            strokeWidth="15"
+            strokeWidth={look === 'smooth' ? 20 : 15}
             strokeLinecap="round"
-          />
+          />}
 
           {/* Aktiv bue */}
-          {activePath && (
+          {look === 'smooth' && (
+            <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1={cx - r} y1="0" x2={cx + r} y2="0">
+              <stop offset="0" style={{ stopColor: palette.stroke }} stopOpacity="0.3" />
+              <stop offset="0.75" style={{ stopColor: palette.stroke }} />
+            </linearGradient>
+          )}
+          {activePath && (look === 'standard' || look === 'smooth') && (
             <path
               d={activePath}
               fill="none"
-              stroke={palette.stroke}
-              strokeWidth="15"
+              stroke={look === 'smooth' ? `url(#${gradientId})` : palette.stroke}
+              strokeWidth={look === 'smooth' ? 20 : 15}
               strokeLinecap="round"
               filter={`url(#glow-${title.replace(/\s+/g, '-')})`}
               className="transition-all duration-500 ease-out"
@@ -161,13 +197,13 @@ export function ArcGauge({
           })}
 
           {/* Aktivt punkt på enden */}
-          {value !== null && (
+          {value !== null && (look === 'standard' || look === 'smooth') && (
             <circle
               cx={needlePos.x}
               cy={needlePos.y}
-              r="6"
-              fill="#0b1120"
-              stroke={palette.stroke}
+              r={look === 'smooth' ? 8 : 6}
+              fill={look === 'smooth' ? '#fff' : '#0b1120'}
+              stroke={look === 'smooth' ? 'rgba(255, 255, 255, 0.35)' : palette.stroke}
               strokeWidth="3.5"
               className="transition-all duration-500 ease-out"
             />

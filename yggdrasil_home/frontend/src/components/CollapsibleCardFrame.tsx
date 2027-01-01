@@ -1,9 +1,12 @@
-import type { ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Columns2, Pencil, Square, Trash2 } from 'lucide-react'
+import type { PointerEvent, ReactNode } from 'react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Columns2, GripVertical, Pencil, Square, Trash2 } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { CardWidth } from '../types/layout'
 
 interface CollapsibleCardFrameProps {
+  id: string
+  /** Starts dragging the card, in edit mode. */
+  onDragStart: (event: PointerEvent<HTMLElement>) => void
   title: string
   summaryValue?: string
   summaryTone?: 'cyan' | 'emerald' | 'amber' | 'rose' | 'slate'
@@ -30,6 +33,8 @@ const SUMMARY_TONE_CLASS = {
 } as const
 
 export function CollapsibleCardFrame({
+  id,
+  onDragStart,
   title,
   summaryValue,
   summaryTone = 'slate',
@@ -50,14 +55,22 @@ export function CollapsibleCardFrame({
 
   return (
     <div
+      data-card-id={id}
       className={`relative flex flex-col transition-all ${
         width === 'full' ? 'lg:col-span-2' : 'lg:col-span-1'
       } ${editMode ? 'ring-1 ring-cyan-500/35 rounded-2xl p-1.5 bg-cyan-500/[0.03]' : ''}`}
     >
       {/* Redigeringslinje når Tilpass-modus er aktiv */}
       {editMode && (
-        <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 mb-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-xs">
-          <span className="font-medium text-cyan-200 truncate">{title}</span>
+        <div
+          onPointerDown={onDragStart}
+          title={t.dragCard}
+          className="flex items-center justify-between gap-2 px-2.5 py-1.5 mb-1.5 min-h-11 rounded-xl bg-slate-900/90 border border-slate-700/80 text-xs touch-none select-none cursor-grab"
+        >
+          <span className="flex items-center gap-1.5 min-w-0 font-medium text-cyan-200">
+            <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
+            <span className="truncate">{title}</span>
+          </span>
           <div className="flex items-center gap-1 shrink-0">
             {onEdit && (
               <button
@@ -107,6 +120,14 @@ export function CollapsibleCardFrame({
             </button>
           </div>
         </div>
+      )}
+
+      {/* In edit mode the card itself is a handle too, so nothing is switched on by accident. Fingers scroll here. */}
+      {editMode && (
+        <div
+          onPointerDown={(event) => { if (event.pointerType !== 'touch') onDragStart(event) }}
+          className="absolute inset-x-0 bottom-0 top-14 z-20 cursor-grab"
+        />
       )}
 
       {/* Minimert tilstand: kompakt 1-linjes oppsummeringskort */}

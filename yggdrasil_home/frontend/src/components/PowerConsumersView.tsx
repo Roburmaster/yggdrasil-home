@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import type { EntityBindings } from '../config/haEntities'
 import { useLanguage } from '../i18n/LanguageContext'
+import { useCardTitle } from './CardTitle'
 import type { HAEntityState } from '../types/ha'
 import { buildPowerBreakdown } from '../utils/consumers'
 import { formatNumberNb } from '../utils/format'
@@ -51,6 +52,7 @@ export function PowerConsumersView({
   onCallService,
 }: PowerConsumersViewProps) {
   const { t, locale } = useLanguage()
+  const cardTitle = useCardTitle(t.liveFlowTitle)
   const goals = usePowerGoals()
   const [selectedSliceId, setSelectedSliceId] = useState<string | null>(null)
   const [simulatedOffIds, setSimulatedOffIds] = useState<Set<string>>(() => new Set())
@@ -199,7 +201,7 @@ export function PowerConsumersView({
           <div className="flex items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2">
               <Layers className="w-4 h-4 text-cyan-400" />
-              <h3 className="text-sm font-semibold text-white">{t.liveFlowTitle}</h3>
+              <h3 className="text-sm font-semibold text-white">{cardTitle}</h3>
             </div>
             <span className="text-[11px] text-slate-400 tabular-nums">
               {breakdown.activeCount} {t.activeConsumers.toLowerCase()}

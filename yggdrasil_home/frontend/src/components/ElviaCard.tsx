@@ -3,6 +3,7 @@ import { NO_LIMIT_SCALE_KW, usePowerGoals } from '../config/powerLimit'
 import { AuditPanel, type LoadHours } from './AuditPanel'
 import { Award, TrendingUp } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
+import { useCardTitle } from './CardTitle'
 import type { ElviaMonthlySummary } from '../types/ha'
 import { formatNumberNb } from '../utils/format'
 
@@ -13,6 +14,7 @@ interface ElviaCardProps {
 
 export function ElviaCard({ summary, load }: ElviaCardProps) {
   const { t, locale } = useLanguage()
+  const cardTitle = useCardTitle(t.elviaTitle)
   const goals = usePowerGoals()
   const scaleKw = goals?.scaleKw ?? NO_LIMIT_SCALE_KW
   const goal = goals && formatNumberNb(goals.targetKwh, 1, locale)
@@ -37,7 +39,7 @@ export function ElviaCard({ summary, load }: ElviaCardProps) {
             {isOverGoal ? <TrendingUp className="w-5 h-5" /> : <Award className="w-5 h-5" />}
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-white">{t.elviaTitle}</h2>
+            <h2 className="text-sm font-semibold text-white">{cardTitle}</h2>
             <p className="text-xs text-slate-400">{t.elviaSub}</p>
           </div>
         </div>
