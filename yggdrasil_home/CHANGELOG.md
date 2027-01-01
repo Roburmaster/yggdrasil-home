@@ -8,7 +8,7 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 ## Unreleased
 
 ### Added
-- **Compact Light Button with Long-Press Center Overlay (`compactButton`):** Any light card (**Switch / Toggle** or **Color wheel with brightness ring**) can now be switched between **Full card** (default, existing layout unchanged) and **On/off button (hold)** in **Add / Edit Card**. A short tap toggles the light on/off immediately; holding the button shows a smooth radial progress ring and opens a centered floating light control overlay above all other cards (with both interactive color wheel / moods and precision sliders / RGB swatches). Also accessible via right-click or the detail icon button.
+- **Compact Circular Light Button with Long-Press Center Overlay (`compactButton`):** Any light card (**Switch / Toggle** or **Color wheel with brightness ring**) can now be switched between **Full card** (default, existing layout unchanged) and **Circle button (hold)** in **Add / Edit Card**. Consecutive circle buttons sit tightly side-by-side in a compact row without a bulky card frame. A short tap toggles the light on/off immediately; holding the circle fills an outer progress ring and opens a centered floating light control overlay above all other cards (with both interactive color wheel / moods and precision sliders / RGB swatches). Also accessible via right-click or `Shift+Enter`.
 
 ---
 

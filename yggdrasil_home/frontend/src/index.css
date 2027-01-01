@@ -422,7 +422,7 @@
 /* Compact light button: long-press progress ring & centered detail overlay */
 @keyframes yggHoldRing {
   from {
-    stroke-dashoffset: 170;
+    stroke-dashoffset: 283;
   }
   to {
     stroke-dashoffset: 0;

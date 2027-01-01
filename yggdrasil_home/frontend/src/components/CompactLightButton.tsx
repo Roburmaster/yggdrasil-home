@@ -13,6 +13,9 @@ import type { ShowcaseContext } from './showcase/parts'
 
 type DetailView = 'wheel' | 'sliders'
 
+const CIRCLE_RADIUS = 45
+const CIRCLE_CIRCUMFERENCE = 2 * Math.PI * CIRCLE_RADIUS // ~282.74
+
 interface CompactLightButtonProps {
   card: DashboardCardConfig
   title: string
@@ -30,11 +33,10 @@ interface CompactLightButtonProps {
 }
 
 /**
- * Compact on/off light button with long-press radial progress ring.
+ * Compact circular on/off light button with outer long-press progress ring.
  * - Short tap/click toggles the light on/off immediately.
- * - Long press (hold ~420 ms), right-click, or the detail icon opens a centered
- *   floating light studio overlay above all other cards (color wheel, brightness ring,
- *   moods, Kelvin, RGB swatches, and effects).
+ * - Long press (hold ~420 ms) or right-click opens a centered floating light studio
+ *   overlay above all other cards (color wheel, brightness ring, moods, sliders & RGB swatches).
  */
 export function CompactLightButton({
   card,
@@ -94,9 +96,9 @@ export function CompactLightButton({
           .filter(Boolean)
           .join(' · ')
 
-  const orbGlow = light.isOn
-    ? `0 0 ${14 + Math.round(level * 0.28)}px color-mix(in srgb, ${light.css} 65%, transparent), inset 0 1px 0 rgba(255,255,255,0.45)`
-    : 'inset 0 1px 0 rgba(255,255,255,0.06)'
+  const brightnessArcDash = light.isOn && light.canDim
+    ? `${(level / 100) * CIRCLE_CIRCUMFERENCE} ${CIRCLE_CIRCUMFERENCE}`
+    : `0 ${CIRCLE_CIRCUMFERENCE}`
 
   const overlay = overlayOpen && typeof document !== 'undefined'
     ? createPortal(
@@ -171,7 +173,7 @@ export function CompactLightButton({
               </div>
             </div>
 
-            {/* Full detaljstyring: Fargehjul + lysring (AuraCard) eller presise slidere + fargeprøver (LightCard) */}
+            {/* Full detaljstyring i senter av skjermen */}
             {detailView === 'wheel' ? (
               <LazyShowcase
                 card={{ ...card, entityStyle: 'aura', compactButton: false }}
@@ -194,169 +196,128 @@ export function CompactLightButton({
 
   return (
     <>
-      <section
+      <div
         data-compact-light-button="true"
         data-holding={holding ? 'true' : 'false'}
-        className={`glass-card rounded-2xl relative overflow-hidden transition-all duration-300 select-none ${
-          holding ? 'scale-[0.985]' : ''
-        }`}
-        style={{
-          borderColor: light.isOn
-            ? `color-mix(in srgb, ${light.css} 36%, rgba(148, 163, 184, 0.14))`
-            : undefined,
-        }}
+        className="inline-flex flex-col items-center gap-2 w-[96px] sm:w-[104px] select-none"
       >
-        {/* Subtil fargeglød bak knappen når lyset er på */}
-        {light.isOn && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 transition-opacity duration-500"
-            style={{
-              opacity: 0.22 + (level / 100) * 0.3,
-              background: `radial-gradient(ellipse 60% 85% at 14% 50%, color-mix(in srgb, ${light.css} 45%, transparent), transparent 72%)`,
-            }}
-          />
-        )}
-
-        <div className="relative flex items-center gap-3.5 p-4 pr-11">
-          {/* Hoved-trykkflate: kort klikk = av/på, hold = åpne senter-overlay */}
-          <div
-            role="button"
-            tabIndex={preview ? -1 : 0}
-            aria-pressed={light.isOn}
-            aria-label={`${title}: ${statusText}. ${t.light.holdHint}`}
-            aria-disabled={locked || busy}
-            className={`flex-1 min-w-0 flex items-center gap-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded-xl ${
-              preview ? 'cursor-default' : locked ? 'opacity-65 cursor-pointer' : 'cursor-pointer'
-            }`}
-            style={{ touchAction: 'pan-y' }}
-            {...handlers}
-          >
-            {/* Lysende lampe-kule med animert long-press fremdriftsring */}
-            <div className="relative w-14 h-14 flex items-center justify-center shrink-0">
-              {holding && (
-                <svg
-                  viewBox="0 0 60 60"
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 w-full h-full -rotate-90"
-                >
-                  <circle
-                    cx="30"
-                    cy="30"
-                    r="27"
-                    fill="none"
-                    stroke="rgba(148, 163, 184, 0.2)"
-                    strokeWidth="3"
-                  />
-                  <circle
-                    cx="30"
-                    cy="30"
-                    r="27"
-                    fill="none"
-                    stroke={light.isOn ? light.css : 'var(--ygg-accent, #22d3ee)'}
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    strokeDasharray="170"
-                    className="ygg-hold-ring"
-                    style={{ animationDuration: `${LONG_PRESS_MS}ms` }}
-                  />
-                </svg>
-              )}
-
-              <div
-                className={`w-12 h-12 rounded-2xl border flex items-center justify-center transition-all duration-300 ${
-                  light.isOn
-                    ? 'border-white/30'
-                    : 'bg-slate-900/90 border-slate-700/70 text-slate-400'
-                }`}
-                style={
-                  light.isOn
-                    ? {
-                        background: `radial-gradient(circle at 32% 28%, #ffffff, ${light.css} 52%, color-mix(in srgb, ${light.css} 65%, #0f172a) 100%)`,
-                        boxShadow: orbGlow,
-                      }
-                    : { boxShadow: orbGlow }
-                }
-              >
-                <Lightbulb
-                  className={`w-5 h-5 transition-colors ${
-                    light.isOn ? 'text-slate-950/85' : 'text-slate-400'
-                  }`}
-                />
-              </div>
-            </div>
-
-            {/* Tittel, status og subtil hold-indikator */}
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <h2 className="ygg-heading text-sm sm:text-base font-semibold text-white truncate">
-                  {title}
-                </h2>
-                {light.showsColor && light.isOn && (
-                  <span
-                    aria-hidden="true"
-                    className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/40"
-                    style={{ backgroundColor: light.css, boxShadow: `0 0 8px ${light.css}` }}
-                  />
-                )}
-              </div>
-              <div className="text-xs text-slate-300 tabular-nums truncate mt-0.5">{statusText}</div>
-              <div className="text-[10px] text-slate-500 truncate mt-1">
-                {holding ? t.light.holdingFeedback : t.light.holdHint}
-              </div>
-            </div>
-
-            {/* Tydelig PÅ / AV statusbadge */}
+        {/* Selve den lille sirkelknappen: kort klikk = av/på, hold = åpne senter-overlay */}
+        <div
+          role="button"
+          tabIndex={preview ? -1 : 0}
+          aria-pressed={light.isOn}
+          aria-label={`${title}: ${statusText}. ${t.light.holdHint}`}
+          aria-disabled={locked || busy}
+          title={`${title} · ${statusText} (${t.light.holdHint})`}
+          className={`relative w-[84px] h-[84px] sm:w-[92px] sm:h-[92px] rounded-full flex items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-transform duration-200 ${
+            holding ? 'scale-[0.93]' : 'hover:scale-[1.03] active:scale-95'
+          } ${preview ? 'cursor-default' : locked ? 'opacity-60 cursor-pointer' : 'cursor-pointer'}`}
+          style={{ touchAction: 'pan-y' }}
+          {...handlers}
+        >
+          {/* Ambient glød bak sirkelen når lyset er på */}
+          {light.isOn && (
             <span
-              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border tabular-nums shrink-0 transition-colors ${
-                light.isOn
-                  ? 'bg-white/12 border-white/25 text-white'
-                  : 'bg-slate-900/80 border-slate-800 text-slate-400'
-              }`}
-              style={
-                light.isOn
-                  ? {
-                      borderColor: `color-mix(in srgb, ${light.css} 55%, transparent)`,
-                      boxShadow: `0 0 12px -4px ${light.css}`,
-                    }
-                  : undefined
-              }
-            >
-              {light.isOn ? (light.brightnessPct !== null ? `${light.brightnessPct} %` : t.on) : t.off}
-            </span>
-          </div>
-
-          {/* 1-klikk detaljknapp (for mus / tastatur / rask åpning uten å holde) */}
-          {!preview && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation()
-                setOverlayOpen(true)
-              }}
-              title={t.light.openDetails}
-              aria-label={`${title}: ${t.light.openDetails}`}
-              className="w-9 h-9 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700/70 hover:border-slate-500 text-slate-300 hover:text-white flex items-center justify-center shrink-0 transition cursor-pointer"
-            >
-              <SlidersHorizontal className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-
-        {/* Bunn-dimmerindikator langs hele knappen */}
-        {light.canDim && (
-          <div className="relative h-1 w-full bg-slate-950/70 overflow-hidden" aria-hidden="true">
-            <div
-              className="h-full transition-all duration-500 ease-out"
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-1.5 rounded-full blur-md transition-opacity duration-500"
               style={{
-                width: `${light.isOn ? level : 0}%`,
-                background: `linear-gradient(90deg, color-mix(in srgb, ${light.css} 50%, #0f172a), ${light.css})`,
-                boxShadow: light.isOn ? `0 0 10px ${light.css}` : undefined,
+                opacity: 0.25 + (level / 100) * 0.4,
+                background: light.css,
               }}
             />
+          )}
+
+          {/* Ytre SVG-ring: lysstyrke-halo (hvile) og animert long-press ring (hold) */}
+          <svg
+            viewBox="0 0 100 100"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 w-full h-full -rotate-90"
+          >
+            {/* Bakgrunnsspor */}
+            <circle
+              cx="50"
+              cy="50"
+              r={CIRCLE_RADIUS}
+              fill="none"
+              stroke="rgba(148, 163, 184, 0.16)"
+              strokeWidth="3.5"
+            />
+            {/* Subtil lysstyrke-bue når lyset er på */}
+            {!holding && light.isOn && light.canDim && (
+              <circle
+                cx="50"
+                cy="50"
+                r={CIRCLE_RADIUS}
+                fill="none"
+                stroke={light.css}
+                strokeWidth="3.5"
+                strokeLinecap="round"
+                strokeDasharray={brightnessArcDash}
+                className="transition-all duration-500"
+                style={{ opacity: 0.85 }}
+              />
+            )}
+            {/* Animasjonsring under long press */}
+            {holding && (
+              <circle
+                cx="50"
+                cy="50"
+                r={CIRCLE_RADIUS}
+                fill="none"
+                stroke={light.isOn ? '#ffffff' : 'var(--ygg-accent, #22d3ee)'}
+                strokeWidth="4.5"
+                strokeLinecap="round"
+                strokeDasharray={CIRCLE_CIRCUMFERENCE}
+                className="ygg-hold-ring"
+                style={{ animationDuration: `${LONG_PRESS_MS}ms` }}
+              />
+            )}
+          </svg>
+
+          {/* Indre sirkel-puck */}
+          <div
+            className={`relative w-[68px] h-[68px] sm:w-[74px] sm:h-[74px] rounded-full border flex flex-col items-center justify-center gap-0.5 transition-all duration-300 ${
+              light.isOn
+                ? 'border-white/35'
+                : 'bg-gradient-to-b from-[#172033] to-[#0d1320] border-slate-700/75 text-slate-400'
+            }`}
+            style={
+              light.isOn
+                ? {
+                    background: `radial-gradient(circle at 35% 28%, #ffffff 0%, ${light.css} 48%, color-mix(in srgb, ${light.css} 62%, #0f172a) 100%)`,
+                    boxShadow: `0 0 ${16 + Math.round(level * 0.22)}px color-mix(in srgb, ${light.css} 55%, transparent), inset 0 1px 1px rgba(255,255,255,0.55)`,
+                  }
+                : {
+                    boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.6), 0 6px 16px -6px rgba(0,0,0,0.75)',
+                  }
+            }
+          >
+            <Lightbulb
+              className={`w-6 h-6 transition-colors ${
+                light.isOn ? 'text-slate-950/85' : 'text-slate-400'
+              }`}
+            />
+            <span
+              className={`text-[10px] font-bold tabular-nums leading-none ${
+                light.isOn ? 'text-slate-950/80' : 'text-slate-500'
+              }`}
+            >
+              {!light.available
+                ? '—'
+                : light.isOn
+                  ? light.brightnessPct !== null
+                    ? `${light.brightnessPct} %`
+                    : t.on
+                  : t.off}
+            </span>
           </div>
-        )}
-      </section>
+        </div>
+
+        {/* Kort, rent navn under sirkelen */}
+        <span className="ygg-heading text-[11px] sm:text-xs font-medium text-slate-200 text-center leading-tight line-clamp-2 w-full px-0.5">
+          {title}
+        </span>
+      </div>
 
       {overlay}
     </>
