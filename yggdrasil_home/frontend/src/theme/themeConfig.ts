@@ -13,6 +13,7 @@ export interface ThemeConfig {
   palette: ThemePalette
   typography: ThemeTypography
   meterStyle: ThemeMeterStyle
+  /** For the panel heater card. Not offered as a choice until that card exists. */
   heaterStyle: ThemeHeaterStyle
   /** Optional custom hex accent (#rrggbb). Empty string uses palette default. */
   accentHex: string
@@ -118,7 +119,7 @@ export function normalizeThemeConfig(raw: unknown): ThemeConfig {
   const obj = raw as Record<string, unknown>
 
   const base =
-    typeof obj.preset === 'string' && obj.preset in THEME_PRESETS
+    typeof obj.preset === 'string' && Object.hasOwn(THEME_PRESETS, obj.preset)
       ? THEME_PRESETS[obj.preset as Exclude<ThemePresetId, 'custom'>]
       : DEFAULT_THEME
 

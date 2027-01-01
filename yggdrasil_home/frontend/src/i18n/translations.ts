@@ -583,7 +583,7 @@ export const TRANSLATIONS = {
     themeBtn: 'Tema',
     themeStudio: {
       title: 'Tema og utseende',
-      subtitle: 'Velg et ferdig helhetstema eller sett sammen ditt eget — alt du har i dag bevares.',
+      subtitle: 'Velg et ferdig helhetstema eller sett sammen ditt eget.',
       presetsHeading: 'Ferdige systemtemaer',
       presets: {
         standard: { name: 'Standard (Obsidian)', desc: 'Dagens Yggdrasil-utseende med mørkt glass og tydelige LED-indikatorer.' },
@@ -600,8 +600,7 @@ export const TRANSLATIONS = {
       backdropLabel: 'Bakgrunn',
       paletteLabel: 'Fargepalett',
       typographyLabel: 'Typografi',
-      meterStyleLabel: 'Måler- og throttle-stil',
-      heaterStyleLabel: 'Panelovn-utseende',
+      meterStyleLabel: 'Stil på effekt-throttle',
       accentLabel: 'Aksentfarge',
       accentAuto: 'Standard',
       accentCustom: 'Velg selv',
@@ -610,7 +609,6 @@ export const TRANSLATIONS = {
       palettes: { standard: 'Standard', smooth: 'Smooth', scifi: 'Sci-Fi', luxury: 'Luxury' },
       typographies: { sans: 'Moderne Sans', hud: 'HUD Mono', serif: 'Klassisk Serif' },
       meters: { segmented: 'Segmentert LED', smooth: 'Glatt gradient', classic: 'Urmaker-skala' },
-      heaters: { nordic: 'Nordisk glassovn', smooth: 'Smooth Modern', scifi: 'Sci-Fi kjerne', luxury: 'Classic riflet' },
       applyAllDevices: 'Lagre for hele hjemmet',
       applyThisDevice: 'Kun denne enheten',
       followShared: 'Følg felles tema',
@@ -1795,7 +1793,7 @@ export const TRANSLATIONS = {
     themeBtn: 'Theme',
     themeStudio: {
       title: 'Theme & Appearance',
-      subtitle: 'Pick a full-system theme or compose your own — everything you have today stays intact.',
+      subtitle: 'Pick a full-system theme or compose your own.',
       presetsHeading: 'Built-in system themes',
       presets: {
         standard: { name: 'Standard (Obsidian)', desc: 'The classic Yggdrasil dark glass look with crisp LED indicators.' },
@@ -1812,8 +1810,7 @@ export const TRANSLATIONS = {
       backdropLabel: 'Backdrop',
       paletteLabel: 'Color palette',
       typographyLabel: 'Typography',
-      meterStyleLabel: 'Meter & throttle style',
-      heaterStyleLabel: 'Panel heater style',
+      meterStyleLabel: 'Power Throttle card style',
       accentLabel: 'Accent color',
       accentAuto: 'Default',
       accentCustom: 'Custom',
@@ -1822,7 +1819,6 @@ export const TRANSLATIONS = {
       palettes: { standard: 'Standard', smooth: 'Smooth', scifi: 'Sci-Fi', luxury: 'Luxury' },
       typographies: { sans: 'Modern Sans', hud: 'HUD Mono', serif: 'Classic Serif' },
       meters: { segmented: 'Segmented LED', smooth: 'Smooth gradient', classic: 'Watchmaker scale' },
-      heaters: { nordic: 'Nordic glass', smooth: 'Smooth Modern', scifi: 'Sci-Fi core', luxury: 'Classic fluted' },
       applyAllDevices: 'Save for whole home',
       applyThisDevice: 'This device only',
       followShared: 'Follow shared theme',

@@ -213,6 +213,23 @@ test('live project restore validates checksum, takes pre-restore safety snapshot
   await rec.run(() => rec.restore({ name: withAccess }))
   assert.deepEqual((await storage.read()).userAccess, narrow)
 
+  // The theme follows the snapshot, and stays when the snapshot has none.
+  const theme = { preset: 'luxury', surface: 'luxury', backdrop: 'bronze', palette: 'luxury', typography: 'serif', meterStyle: 'classic', heaterStyle: 'luxury', accentHex: '' }
+  const saveTheme = async value => {
+    const { revisions } = await storage.read()
+    assert.ok((await storage.write({ theme: value, revisions: { theme: revisions.theme ?? null } })).ok)
+    advance(60000)
+  }
+  await saveTheme(theme)
+  await rec.run(() => rec.restore({ envelope: snapEnvelope }))
+  assert.deepEqual((await storage.read()).theme, theme)
+  advance(60000)
+  const withTheme = await rec.run(() => rec.save('manual'))
+  await saveTheme({ ...theme, preset: 'custom', accentHex: '#22d3ee' })
+  await rec.run(() => rec.restore({ name: withTheme }))
+  assert.deepEqual((await storage.read()).theme, theme)
+  advance(60000)
+
   // A snapshot from before the power limit could be chosen leaves the limit alone. Installations
   // without a choice had 5 kW.
   const older = structuredClone(snapEnvelope)

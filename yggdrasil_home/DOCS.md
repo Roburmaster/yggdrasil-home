@@ -158,6 +158,12 @@ In live mode, open **HA Setup → Select sensors and controls**. Choose the main
 
 Reload to see another device's changes. If two devices edit the same section, the first save wins. Download the local copy before reloading and reapply any missing edits. Keep the download private. If storage cannot be read, stop the add-on, preserve the original state file and restore a known-good backup before restarting. To start over intentionally, use **HA Setup → Reset to fresh install** from Home Assistant (Ingress), which clears shared state, local browser settings, and active tablet sessions.
 
+### Themes
+
+Open **Theme** at the top of the page. Choose Standard, Smooth Modern, Sci-Fi HUD or Classic Luxury, or combine the parts yourself under **Compose your own theme**. The page shows the choice before you save it.
+
+**Save for whole home** is for administrators and applies to every device without a theme of its own. **This device only** is stored in that browser or wall tablet, and **Follow shared theme** removes it again. The frosted surface can be heavy for older tablets.
+
 ### Power limit
 
 Open **HA Setup → Power limit** and choose the limit for your home, for example the top of the capacity tier you want to stay in: 2, 5, 10, 15 or 20 kW, another number from 1 to 100, or no limit. Gauges, colors, the history chart, the hourly forecast and the capacity tariff card follow it on every device. New installations start without a limit. Installations from before v0.1.3-alpha.10 keep 5 kW until you choose something else.

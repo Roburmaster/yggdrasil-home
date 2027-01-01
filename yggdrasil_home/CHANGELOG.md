@@ -5,11 +5,11 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
-## Unreleased
+## v0.1.3-alpha.11 (2027-01-01)
 
 ### Added
-- **Theme Engine & Custom Theme Composer (`ThemeModal`, `ThemeContext`, `storage.mjs`):** Choose between four full-system themes — **Standard (Obsidian)** (default, existing look preserved unchanged), **Smooth Modern**, **Sci-Fi HUD**, and **Classic Luxury** — or compose a custom theme by mixing surface/frame, backdrop, color palette, typography, meter style (`Segmented LED` / `Smooth gradient` / `Watchmaker scale`), panel heater style, and custom accent color.
-- **Shared household theme + per-device override:** Administrators can save the default theme centrally to `/data/yggdrasil-state.json` (revision-checked and validated), while any PC or read-only wall tablet can optionally choose a local per-device theme override without affecting other screens.
+- **Themes:** Choose **Standard**, **Smooth Modern**, **Sci-Fi HUD** or **Classic Luxury** under **Theme** at the top, or combine card surface, backdrop, colors, typography, Power Throttle style and accent color yourself. You see the result before you save. Standard looks the same as before.
+- **One theme for the home, or one per device:** Administrators save the theme for the whole home. Any device, including wall tablets, can have its own theme without changing the others.
 
 ---
 
