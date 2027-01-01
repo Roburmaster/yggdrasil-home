@@ -52,7 +52,7 @@ export function useLongPress({
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
       // Ignore secondary mouse buttons (right-click is handled via onContextMenu)
-      if (e.pointerType === 'mouse' && e.button !== 0) return
+      if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return
       clearTimer()
       activePointerRef.current = e.pointerId
       startRef.current = { x: e.clientX, y: e.clientY }
@@ -122,14 +122,23 @@ export function useLongPress({
     [reset]
   )
 
+  // Without this the finger that opened the details also presses whatever appeared under it.
+  const onTouchEnd = useCallback((e: React.TouchEvent) => {
+    if (longPressedRef.current && e.cancelable) e.preventDefault()
+  }, [])
+
   const onContextMenu = useCallback(
     (e: React.MouseEvent) => {
       if (disabledLongPress) return
       e.preventDefault()
-      reset()
+      // Android also sends this during a long press that has already been handled.
+      if (longPressedRef.current && activePointerRef.current !== null) return
+      longPressedRef.current = activePointerRef.current !== null
+      clearTimer()
+      setHolding(false)
       onLongPress()
     },
-    [disabledLongPress, onLongPress, reset]
+    [clearTimer, disabledLongPress, onLongPress]
   )
 
   const onKeyDown = useCallback(
@@ -150,7 +159,7 @@ export function useLongPress({
       }
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault()
-        if (!disabledTap) onTap()
+        if (!disabledTap && !e.repeat) onTap()
       }
     },
     [disabledLongPress, disabledTap, onLongPress, onTap]
@@ -164,6 +173,7 @@ export function useLongPress({
       onPointerUp,
       onPointerCancel,
       onPointerLeave,
+      onTouchEnd,
       onContextMenu,
       onKeyDown,
     },

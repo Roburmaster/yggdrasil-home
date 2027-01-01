@@ -302,6 +302,7 @@ export function AddCardModal({
         <div className="p-5 overflow-y-auto flex-1">
           {builtin ? (
             <BuiltinCardForm
+              canChooseWidth={!editing}
               key={builtin.kind}
               kind={builtin.kind}
               title={builtin.kind === 'power_throttle' ? t.powerNow : builtinCatalog.find((item) => item.kind === builtin.kind)?.title ?? ''}
@@ -555,7 +556,7 @@ export function AddCardModal({
                         onChange={(v) => setCompactButton(v === 'button')}
                       />
                     )}
-                    {!(isLightButtonCapable && compactButton) && (
+                    {!editing && !(isLightButtonCapable && compactButton) && (
                       <Choice
                         label={t.cardWidthLabel}
                         value={width}

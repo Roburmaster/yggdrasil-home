@@ -160,11 +160,24 @@ Reload to see another device's changes. If two devices edit the same section, th
 
 ### Arranging and editing cards
 
-Choose **Customize** above the cards. Drag a card by its title bar, with a mouse or a finger, and let go where the line shows. With a mouse you can take hold anywhere on the card. Esc cancels, and the arrows move a card one step. Buttons on the cards are off until you choose **Done**.
+Choose **Customize** above the cards. Buttons on the cards are off until you choose **Done**.
 
-The pencil edits any card. Power Now and Hourly Forecast can be an energy core, a simple arc or a throttle, and Power Now can also show the last 24 hours as a ring. All cards can have their own title and width, and the key figures card can leave out numbers you do not need.
+On screens at least 1024 pixels wide the cards stand in a grid of 12 columns:
 
-**Add Card** starts with the animated cards. Pick one, then the device it should show.
+- **Move:** Drag a card to where you want it. With a finger, tap the card first. A frame shows where it lands, and cards in the way move. Empty space stays where you leave it. Esc cancels.
+- **Size:** Drag the right or bottom edge, or the corner. A card never gets smaller than its content. If the content needs more room later, the row grows.
+- **Buttons and keyboard:** A chosen card has buttons at the bottom of the screen to move it, change its size, edit it or remove it. The arrow keys move a card, and Shift with the arrow keys changes its size.
+- **Undo** (Ctrl+Z) takes back changes since you chose **Customize**. **Tidy up** pushes the cards up and removes the space between them.
+
+All wide screens share the same layout. If a wall tablet needs its own, make a view for it and choose it as the start view of the tablet.
+
+Narrower screens show one column, from the top left of the grid to the bottom right. There you can change the order by dragging the title bar or with the arrows. That order is set again when you move cards on a wide screen.
+
+The pencil edits any card. Power Now and Hourly Forecast can be an energy core, a simple arc or a throttle, and Power Now can also show the last 24 hours as a ring. All cards can have their own title, and the key figures card can leave out numbers you do not need.
+
+**Add Card** starts with the animated cards. Pick one, then the device it should show. New cards are placed at the bottom.
+
+A light can also be a round button. Choose **Circle button (hold)** under **Display**. Tap it to switch the light, and hold it to open the color wheel and sliders.
 
 ### Clock card
 

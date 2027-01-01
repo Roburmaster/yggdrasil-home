@@ -19,6 +19,9 @@ export type SensorGraph = 'none' | 'small' | 'large'
 
 export type CardWidth = 'half' | 'full'
 
+/** Where a card is on a wide screen: columns and rows from the top left, counted from 0. */
+export interface CardPlace { x: number; y: number; w: number; h: number }
+
 /** How a meter is shown: simple arc, living energy core, horizontal throttle, or the last 24 hours as a ring. A clock has digits or hands. */
 export type MeterLook = 'arc' | 'core' | 'throttle' | 'day' | 'digital' | 'analog'
 
@@ -58,11 +61,13 @@ export interface DashboardCardConfig {
   graphHours?: number
   /** Compact on/off button for lights: tap toggles, long-press opens a centered detail overlay. */
   compactButton?: boolean
+  /** Used until the card has a place, and by versions from before cards could be placed. */
   width: CardWidth
+  place?: CardPlace
 }
 
 /** What the user chooses for an entity card. */
-export type EntityCardInput = Omit<DashboardCardConfig, 'id' | 'type' | 'builtinKind'> & {
+export type EntityCardInput = Omit<DashboardCardConfig, 'id' | 'type' | 'builtinKind' | 'place'> & {
   entityId: string
   entityStyle: CustomEntityStyle
 }

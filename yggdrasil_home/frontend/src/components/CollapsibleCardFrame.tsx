@@ -1,24 +1,22 @@
-import type { PointerEvent, ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Columns2, GripVertical, Pencil, Square, Trash2 } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, GripVertical, Pencil, Trash2 } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
-import type { CardWidth } from '../types/layout'
+import type { CardSlot } from './CardGrid'
 
 interface CollapsibleCardFrameProps {
   id: string
-  /** Starts dragging the card, in edit mode. */
-  onDragStart: (event: PointerEvent<HTMLElement>) => void
+  slot: CardSlot
+  /** Without a border and the button that minimizes it: a round light button. */
+  bare?: boolean
   title: string
   summaryValue?: string
   summaryTone?: 'cyan' | 'emerald' | 'amber' | 'rose' | 'slate'
   collapsed: boolean
   onToggleCollapse: () => void
-  editMode: boolean
-  width: CardWidth
   canMoveUp: boolean
   canMoveDown: boolean
   onMoveUp: () => void
   onMoveDown: () => void
-  onToggleWidth: () => void
   onRemove: () => void
   onEdit?: () => void
   children: ReactNode
@@ -34,34 +32,37 @@ const SUMMARY_TONE_CLASS = {
 
 export function CollapsibleCardFrame({
   id,
-  onDragStart,
+  slot,
+  bare = false,
   title,
   summaryValue,
   summaryTone = 'slate',
   collapsed,
   onToggleCollapse,
-  editMode,
-  width,
   canMoveUp,
   canMoveDown,
   onMoveUp,
   onMoveDown,
-  onToggleWidth,
   onRemove,
   onEdit,
   children,
 }: CollapsibleCardFrameProps) {
   const { t } = useLanguage()
+  const { onDragStart, cover } = slot
+  const minimized = collapsed && !bare
 
   return (
     <div
       data-card-id={id}
-      className={`relative flex flex-col transition-all ${
-        width === 'full' ? 'lg:col-span-2' : 'lg:col-span-1'
-      } ${editMode ? 'ring-1 ring-cyan-500/35 rounded-2xl p-1.5 bg-cyan-500/[0.03]' : ''}`}
+      style={slot.style}
+      className={`relative min-w-0 flex flex-col ${slot.className} ${minimized && !cover ? 'self-start' : ''} ${
+        onDragStart ? 'ring-1 ring-cyan-500/35 rounded-2xl p-1.5 bg-cyan-500/[0.03]' : ''
+      }`}
     >
-      {/* Redigeringslinje når Tilpass-modus er aktiv */}
-      {editMode && (
+      {cover}
+
+      {/* Redigeringslinje på smale skjermer når Tilpass-modus er aktiv */}
+      {onDragStart && (
         <div
           onPointerDown={onDragStart}
           title={t.dragCard}
@@ -103,15 +104,6 @@ export function CollapsibleCardFrame({
             </button>
             <button
               type="button"
-              onClick={onToggleWidth}
-              title={width === 'full' ? t.widthHalf : t.widthFull}
-              className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white flex items-center gap-1 cursor-pointer"
-            >
-              {width === 'full' ? <Columns2 className="w-3.5 h-3.5" /> : <Square className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline text-[11px]">{width === 'full' ? '2/2' : '1/2'}</span>
-            </button>
-            <button
-              type="button"
               onClick={onRemove}
               title={t.removeCard}
               className="p-1.5 rounded-lg bg-rose-500/15 text-rose-300 hover:bg-rose-500/30 cursor-pointer"
@@ -123,7 +115,7 @@ export function CollapsibleCardFrame({
       )}
 
       {/* In edit mode the card itself is a handle too, so nothing is switched on by accident. Fingers scroll here. */}
-      {editMode && (
+      {onDragStart && (
         <div
           onPointerDown={(event) => { if (event.pointerType !== 'touch') onDragStart(event) }}
           className="absolute inset-x-0 bottom-0 top-14 z-20 cursor-grab"
@@ -131,7 +123,7 @@ export function CollapsibleCardFrame({
       )}
 
       {/* Minimert tilstand: kompakt 1-linjes oppsummeringskort */}
-      {collapsed ? (
+      {minimized ? (
         <button
           type="button"
           onClick={onToggleCollapse}
@@ -150,9 +142,9 @@ export function CollapsibleCardFrame({
           )}
         </button>
       ) : (
-        <div className="relative flex-1 flex flex-col">
+        <div className="relative flex-1 min-w-0 flex flex-col [&>:last-child]:flex-1">
           {/* Diskret minimer-knapp i øvre høyre hjørne */}
-          <button
+          {!bare && <button
             type="button"
             onClick={onToggleCollapse}
             title={t.minimizeCard}
@@ -160,7 +152,7 @@ export function CollapsibleCardFrame({
             className="absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-lg bg-slate-900/75 hover:bg-slate-800 border border-slate-700/60 text-slate-400 hover:text-white flex items-center justify-center transition cursor-pointer"
           >
             <ChevronUp className="w-3.5 h-3.5" />
-          </button>
+          </button>}
           {children}
         </div>
       )}

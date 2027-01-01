@@ -32,7 +32,7 @@ export function AdditionalEntitiesPanel({ entities }: AdditionalEntitiesPanelPro
           —
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(15rem,100%),1fr))] gap-2.5 mt-4">
           {entities.map((e) => {
             const isUnavailable = e.state === 'unavailable' || e.state === 'unknown'
             return (
