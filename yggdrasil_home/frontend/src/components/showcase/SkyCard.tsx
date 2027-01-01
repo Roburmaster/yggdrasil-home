@@ -1,33 +1,16 @@
-import { useEffect, useState } from 'react'
-import {
-  Cloud, CloudFog, CloudHail, CloudLightning, CloudRain, CloudSnow, CloudSun, Droplets, Gauge, MoonStar, Sun, Wind, type LucideIcon,
-} from 'lucide-react'
+import { useState } from 'react'
+import { Cloud, Droplets, Gauge, Wind, type LucideIcon } from 'lucide-react'
 import { useLanguage } from '../../i18n/LanguageContext'
 import { formatNumberNb } from '../../utils/format'
-import { forecastKinds, skyLook, sunPosition, type ForecastPoint } from '../../utils/showcase'
+import { forecastKinds, skyLook, sunPosition } from '../../utils/showcase'
 import { useShowcase, type ShowcaseCardProps } from './parts'
 import { SkyScene } from './SkyScene'
+import { useForecast, WEATHER_ICONS } from './weather'
 
-const ICONS: Record<string, LucideIcon> = {
-  sunny: Sun, 'clear-night': MoonStar, partlycloudy: CloudSun, cloudy: Cloud, fog: CloudFog, rainy: CloudRain, pouring: CloudRain,
-  snowy: CloudSnow, 'snowy-rainy': CloudSnow, hail: CloudHail, lightning: CloudLightning, 'lightning-rainy': CloudLightning,
-  windy: Wind, 'windy-variant': Wind,
-}
 const HOURS = 24
 const DAYS = 6
 const W = 600
 const H = 96
-
-function useForecast(entityId: string, wanted: string) {
-  const { subscribeForecast } = useShowcase()
-  const [result, setResult] = useState<{ id: string; hourly: ForecastPoint[]; daily: ForecastPoint[] }>({ id: '', hourly: [], daily: [] })
-  useEffect(() => {
-    const stops = wanted.split(',').filter(Boolean).map(kind => subscribeForecast(entityId, kind as 'hourly' | 'daily', points =>
-      setResult(old => ({ ...(old.id === entityId ? old : { hourly: [], daily: [] }), id: entityId, [kind]: points }))))
-    return () => stops.forEach(stop => stop())
-  }, [entityId, wanted, subscribeForecast])
-  return result.id === entityId ? result : { hourly: [], daily: [] }
-}
 
 /** Weather with a living sky. Drag along the hours to see what the sky will be like. */
 export function SkyCard({ entityId, title }: ShowcaseCardProps) {
@@ -160,7 +143,7 @@ export function SkyCard({ entityId, title }: ShowcaseCardProps) {
           {days.length > 1 && (
             <div className="grid gap-x-6 gap-y-1.5 @2xl:grid-cols-2 border-t border-white/15 pt-3">
               {days.map(item => {
-                const Icon = ICONS[item.condition] ?? Cloud
+                const Icon = WEATHER_ICONS[item.condition] ?? Cloud
                 const low = item.low ?? item.temperature!
                 const span = Math.max(1, warmDay - coldDay)
                 return (

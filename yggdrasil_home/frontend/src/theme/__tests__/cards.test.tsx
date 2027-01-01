@@ -61,7 +61,7 @@ describe('cards follow the theme', () => {
 describe('gallery of animated cards', () => {
   it.each(['nb', 'en'] as const)('shows every card, and turns off those without a device (%s)', (lang) => {
     const t = TRANSLATIONS[lang].showcase
-    const gallery = (from: typeof states) => render(<ShowcaseGallery states={from} onPick={() => {}} onPickCore={() => {}} />, THEME_PRESETS.standard, lang)
+    const gallery = (from: typeof states) => render(<ShowcaseGallery states={from} onPick={() => {}} onPickCore={() => {}} onPickClock={() => {}} />, THEME_PRESETS.standard, lang)
     const full = gallery(states)
     for (const style of SHOWCASE_STYLES) expect(full).toContain(`aria-label="${t.styles[style]}"`)
     expect(full).not.toContain(t.noDevice)
