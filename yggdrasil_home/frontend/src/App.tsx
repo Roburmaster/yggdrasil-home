@@ -38,6 +38,8 @@ import {
 import { cardEntityIds, sensorDecimals, suggestedTitle } from './utils/sensors'
 import { AddCardModal } from './components/AddCardModal'
 import { AdditionalEntitiesPanel } from './components/AdditionalEntitiesPanel'
+import { CutNotice } from './components/CutNotice'
+import { cutStatus } from './utils/cutStatus'
 import { CardTitle } from './components/CardTitle'
 import { LazyShowcase } from './components/LazyShowcase'
 import type { ArcGaugeProps } from './components/ArcGauge'
@@ -283,6 +285,15 @@ export function App() {
     return Number.isFinite(peak) && peak > 0 ? peak : null
   }, [history, bindings.totalPower, totalPowerW, now])
 
+  const cut = cutStatus(states, bindings, goals, hourlyForecastKwh, hourlyEnergyKwh)
+  const cutNotice = cut && (
+    <CutNotice
+      status={cut}
+      names={cut.ids.map((id) => String(states[id]?.attributes.friendly_name ?? id))}
+      cutAt={goals ? formatNumberNb(goals.cutForecastKwh, 1, locale) : ''}
+    />
+  )
+
   const powerTone = powerToneFor(totalPowerW, goals)
 
   const forecastTone =
@@ -389,24 +400,25 @@ export function App() {
       return { title, summary: val, tone: 'cyan' }
     }
 
+    const cutText = cut?.level === 'active' ? ` · ${t.effektkuttActiveBadge}` : ''
     switch (card.builtinKind) {
       case 'power_gauge':
         return {
           title: t.powerNow,
-          summary: `${formatNumberNb(totalPowerW, 0, locale)} W`,
-          tone: powerTone,
+          summary: `${formatNumberNb(totalPowerW, 0, locale)} W${cutText}`,
+          tone: cutText ? 'rose' : powerTone,
         }
       case 'power_throttle':
         return {
           title: t.powerThrottleTitle,
-          summary: `${formatNumberNb(totalPowerW, 0, locale)} W`,
-          tone: powerTone,
+          summary: `${formatNumberNb(totalPowerW, 0, locale)} W${cutText}`,
+          tone: cutText ? 'rose' : powerTone,
         }
       case 'forecast_gauge':
         return {
           title: t.hourlyForecast,
-          summary: `${formatNumberNb(hourlyForecastKwh, 2, locale)} kWh`,
-          tone: forecastTone,
+          summary: `${formatNumberNb(hourlyForecastKwh, 2, locale)} kWh${cutText}`,
+          tone: cutText ? 'rose' : forecastTone,
         }
       case 'kpi_strip':
         return {
@@ -478,10 +490,13 @@ export function App() {
         const look = lookOf(card)
         if (look === 'day' && bindings.totalPower) {
           return (
-            <LazyShowcase
-              card={{ id: card.id, type: 'entity', entityStyle: 'orbit', entityId: bindings.totalPower, width: card.width, customTitle: card.customTitle || t.powerNow }}
-              context={showcase}
-            />
+            <>
+              {cutNotice && <div className="mb-2 pr-11">{cutNotice}</div>}
+              <LazyShowcase
+                card={{ id: card.id, type: 'entity', entityStyle: 'orbit', entityId: bindings.totalPower, width: card.width, customTitle: card.customTitle || t.powerNow }}
+                context={showcase}
+              />
+            </>
           )
         }
         const limitW = goals?.limitW
@@ -523,6 +538,7 @@ export function App() {
             }
             footer={
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+                {cutNotice && <div className="w-full mb-1">{cutNotice}</div>}
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
                   {tvRoomPowerW !== null && (
                     <span className="inline-flex items-center gap-1.5 text-slate-300">
@@ -550,9 +566,7 @@ export function App() {
                   )}
                 </div>
 
-                {isCutActive ? (
-                  <span className="text-rose-400 font-semibold">{t.effektkuttActiveBadge}</span>
-                ) : diffW !== null ? (
+                {diffW !== null ? (
                   diffW >= 0 ? (
                     <span className="text-emerald-400 font-medium tabular-nums">
                       {t.throttleHeadroom(formatNumberNb(diffW, 0, locale))}
@@ -589,6 +603,7 @@ export function App() {
             }
             footer={
               <div className="flex flex-wrap items-center justify-between gap-2">
+                {cutNotice && <div className="w-full mb-1">{cutNotice}</div>}
                 <div className="flex items-center gap-3 tabular-nums">
                   <span className="inline-flex items-center gap-1.5 text-amber-300">
                     <Flame className="w-3.5 h-3.5" />
@@ -598,7 +613,6 @@ export function App() {
                     {t.otherLoad}: <strong className="text-slate-200">{formatNumberNb(otherLoadW, 0, locale)} W</strong>
                   </span>
                 </div>
-                {isCutActive && <span className="text-rose-400 font-semibold">{t.effektkuttActiveBadge}</span>}
               </div>
             }
           />
@@ -617,9 +631,9 @@ export function App() {
           max: scaleKw,
           tone: forecastTone as ArcGaugeProps['tone'],
             markers: goals ? [
-              { value: goals.resetForecastKwh, label: shortNumber(goals.resetForecastKwh), color: '#34d399' },
-              { value: goals.cutForecastKwh, label: shortNumber(goals.cutForecastKwh), color: '#fbbf24' },
-              { value: goals.targetKwh, label: shortNumber(goals.targetKwh), color: '#fb7185' },
+              { value: goals.resetForecastKwh, label: shortNumber(goals.resetForecastKwh), name: t.cutNotice.levels.reset, color: '#34d399' },
+              { value: goals.cutForecastKwh, label: shortNumber(goals.cutForecastKwh), name: t.cutNotice.levels.cut, color: '#fbbf24' },
+              { value: goals.targetKwh, label: shortNumber(goals.targetKwh), name: t.cutNotice.levels.target, color: '#fb7185' },
             ] : [],
             badge: (
               hourlyForecastKwh !== null && goals && (
@@ -640,8 +654,9 @@ export function App() {
                 </span>
               )
             ),
-            footer: (!goals ? <span className="text-slate-400">{t.powerLimit.notChosen}</span> :
+            footer: (!goals ? <>{cutNotice && <div className="mb-2">{cutNotice}</div>}<span className="text-slate-400">{t.powerLimit.notChosen}</span></> :
               <div className="flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                {cutNotice && <div className="w-full mb-1">{cutNotice}</div>}
                 <span className="text-slate-400">{t.remainingBudgetThisHour(shortNumber(goals.targetKwh))}</span>
                 <span
                   className={`font-semibold ${
@@ -664,7 +679,7 @@ export function App() {
             ),
         }
         return look === 'throttle'
-          ? <PowerThrottleCard {...meter} threshold={goals?.targetKwh} thresholdLabel={goals ? `${shortNumber(goals.targetKwh)} kWh` : undefined} locale={locale} />
+          ? <PowerThrottleCard {...meter} threshold={goals?.targetKwh} thresholdLabel={goals ? shortNumber(goals.targetKwh) : undefined} locale={locale} />
           : <MeterCard {...meter} core={look === 'core'} />
       }
 

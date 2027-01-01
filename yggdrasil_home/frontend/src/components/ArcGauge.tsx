@@ -5,6 +5,8 @@ import { dialLook } from '../theme/themeConfig'
 export interface GaugeMarker {
   value: number
   label: string
+  /** What the level means. */
+  name?: string
   color: string
 }
 

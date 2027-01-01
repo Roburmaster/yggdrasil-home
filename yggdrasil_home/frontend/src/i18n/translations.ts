@@ -829,6 +829,13 @@ export const TRANSLATIONS = {
     resetSetupBtn: 'Start veiviser på nytt',
     redetectSensorsBtn: 'Søk etter sensorer på nytt',
     detectedSensorsLabel: 'Tilkoblede sensorer',
+    cutNotice: {
+      active: 'Effektkutt er på', due: 'Effektkutt starter snart', near: 'Nærmer seg effektkutt',
+      held: (names: string) => `Holdes nede nå: ${names}`,
+      holding: 'Automasjonene holder strømbrukere nede nå.',
+      startsAt: (kwh: string) => `Automasjonen kutter når prognosen er over ${kwh} kWh.`,
+      levels: { reset: 'Kutt slutter under', cut: 'Kutt starter over', target: 'Mål' },
+    },
     cardForm: {
       back: 'Tilbake til kortene', show: 'Vis på kortet',
       looks: { core: 'Energikjerne', arc: 'Enkel bue', throttle: 'Throttle', day: 'Døgnring' },
@@ -2046,6 +2053,13 @@ export const TRANSLATIONS = {
     resetSetupBtn: 'Re-run Setup Wizard',
     redetectSensorsBtn: 'Re-detect sensors',
     detectedSensorsLabel: 'Linked sensors',
+    cutNotice: {
+      active: 'Peak cut is on', due: 'Peak cut starts soon', near: 'Approaching peak cut',
+      held: (names: string) => `Held back now: ${names}`,
+      holding: 'Automations are holding devices back now.',
+      startsAt: (kwh: string) => `The automation cuts when the forecast is above ${kwh} kWh.`,
+      levels: { reset: 'Cut ends below', cut: 'Cut starts above', target: 'Target' },
+    },
     cardForm: {
       back: 'Back to the cards', show: 'Show on the card',
       looks: { core: 'Energy core', arc: 'Simple arc', throttle: 'Throttle', day: '24-hour ring' },
