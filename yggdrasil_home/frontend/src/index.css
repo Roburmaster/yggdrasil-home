@@ -297,3 +297,124 @@
   border-color: rgba(var(--ygg-accent-rgb), 0.42);
   color: var(--ygg-accent);
 }
+
+/* ---- Every card follows the theme ----
+ * All cards use the same Tailwind colors and corners, so the theme changes those. Red, amber and
+ * green keep their meaning, and Standard sets nothing here. */
+:root[data-ygg-tint='true'] {
+  --color-cyan-50: color-mix(in srgb, var(--ygg-accent) 12%, white);
+  --color-cyan-100: color-mix(in srgb, var(--ygg-accent) 22%, white);
+  --color-cyan-200: color-mix(in srgb, var(--ygg-accent) 42%, white);
+  --color-cyan-300: color-mix(in srgb, var(--ygg-accent) 68%, white);
+  --color-cyan-400: color-mix(in srgb, var(--ygg-accent) 88%, white);
+  --color-cyan-500: var(--ygg-accent);
+  --color-cyan-600: color-mix(in srgb, var(--ygg-accent) 82%, black);
+  --color-cyan-700: color-mix(in srgb, var(--ygg-accent) 62%, black);
+  --color-cyan-800: color-mix(in srgb, var(--ygg-accent) 45%, black);
+  --color-cyan-900: color-mix(in srgb, var(--ygg-accent) 32%, black);
+  --color-cyan-950: color-mix(in srgb, var(--ygg-accent) 20%, black);
+}
+
+:root[data-ygg-palette='smooth'] {
+  --color-slate-100: #f3f5f7;
+  --color-slate-200: #e4e7ec;
+  --color-slate-300: #cdd2da;
+  --color-slate-400: #a3aab7;
+  --color-slate-500: #7d8594;
+  --color-slate-600: #565d6a;
+  --color-slate-700: #3c424d;
+  --color-slate-800: #272b33;
+  --color-slate-900: #16191f;
+  --color-slate-950: #08090c;
+}
+
+:root[data-ygg-palette='scifi'] {
+  --color-slate-100: #effaff;
+  --color-slate-200: #d8ecf7;
+  --color-slate-300: #bcd9ea;
+  --color-slate-400: #8db4cf;
+  --color-slate-500: #5c89ab;
+  --color-slate-600: #2d5d80;
+  --color-slate-700: #1c405f;
+  --color-slate-800: #10273f;
+  --color-slate-900: #071426;
+  --color-slate-950: #01060f;
+}
+
+:root[data-ygg-palette='luxury'] {
+  --color-slate-100: #f6f1e7;
+  --color-slate-200: #e9e0d0;
+  --color-slate-300: #d8ccb8;
+  --color-slate-400: #b3a48c;
+  --color-slate-500: #918069;
+  --color-slate-600: #62543f;
+  --color-slate-700: #463b2d;
+  --color-slate-800: #2b241b;
+  --color-slate-900: #191510;
+  --color-slate-950: #0a0806;
+}
+
+:root[data-ygg-surface='smooth'] {
+  --radius-md: 0.6rem;
+  --radius-lg: 0.8rem;
+  --radius-xl: 1.1rem;
+  --radius-2xl: 1.55rem;
+}
+
+:root[data-ygg-surface='scifi'] {
+  --radius-md: 0.125rem;
+  --radius-lg: 0.15rem;
+  --radius-xl: 0.2rem;
+  --radius-2xl: 0.65rem;
+}
+
+/* The light an animated card gives off comes from its device, in every theme. */
+:root:not([data-ygg-surface='standard']) .glass-card.showcase {
+  border-color: color-mix(in srgb, var(--glow) calc(var(--power) * 38%), rgba(var(--ygg-accent-rgb), 0.24));
+}
+
+:root[data-ygg-surface='smooth'] .glass-card.showcase,
+:root[data-ygg-surface='scifi'] .glass-card.showcase {
+  box-shadow:
+    0 14px 36px -14px rgba(0, 0, 0, 0.8),
+    0 0 calc(var(--power) * 46px) -14px var(--glow),
+    inset 0 1px 0 color-mix(in srgb, var(--glow) calc(var(--power) * 40%), rgba(255, 255, 255, 0.07));
+}
+
+:root[data-ygg-surface='luxury'] .glass-card.showcase {
+  box-shadow:
+    0 20px 44px -18px rgba(0, 0, 0, 0.88),
+    0 0 calc(var(--power) * 46px) -14px var(--glow),
+    inset 0 0 0 3px rgba(10, 13, 19, 0.6),
+    inset 0 0 0 4px rgba(var(--ygg-accent-rgb), 0.22);
+}
+
+/* Large numbers and small headings */
+:root[data-ygg-typography='hud'] .glass-card :is(h3, .text-2xl, .text-3xl, .text-4xl, .text-5xl) {
+  font-family: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+  letter-spacing: -0.03em;
+}
+
+:root[data-ygg-typography='serif'] .glass-card :is(h3, .text-2xl, .text-3xl, .text-4xl, .text-5xl) {
+  font-family: Georgia, 'Palatino Linotype', 'Book Antiqua', serif;
+  /* Georgia has old-style figures that jump up and down. */
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* Moving cards with drag and drop */
+.card-drop-line {
+  position: fixed;
+  z-index: 60;
+  border-radius: 9999px;
+  background: var(--ygg-accent, #22d3ee);
+  box-shadow: 0 0 14px var(--ygg-accent, #22d3ee);
+  pointer-events: none;
+}
+.card-drop-line[hidden] { display: none; }
+[data-card-id][data-dragging] {
+  z-index: 50;
+  opacity: 0.85;
+  transition: none;
+  pointer-events: none;
+  filter: drop-shadow(0 18px 30px rgb(0 0 0 / 0.55));
+}

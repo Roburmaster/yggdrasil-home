@@ -1,5 +1,6 @@
 import { Cpu, Flame, Gauge, Zap } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
+import { useCardTitle } from './CardTitle'
 import type { DiscoveredPowerEntity } from '../types/ha'
 import { formatNumberNb } from '../utils/format'
 
@@ -9,6 +10,7 @@ interface AdditionalEntitiesPanelProps {
 
 export function AdditionalEntitiesPanel({ entities }: AdditionalEntitiesPanelProps) {
   const { t, locale } = useLanguage()
+  const cardTitle = useCardTitle(t.additionalTitle)
 
   return (
     <section className="glass-card rounded-2xl p-4 sm:p-5 flex-1">
@@ -18,7 +20,7 @@ export function AdditionalEntitiesPanel({ entities }: AdditionalEntitiesPanelPro
         </div>
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-white truncate">
-            {t.additionalTitle}{' '}
+            {cardTitle}{' '}
             <span className="text-slate-400 font-normal">({entities.length})</span>
           </h2>
           <p className="text-xs text-slate-400 truncate">{t.additionalSub}</p>

@@ -158,9 +158,17 @@ In live mode, open **HA Setup → Select sensors and controls**. Choose the main
 
 Reload to see another device's changes. If two devices edit the same section, the first save wins. Download the local copy before reloading and reapply any missing edits. Keep the download private. If storage cannot be read, stop the add-on, preserve the original state file and restore a known-good backup before restarting. To start over intentionally, use **HA Setup → Reset to fresh install** from Home Assistant (Ingress), which clears shared state, local browser settings, and active tablet sessions.
 
+### Arranging and editing cards
+
+Choose **Customize** above the cards. Drag a card by its title bar, with a mouse or a finger, and let go where the line shows. With a mouse you can take hold anywhere on the card. Esc cancels, and the arrows move a card one step. Buttons on the cards are off until you choose **Done**.
+
+The pencil edits any card. Power Now and Hourly Forecast can be an energy core, a simple arc or a throttle, and Power Now can also show the last 24 hours as a ring. All cards can have their own title and width, and the key figures card can leave out numbers you do not need.
+
+**Add Card** starts with the animated cards. Pick one, then the device it should show.
+
 ### Themes
 
-Open **Theme** at the top of the page. Choose Standard, Smooth Modern, Sci-Fi HUD or Classic Luxury, or combine the parts yourself under **Compose your own theme**. The page shows the choice before you save it.
+Open **Theme** at the top of the page. Choose Standard, Smooth Modern, Sci-Fi HUD or Classic Luxury, or combine the parts yourself under **Compose your own theme**. The page shows the choice before you save it. All cards change their gauges, rings, charts, numbers and colors with the theme.
 
 **Save for whole home** is for administrators and applies to every device without a theme of its own. **This device only** is stored in that browser or wall tablet, and **Follow shared theme** removes it again. The frosted surface can be heavy for older tablets.
 

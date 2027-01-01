@@ -12,16 +12,33 @@ export type BuiltinCardKind =
 /** Large animated cards, offered next to the standard styles. */
 export type ShowcaseStyle = 'aura' | 'dial' | 'window' | 'turbine' | 'sky' | 'stage' | 'orbit' | 'room'
 
-export type CustomEntityStyle = 'stat' | 'gauge' | 'throttle' | 'toggle' | 'climate' | ShowcaseStyle
+export type CustomEntityStyle = 'stat' | 'gauge' | 'core' | 'throttle' | 'toggle' | 'climate' | ShowcaseStyle
 
 export type SensorGraph = 'none' | 'small' | 'large'
 
 export type CardWidth = 'half' | 'full'
 
+/** How a meter is shown: simple arc, living energy core, horizontal throttle, or the last 24 hours as a ring. */
+export type MeterLook = 'arc' | 'core' | 'throttle' | 'day'
+
+export type KpiItem = 'hour' | 'today' | 'voltage' | 'current' | 'cabinet'
+
+/** What can be chosen for a built-in card. */
+export interface BuiltinCardInput {
+  builtinKind: BuiltinCardKind
+  width: CardWidth
+  customTitle?: string
+  /** Missing on cards from before it could be chosen: they keep the look they had. */
+  look?: MeterLook
+  hiddenItems?: KpiItem[]
+}
+
 export interface DashboardCardConfig {
   id: string
   type: 'builtin' | 'entity'
   builtinKind?: BuiltinCardKind
+  look?: MeterLook
+  hiddenItems?: KpiItem[]
   entityId?: string
   entityStyle?: CustomEntityStyle
   customTitle?: string

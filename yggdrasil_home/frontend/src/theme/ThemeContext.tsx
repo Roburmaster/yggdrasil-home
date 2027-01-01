@@ -61,6 +61,7 @@ export function applyThemeToDocument(theme: ThemeConfig) {
   root.dataset.yggPalette = theme.palette
   root.dataset.yggTypography = theme.typography
   root.dataset.yggMeter = theme.meterStyle
+  root.dataset.yggTint = String(theme.palette !== 'standard' || Boolean(theme.accentHex))
 
   const rgb = theme.accentHex ? hexToRgbTuple(theme.accentHex) : null
   if (theme.accentHex && rgb) {

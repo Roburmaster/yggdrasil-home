@@ -4,12 +4,13 @@ import { shared, saveShared } from '../services/serverSync'
 import type { HAEntityState } from '../types/ha'
 import type {
   ActiveTabId,
-  BuiltinCardKind,
-  CardWidth,
+  BuiltinCardInput,
   DashboardCardConfig,
   DashboardViewConfig,
   EntityCardInput,
 } from '../types/layout'
+
+import { moveNextTo } from '../utils/cardDrag'
 
 const LAYOUT_STORAGE_KEY = 'yggdrasil_layout_v1'
 
@@ -296,12 +297,11 @@ export function useDashboardLayout() {
     setLayout((prev) => ({ ...prev, setupDone: false }))
   }, [])
 
-  const addBuiltinCard = useCallback((viewId: string, kind: BuiltinCardKind, width: CardWidth) => {
+  const addBuiltinCard = useCallback((viewId: string, input: BuiltinCardInput) => {
     const card: DashboardCardConfig = {
-      id: `card-${kind}-${Date.now().toString(36)}`,
+      ...input,
+      id: `card-${input.builtinKind}-${Date.now().toString(36)}`,
       type: 'builtin',
-      builtinKind: kind,
-      width,
     }
     setLayout((prev) => ({
       ...prev,
@@ -332,6 +332,17 @@ export function useDashboardLayout() {
     }))
   }, [])
 
+  const updateBuiltinCard = useCallback((viewId: string, cardId: string, input: BuiltinCardInput) => {
+    setLayout((prev) => ({
+      ...prev,
+      views: prev.views.map((v) =>
+        v.id === viewId
+          ? { ...v, cards: v.cards.map((c) => (c.id === cardId ? { ...input, id: c.id, type: 'builtin' } : c)) }
+          : v
+      ),
+    }))
+  }, [])
+
   const removeCard = useCallback((viewId: string, cardId: string) => {
     setLayout((prev) => ({
       ...prev,
@@ -355,6 +366,13 @@ export function useDashboardLayout() {
         copy.splice(target, 0, item)
         return { ...v, cards: copy }
       }),
+    }))
+  }, [])
+
+  const moveCardTo = useCallback((viewId: string, cardId: string, targetId: string, before: boolean) => {
+    setLayout((prev) => ({
+      ...prev,
+      views: prev.views.map((v) => (v.id === viewId ? { ...v, cards: moveNextTo(v.cards, cardId, targetId, before) } : v)),
     }))
   }, [])
 
@@ -392,8 +410,10 @@ export function useDashboardLayout() {
     addBuiltinCard,
     addEntityCard,
     updateEntityCard,
+    updateBuiltinCard,
     removeCard,
     moveCard,
+    moveCardTo,
     toggleCardWidth,
   }
 }

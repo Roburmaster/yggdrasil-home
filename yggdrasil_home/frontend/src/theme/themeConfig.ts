@@ -62,6 +62,17 @@ export const THEME_PRESETS: Record<Exclude<ThemePresetId, 'custom'>, ThemeConfig
   },
 }
 
+const PALETTE_ACCENT: Record<ThemePalette, string> = { standard: '#22d3ee', smooth: '#38bdf8', scifi: '#00e5ff', luxury: '#d4af77' }
+
+/** The accent as a number color, for drawings that cannot use CSS variables. */
+export const accentOf = (theme: ThemeConfig) => theme.accentHex || PALETTE_ACCENT[theme.palette]
+
+export type DialLook = 'standard' | 'smooth' | 'segments' | 'classic'
+
+/** How round gauges and dials are drawn. Segmented meters keep the original arc, except in the HUD. */
+export const dialLook = (theme: ThemeConfig): DialLook =>
+  theme.meterStyle !== 'segmented' ? theme.meterStyle : theme.surface === 'scifi' ? 'segments' : 'standard'
+
 export const DEFAULT_THEME: ThemeConfig = THEME_PRESETS.standard
 
 export const ACCENT_SWATCHES = [

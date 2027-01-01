@@ -2,6 +2,7 @@ import { FileCode2, Flame, Minus, Plus, Power, ShieldAlert, ShieldCheck } from '
 import { EFFEKTVAKT_RULES } from '../config/haEntities'
 import { usePowerGoals } from '../config/powerLimit'
 import { useLanguage } from '../i18n/LanguageContext'
+import { useCardTitle } from './CardTitle'
 import type { HAEntityState } from '../types/ha'
 import { formatNumberNb, bindingValue, parseNumericState } from '../utils/format'
 import { canControl } from '../services/serverSync'
@@ -40,6 +41,7 @@ export function EffektvaktCard({
   onOpenYamlPackage,
 }: EffektvaktCardProps) {
   const { t, locale } = useLanguage()
+  const cardTitle = useCardTitle(t.effektvaktTitle)
   const goals = usePowerGoals()
   const kwh = (value: number) => formatNumberNb(value, 1, locale)
   const isCutActive = effektkuttEntity?.state === 'on'
@@ -81,7 +83,7 @@ export function EffektvaktCard({
             {isCutActive ? <ShieldAlert className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5" />}
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-white">{t.effektvaktTitle}</h2>
+            <h2 className="text-sm font-semibold text-white">{cardTitle}</h2>
             <p className="text-xs text-slate-400">
               {isCutActive
                 ? t.effektvaktCutActive(EFFEKTVAKT_RULES.cutTargetTempC)
