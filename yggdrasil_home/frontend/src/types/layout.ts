@@ -37,6 +37,8 @@ export interface BuiltinCardInput {
   /** Missing on cards from before it could be chosen: they keep the look they had. */
   look?: MeterLook
   hiddenItems?: CardItem[]
+  /** For Power Now and Hourly Forecast: also show the energy used so far this hour. */
+  showHourUse?: boolean
   /** For the clock. Missing: the first weather in the home, and the battery of the device that shows the card. */
   weatherId?: string
   batteryId?: string
@@ -48,6 +50,8 @@ export interface DashboardCardConfig {
   builtinKind?: BuiltinCardKind
   look?: MeterLook
   hiddenItems?: CardItem[]
+  /** For Power Now and Hourly Forecast: also show the energy used so far this hour. */
+  showHourUse?: boolean
   /** For the clock. Missing: the first weather in the home, and the battery of the device that shows the card. */
   weatherId?: string
   batteryId?: string

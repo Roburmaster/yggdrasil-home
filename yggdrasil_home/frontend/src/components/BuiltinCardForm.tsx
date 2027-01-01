@@ -39,7 +39,9 @@ export function BuiltinCardForm({ canChooseWidth, kind, title, states, editing, 
   const [hiddenItems, setHiddenItems] = useState<CardItem[]>(editing?.hiddenItems ?? [])
   const [weatherId, setWeatherId] = useState(editing?.weatherId ?? '')
   const [batteryId, setBatteryId] = useState(editing?.batteryId ?? '')
+  const [showHourUse, setShowHourUse] = useState(editing?.showHourUse ?? false)
   const items = ITEMS[kind] ?? []
+  const canShowHourUse = kind === 'power_gauge' || kind === 'power_throttle' || kind === 'forecast_gauge'
   const nameOf = (id: string) => String(states[id]?.attributes.friendly_name ?? id)
   const names: Record<CardItem, string> = {
     ...t.clock.items, power: t.powerNow,
@@ -51,6 +53,7 @@ export function BuiltinCardForm({ canChooseWidth, kind, title, states, editing, 
     ...(customTitle.trim() && { customTitle: customTitle.trim() }),
     ...(look && { look }),
     ...(hiddenItems.length > 0 && { hiddenItems }),
+    ...(canShowHourUse && showHourUse && { showHourUse }),
     ...(weatherId && { weatherId }),
     ...(batteryId && { batteryId }),
   }
@@ -119,6 +122,14 @@ export function BuiltinCardForm({ canChooseWidth, kind, title, states, editing, 
               )
             })}
           </div>
+        </div>
+      )}
+      {canShowHourUse && (
+        <div role="group" aria-label={t.cardForm.show}>
+          <span className="text-xs text-slate-400 block mb-1.5">{t.cardForm.show}</span>
+          <button type="button" aria-pressed={showHourUse} onClick={() => setShowHourUse(old => !old)} className={choice(showHourUse)}>
+            {t.cardForm.hourUse}
+          </button>
         </div>
       )}
       {kind === 'clock' && (

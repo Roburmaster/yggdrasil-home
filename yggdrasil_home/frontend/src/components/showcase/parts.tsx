@@ -18,6 +18,8 @@ export interface ShowcaseContext {
   /** Address of a picture from Home Assistant, or null when it can't be reached from here. */
   assetUrl: (path: string) => string | null
   onCallService: (domain: string, service: string, data: Record<string, unknown>, entityId: string) => void
+  /** One more line on the 24-hour ring. */
+  extra?: ReactNode
 }
 
 export const Showcase = createContext<ShowcaseContext | null>(null)

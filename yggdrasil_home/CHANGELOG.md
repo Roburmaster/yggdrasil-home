@@ -5,6 +5,13 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## v0.1.3-alpha.15 (2027-01-01)
+
+### Added
+- **Used this hour:** Power Now and Hourly Forecast can show the energy used so far this hour. Choose **Used this hour** under the pencil on the card. It is off until you choose it.
+
+---
+
 ## v0.1.3-alpha.14 (2027-01-01)
 
 ### Added
