@@ -41,6 +41,7 @@ import { AdditionalEntitiesPanel } from './components/AdditionalEntitiesPanel'
 import { CutNotice } from './components/CutNotice'
 import { cutStatus } from './utils/cutStatus'
 import { CardTitle } from './components/CardTitle'
+import { LazyClock } from './components/LazyClock'
 import { LazyShowcase } from './components/LazyShowcase'
 import type { ArcGaugeProps } from './components/ArcGauge'
 import { MeterCard } from './components/MeterCard'
@@ -459,6 +460,12 @@ export function App() {
           summary: `${formatNumberNb(powerBreakdown.measuredSumW, 0, locale)} W (${formatNumberNb(powerBreakdown.coveragePct, 0, locale)}%)`,
           tone: 'amber',
         }
+      case 'clock':
+        return {
+          title: t.clock.title,
+          summary: now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }),
+          tone: 'cyan',
+        }
       default:
         return { title: 'Kort', tone: 'slate' }
     }
@@ -851,6 +858,9 @@ export function App() {
 
       case 'additional_entities':
         return <AdditionalEntitiesPanel entities={additionalEntities} />
+
+      case 'clock':
+        return <LazyClock card={{ ...card, look: lookOf(card) }} context={showcase} powerW={totalPowerW} />
 
       case 'consumers_mini':
         return (

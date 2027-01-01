@@ -166,6 +166,12 @@ The pencil edits any card. Power Now and Hourly Forecast can be an energy core, 
 
 **Add Card** starts with the animated cards. Pick one, then the device it should show.
 
+### Clock card
+
+Choose **Clock** under **Add Card**, with digits or hands. Turn off what you do not need: date, weather now, forecast, living sky, battery and Power Now. The weather comes from the first `weather` entity in Home Assistant unless you choose another, and the forecast shows every third hour, or days when the source has no hours.
+
+The battery is that of the device showing the card. The browser must be able to tell it: Chrome on Android can, Safari and Firefox cannot. Computers show none. You can choose a battery sensor from Home Assistant instead. Turn off the living sky if an old tablet becomes slow.
+
 ### Themes
 
 Open **Theme** at the top of the page. Choose Standard, Smooth Modern, Sci-Fi HUD or Classic Luxury, or combine the parts yourself under **Compose your own theme**. The page shows the choice before you save it. All cards change their gauges, rings, charts, numbers and colors with the theme.

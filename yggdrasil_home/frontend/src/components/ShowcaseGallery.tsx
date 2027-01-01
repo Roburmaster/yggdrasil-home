@@ -4,6 +4,7 @@ import { createInitialDemoStates } from '../services/demoData'
 import type { HAEntityState } from '../types/ha'
 import type { ShowcaseStyle } from '../types/layout'
 import { fitsRoom, SHOWCASE_STYLES, showcaseStyleFor } from '../utils/showcase'
+import { LazyClock } from './LazyClock'
 import { LazyShowcase } from './LazyShowcase'
 import { MeterCard } from './MeterCard'
 import type { ShowcaseContext } from './showcase/parts'
@@ -53,10 +54,11 @@ interface ShowcaseGalleryProps {
   onPick: (style: ShowcaseStyle) => void
   /** The main meter as a living core. It needs no choice of device. */
   onPickCore: () => void
+  onPickClock: () => void
 }
 
 /** The animated cards as they look, each with an example device. */
-export function ShowcaseGallery({ states, onPick, onPickCore }: ShowcaseGalleryProps) {
+export function ShowcaseGallery({ states, onPick, onPickCore, onPickClock }: ShowcaseGalleryProps) {
   const { t } = useLanguage()
   const [context] = useState(() => sampleContext(Date.now()))
   const entities = Object.values(states)
@@ -80,6 +82,20 @@ export function ShowcaseGallery({ states, onPick, onPickCore }: ShowcaseGalleryP
             type="button"
             aria-label={t.cardForm.looks.core}
             onClick={onPickCore}
+            className="absolute inset-0 rounded-xl cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-400/70 outline-none"
+          />
+        </div>
+        <div data-card-style="clock" className="relative rounded-xl border border-slate-800 bg-slate-900/75 overflow-hidden transition hover:border-cyan-500/50">
+          <div inert aria-hidden="true" className="h-40 overflow-hidden pointer-events-none">
+            <div className="flex" style={{ zoom: 0.5 }}>
+              <LazyClock card={{ id: 'sample', type: 'builtin', builtinKind: 'clock', width: 'half' }} context={context} powerW={3420} sampleBattery={{ percent: 76, charging: true }} />
+            </div>
+          </div>
+          <div className="px-2.5 py-2 border-t border-slate-800 text-xs font-semibold text-white leading-snug">{t.clock.title}</div>
+          <button
+            type="button"
+            aria-label={t.clock.title}
+            onClick={onPickClock}
             className="absolute inset-0 rounded-xl cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-400/70 outline-none"
           />
         </div>

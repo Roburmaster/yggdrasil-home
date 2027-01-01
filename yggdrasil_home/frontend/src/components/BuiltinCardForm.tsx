@@ -1,15 +1,22 @@
 import { useState, type ReactNode } from 'react'
 import { ArrowLeft, Check } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
-import type { BuiltinCardInput, BuiltinCardKind, CardWidth, DashboardCardConfig, KpiItem, MeterLook } from '../types/layout'
+import type { HAEntityState } from '../types/ha'
+import type { BuiltinCardInput, BuiltinCardKind, CardItem, CardWidth, DashboardCardConfig, MeterLook } from '../types/layout'
+import { batterySensors, weatherEntities, weatherFor } from '../utils/clockCard'
 import { looksFor } from '../utils/meterLook'
 
-const KPI_ITEMS: KpiItem[] = ['hour', 'today', 'voltage', 'current', 'cabinet']
+/** What can be left out of a card. */
+const ITEMS: Partial<Record<BuiltinCardKind, CardItem[]>> = {
+  kpi_strip: ['hour', 'today', 'voltage', 'current', 'cabinet'],
+  clock: ['date', 'weather', 'forecast', 'sky', 'battery', 'power'],
+}
 
 interface BuiltinCardFormProps {
   kind: BuiltinCardKind
   /** The usual title of this card. */
   title: string
+  states: Record<string, HAEntityState>
   editing: DashboardCardConfig | null
   initial: { width: CardWidth; look?: MeterLook }
   /** Whether the last 24 hours of the main meter can be shown. */
@@ -21,14 +28,19 @@ interface BuiltinCardFormProps {
 }
 
 /** Choose the type, title, size and content of a built-in card, both when it is added and later. */
-export function BuiltinCardForm({ kind, title, editing, initial, hasPowerSensor, preview, onBack, onSave }: BuiltinCardFormProps) {
+export function BuiltinCardForm({ kind, title, states, editing, initial, hasPowerSensor, preview, onBack, onSave }: BuiltinCardFormProps) {
   const { t } = useLanguage()
   const looks = looksFor(kind, hasPowerSensor)
   const [look, setLook] = useState<MeterLook | undefined>(editing?.look ?? initial.look ?? looks[0])
   const [customTitle, setCustomTitle] = useState(editing?.customTitle ?? '')
   const [width, setWidth] = useState<CardWidth>(initial.width)
-  const [hiddenItems, setHiddenItems] = useState<KpiItem[]>(editing?.hiddenItems ?? [])
-  const names: Record<KpiItem, string> = {
+  const [hiddenItems, setHiddenItems] = useState<CardItem[]>(editing?.hiddenItems ?? [])
+  const [weatherId, setWeatherId] = useState(editing?.weatherId ?? '')
+  const [batteryId, setBatteryId] = useState(editing?.batteryId ?? '')
+  const items = ITEMS[kind] ?? []
+  const nameOf = (id: string) => String(states[id]?.attributes.friendly_name ?? id)
+  const names: Record<CardItem, string> = {
+    ...t.clock.items, power: t.powerNow,
     hour: t.thisHour, today: t.todayUsage, voltage: t.voltage, current: t.current1Phase, cabinet: t.cabinetTemp,
   }
   const input: BuiltinCardInput = {
@@ -37,7 +49,12 @@ export function BuiltinCardForm({ kind, title, editing, initial, hasPowerSensor,
     ...(customTitle.trim() && { customTitle: customTitle.trim() }),
     ...(look && { look }),
     ...(hiddenItems.length > 0 && { hiddenItems }),
+    ...(weatherId && { weatherId }),
+    ...(batteryId && { batteryId }),
   }
+  const select = 'mt-1 w-full min-h-11 rounded-xl bg-slate-950 border border-slate-700 px-3 text-sm text-white focus:outline-none focus:border-cyan-500'
+  // A chosen entity stays in the list, even when Home Assistant does not have it right now.
+  const withChosen = (ids: string[], chosen: string) => (chosen && !ids.includes(chosen) ? [chosen, ...ids] : ids)
   const choice = (active: boolean) =>
     `min-h-11 px-3 py-2 rounded-xl border text-xs font-semibold transition cursor-pointer disabled:opacity-40 disabled:cursor-default ${
       active ? 'bg-cyan-500/20 border-cyan-500/45 text-cyan-100' : 'bg-slate-950 border-slate-700 text-slate-300 hover:text-white hover:border-slate-500'
@@ -81,17 +98,17 @@ export function BuiltinCardForm({ kind, title, editing, initial, hasPowerSensor,
           </div>
         </div>
       </div>
-      {kind === 'kpi_strip' && (
+      {items.length > 0 && (
         <div role="group" aria-label={t.cardForm.show}>
           <span className="text-xs text-slate-400 block mb-1.5">{t.cardForm.show}</span>
           <div className="flex flex-wrap gap-2">
-            {KPI_ITEMS.map(item => {
+            {items.map(item => {
               const shown = !hiddenItems.includes(item)
               return (
                 <button
                   key={item} type="button" aria-pressed={shown}
-                  // At least one number stays.
-                  disabled={shown && hiddenItems.length === KPI_ITEMS.length - 1}
+                  // At least one key figure stays.
+                  disabled={kind === 'kpi_strip' && shown && hiddenItems.length === items.length - 1}
                   onClick={() => setHiddenItems(old => (shown ? [...old, item] : old.filter(other => other !== item)))}
                   className={choice(shown)}
                 >
@@ -100,6 +117,25 @@ export function BuiltinCardForm({ kind, title, editing, initial, hasPowerSensor,
               )
             })}
           </div>
+        </div>
+      )}
+      {kind === 'clock' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="text-xs text-slate-400">
+            {t.clock.weatherFrom}
+            <select value={weatherId} onChange={event => setWeatherId(event.target.value)} className={select}>
+              <option value="">{weatherFor(states) ? t.clock.automatic(nameOf(weatherFor(states))) : t.clock.noWeather}</option>
+              {withChosen(weatherEntities(states).map(entity => entity.entity_id), weatherId).map(id => <option key={id} value={id}>{nameOf(id)}</option>)}
+            </select>
+          </label>
+          <label className="text-xs text-slate-400">
+            {t.clock.batteryFrom}
+            <select value={batteryId} onChange={event => setBatteryId(event.target.value)} className={select}>
+              <option value="">{t.clock.thisDevice}</option>
+              {withChosen(batterySensors(states).map(entity => entity.entity_id), batteryId).map(id => <option key={id} value={id}>{nameOf(id)}</option>)}
+            </select>
+          </label>
+          {!batteryId && !hiddenItems.includes('battery') && <p className="sm:col-span-2 text-xs text-slate-400">{t.clock.batteryHint}</p>}
         </div>
       )}
       <div>

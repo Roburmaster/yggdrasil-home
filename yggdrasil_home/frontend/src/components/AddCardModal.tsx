@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   Activity,
   Award,
+  Clock,
   Cpu,
   Flame,
   Gauge,
@@ -161,6 +162,7 @@ export function AddCardModal({
     { kind: 'effektvakt', title: t.effektvaktTitle, desc: t.panelHeaterTvRoom, defaultWidth: 'half', icon: Flame },
     { kind: 'elvia', title: t.elviaTitle, desc: t.elviaSub, defaultWidth: 'half', icon: Award },
     { kind: 'additional_entities', title: t.additionalTitle, desc: t.additionalSub, defaultWidth: 'half', icon: Cpu },
+    { kind: 'clock', title: t.clock.title, desc: t.clock.desc, defaultWidth: 'half', icon: Clock },
     { kind: 'consumers_mini', title: t.liveFlowTitle, desc: t.topConsumersTitle, defaultWidth: 'full', icon: Sparkles },
   ]
 
@@ -298,6 +300,7 @@ export function AddCardModal({
               key={builtin.kind}
               kind={builtin.kind}
               title={builtin.kind === 'power_throttle' ? t.powerNow : builtinCatalog.find((item) => item.kind === builtin.kind)?.title ?? ''}
+              states={states}
               editing={editing}
               initial={builtin}
               hasPowerSensor={hasPowerSensor}
@@ -312,6 +315,7 @@ export function AddCardModal({
             <div className="flex flex-col gap-5">
             <ShowcaseGallery
               states={states}
+              onPickClock={() => setBuiltin({ kind: 'clock', width: 'half' })}
               onPickCore={() => setBuiltin({ kind: 'power_gauge', width: 'half', look: 'core' })}
               onPick={(style) => {
                 if (style === 'room') return setTab('room')

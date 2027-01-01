@@ -8,6 +8,7 @@ export type BuiltinCardKind =
   | 'elvia'
   | 'additional_entities'
   | 'consumers_mini'
+  | 'clock'
 
 /** Large animated cards, offered next to the standard styles. */
 export type ShowcaseStyle = 'aura' | 'dial' | 'window' | 'turbine' | 'sky' | 'stage' | 'orbit' | 'room'
@@ -18,10 +19,12 @@ export type SensorGraph = 'none' | 'small' | 'large'
 
 export type CardWidth = 'half' | 'full'
 
-/** How a meter is shown: simple arc, living energy core, horizontal throttle, or the last 24 hours as a ring. */
-export type MeterLook = 'arc' | 'core' | 'throttle' | 'day'
+/** How a meter is shown: simple arc, living energy core, horizontal throttle, or the last 24 hours as a ring. A clock has digits or hands. */
+export type MeterLook = 'arc' | 'core' | 'throttle' | 'day' | 'digital' | 'analog'
 
 export type KpiItem = 'hour' | 'today' | 'voltage' | 'current' | 'cabinet'
+export type ClockItem = 'date' | 'weather' | 'forecast' | 'sky' | 'battery' | 'power'
+export type CardItem = KpiItem | ClockItem
 
 /** What can be chosen for a built-in card. */
 export interface BuiltinCardInput {
@@ -30,7 +33,10 @@ export interface BuiltinCardInput {
   customTitle?: string
   /** Missing on cards from before it could be chosen: they keep the look they had. */
   look?: MeterLook
-  hiddenItems?: KpiItem[]
+  hiddenItems?: CardItem[]
+  /** For the clock. Missing: the first weather in the home, and the battery of the device that shows the card. */
+  weatherId?: string
+  batteryId?: string
 }
 
 export interface DashboardCardConfig {
@@ -38,7 +44,10 @@ export interface DashboardCardConfig {
   type: 'builtin' | 'entity'
   builtinKind?: BuiltinCardKind
   look?: MeterLook
-  hiddenItems?: KpiItem[]
+  hiddenItems?: CardItem[]
+  /** For the clock. Missing: the first weather in the home, and the battery of the device that shows the card. */
+  weatherId?: string
+  batteryId?: string
   entityId?: string
   entityStyle?: CustomEntityStyle
   customTitle?: string

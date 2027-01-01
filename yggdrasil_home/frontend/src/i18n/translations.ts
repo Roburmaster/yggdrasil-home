@@ -829,6 +829,13 @@ export const TRANSLATIONS = {
     resetSetupBtn: 'Start veiviser på nytt',
     redetectSensorsBtn: 'Søk etter sensorer på nytt',
     detectedSensorsLabel: 'Tilkoblede sensorer',
+    clock: {
+      title: 'Klokke', desc: 'Klokke med dato, værmelding, batteri på nettbrettet og effekt nå',
+      items: { date: 'Dato', weather: 'Været nå', forecast: 'Værmelding', sky: 'Levende himmel', battery: 'Batteri' },
+      weatherFrom: 'Vær fra', automatic: (name: string) => `Automatisk (${name})`, noWeather: 'Ingen værkilde i Home Assistant',
+      batteryFrom: 'Batteri fra', thisDevice: 'Enheten som viser kortet',
+      batteryHint: 'Hvert nettbrett viser sitt eget batteri. På en PC vises det ikke.', charging: 'Lader',
+    },
     cutNotice: {
       active: 'Effektkutt er på', due: 'Effektkutt starter snart', near: 'Nærmer seg effektkutt',
       held: (names: string) => `Holdes nede nå: ${names}`,
@@ -838,7 +845,7 @@ export const TRANSLATIONS = {
     },
     cardForm: {
       back: 'Tilbake til kortene', show: 'Vis på kortet',
-      looks: { core: 'Energikjerne', arc: 'Enkel bue', throttle: 'Throttle', day: 'Døgnring' },
+      looks: { core: 'Energikjerne', arc: 'Enkel bue', throttle: 'Throttle', day: 'Døgnring', digital: 'Digital', analog: 'Med visere' },
     },
     powerLimit: {
       title: 'Effektgrense', none: 'Ingen grense', own: 'Eget tall',
@@ -2053,6 +2060,13 @@ export const TRANSLATIONS = {
     resetSetupBtn: 'Re-run Setup Wizard',
     redetectSensorsBtn: 'Re-detect sensors',
     detectedSensorsLabel: 'Linked sensors',
+    clock: {
+      title: 'Clock', desc: 'Clock with date, weather forecast, tablet battery and power now',
+      items: { date: 'Date', weather: 'Weather now', forecast: 'Forecast', sky: 'Living sky', battery: 'Battery' },
+      weatherFrom: 'Weather from', automatic: (name: string) => `Automatic (${name})`, noWeather: 'No weather source in Home Assistant',
+      batteryFrom: 'Battery from', thisDevice: 'The device showing the card',
+      batteryHint: 'Each tablet shows its own battery. It is not shown on a computer.', charging: 'Charging',
+    },
     cutNotice: {
       active: 'Peak cut is on', due: 'Peak cut starts soon', near: 'Approaching peak cut',
       held: (names: string) => `Held back now: ${names}`,
@@ -2062,7 +2076,7 @@ export const TRANSLATIONS = {
     },
     cardForm: {
       back: 'Back to the cards', show: 'Show on the card',
-      looks: { core: 'Energy core', arc: 'Simple arc', throttle: 'Throttle', day: '24-hour ring' },
+      looks: { core: 'Energy core', arc: 'Simple arc', throttle: 'Throttle', day: '24-hour ring', digital: 'Digital', analog: 'With hands' },
     },
     powerLimit: {
       title: 'Power limit', none: 'No limit', own: 'Another number',

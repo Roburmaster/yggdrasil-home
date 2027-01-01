@@ -5,6 +5,13 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 
 ---
 
+## v0.1.3-alpha.13 (2027-01-01)
+
+### Added
+- **Clock card:** A large clock with digits or hands, and a face for each theme. Choose what it shows: date, the weather now, a forecast, a living sky, battery and Power Now. Each tablet shows its own battery and whether it is charging, or you can choose a battery sensor from Home Assistant. Find it under **Add Card**.
+
+---
+
 ## v0.1.3-alpha.12 (2027-01-01)
 
 ### Added
