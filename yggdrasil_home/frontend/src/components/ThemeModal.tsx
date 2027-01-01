@@ -7,7 +7,6 @@ import {
   updateThemePart,
   type ThemeBackdrop,
   type ThemeConfig,
-  type ThemeHeaterStyle,
   type ThemeMeterStyle,
   type ThemePalette,
   type ThemePresetId,
@@ -232,12 +231,6 @@ export function ThemeModal({ open, onClose }: ThemeModalProps) {
     ['smooth', t.themeStudio.meters.smooth],
     ['classic', t.themeStudio.meters.classic],
   ]
-  const heaterOptions: readonly (readonly [ThemeHeaterStyle, string])[] = [
-    ['nordic', t.themeStudio.heaters.nordic],
-    ['smooth', t.themeStudio.heaters.smooth],
-    ['scifi', t.themeStudio.heaters.scifi],
-    ['luxury', t.themeStudio.heaters.luxury],
-  ]
 
   return (
     <div
@@ -391,12 +384,6 @@ export function ThemeModal({ open, onClose }: ThemeModalProps) {
                   value={draft.meterStyle}
                   options={meterOptions}
                   onChange={(v) => setDraft((prev) => updateThemePart(prev, 'meterStyle', v))}
-                />
-                <TokenGroup
-                  label={t.themeStudio.heaterStyleLabel}
-                  value={draft.heaterStyle}
-                  options={heaterOptions}
-                  onChange={(v) => setDraft((prev) => updateThemePart(prev, 'heaterStyle', v))}
                 />
 
                 {/* Egen aksentfarge */}

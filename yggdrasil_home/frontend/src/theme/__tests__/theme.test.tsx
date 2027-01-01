@@ -43,6 +43,7 @@ describe('themeConfig presets, custom composer & sanitization', () => {
   it('rejects invalid token values and malformed accent colors safely', () => {
     expect(normalizeThemeConfig(null)).toEqual(DEFAULT_THEME)
     expect(normalizeThemeConfig([])).toEqual(DEFAULT_THEME)
+    expect(normalizeThemeConfig({ preset: 'constructor' })).toEqual(DEFAULT_THEME)
     expect(
       normalizeThemeConfig({
         preset: 'luxury',

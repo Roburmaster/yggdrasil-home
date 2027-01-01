@@ -49,7 +49,7 @@ export function createRecovery(root, storage, graphs, history, now = Date.now) {
         return
       }
       const state = await storage.read()
-      const fields = Object.fromEntries(['floorplan','layout','bindings','lang','userAccess','tabletAccess','powerLimit']
+      const fields = Object.fromEntries(['floorplan','layout','bindings','lang','userAccess','tabletAccess','powerLimit','theme']
         .filter(k => Object.hasOwn(state,k)).map(k => [k,state[k]]))
       const documents = []
       for (const { id } of await graphs.list()) {
@@ -98,12 +98,12 @@ export function createRecovery(root, storage, graphs, history, now = Date.now) {
     }
     // Fail closed if live storage or graphs are currently unreadable/corrupt, then take a pre-restore safety snapshot.
     await graphs.verify()
-    const { userAccess, tabletAccess, powerLimit = EARLIER_POWER_LIMIT } = await storage.read()
+    const { userAccess, tabletAccess, theme, powerLimit = EARLIER_POWER_LIMIT } = await storage.read()
     const safetySnapshot = await save('restore')
     const { fields: snapshotFields = {}, graphs: restoredGraphs = [] } = envelope.data
     // Older snapshots have no access choices. Keep the current ones so that a
-    // restore never silently gives users or tablets more access.
-    const fields = { ...(userAccess && { userAccess }), ...(tabletAccess && { tabletAccess }), ...snapshotFields }
+    // restore never silently gives users or tablets more access. The theme is also kept.
+    const fields = { ...(userAccess && { userAccess }), ...(tabletAccess && { tabletAccess }), ...(theme && { theme }), ...snapshotFields }
     if (Object.keys(fields).length) fields.powerLimit ??= powerLimit
     await storage.reset()
     if (Object.keys(fields).length) {
