@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { GaugeMarker } from './ArcGauge'
 import { Zap } from 'lucide-react'
 import { formatNumberNb } from '../utils/format'
 import { useTheme } from '../theme/ThemeContext'
@@ -21,6 +22,8 @@ export interface PowerThrottleCardProps {
   max: number
   threshold?: number
   thresholdLabel?: string
+  /** More levels to mark on the bar. Those with a name are explained below the scale. */
+  markers?: GaugeMarker[]
   peakValue?: number | null
   peakLabel?: string
   statusPill?: ThrottleStatusPill
@@ -218,6 +221,7 @@ export function PowerThrottleCard({
   max,
   threshold,
   thresholdLabel,
+  markers = [],
   peakValue = null,
   peakLabel,
   statusPill,
@@ -266,6 +270,22 @@ export function PowerThrottleCard({
     peakValue > value + span * 0.015 &&
     peakValue <= effectiveMax
   const peakPct = showPeak ? ((Math.max(min, Math.min(effectiveMax, peakValue)) - min) / span) * 100 : null
+
+  const levels = markers
+    .filter((marker) => marker.value > min && marker.value < effectiveMax)
+    .sort((a, b) => a.value - b.value)
+    .map((marker) => ({ ...marker, pct: ((marker.value - min) / span) * 100 }))
+  // The threshold has its own line and label, so it is only explained here.
+  const extra = levels.filter((marker) => marker.value !== threshold)
+  const levelLines = extra.map((marker) => (
+    <div
+      key={marker.value}
+      aria-hidden="true"
+      data-level={marker.value}
+      className="pointer-events-none absolute -top-1.5 -bottom-1.5 w-[2px] -translate-x-1/2 rounded-full z-10"
+      style={{ left: `${marker.pct}%`, background: marker.color, boxShadow: `0 0 8px ${marker.color}aa` }}
+    />
+  ))
 
   const pillTone = statusPill?.tone ?? resolvedTone
   const pillStyle = PILL_STYLES[pillTone]
@@ -326,7 +346,7 @@ export function PowerThrottleCard({
       </div>
 
       {/* Horisontal segmentert LED-throttle */}
-      <div className={`relative mb-2 ${thresholdPct !== null ? 'mt-7' : 'mt-5'}`}>
+      <div className={`relative mb-2 ${thresholdPct !== null || extra.length > 0 ? 'mt-7' : 'mt-5'}`}>
         {/* Flytende terskel-tag over baren */}
         {thresholdPct !== null && (
           <div
@@ -338,6 +358,20 @@ export function PowerThrottleCard({
             </span>
           </div>
         )}
+
+        {extra.map((marker, i) => {
+          // A label with another level close to its right moves to the left of its line.
+          const next = Math.min(extra[i + 1]?.pct ?? Infinity, thresholdPct !== null && thresholdPct > marker.pct ? thresholdPct : Infinity)
+          return (
+            <span
+              key={marker.value}
+              className="pointer-events-none absolute -top-5 z-20 text-[10px] font-bold tabular-nums whitespace-nowrap"
+              style={{ left: `${marker.pct}%`, color: marker.color, transform: next - marker.pct < 9 ? 'translateX(calc(-100% - 3px))' : 'translateX(-50%)' }}
+            >
+              {marker.label}
+            </span>
+          )
+        })}
 
         {/* Innfelt throttle-spor (tilpasser seg aktivt tema: Segmentert LED / Smooth Modern / Classic Luxury) */}
         {activeMeterStyle === 'smooth' ? (
@@ -372,6 +406,7 @@ export function PowerThrottleCard({
               )}
             </div>
 
+            {levelLines}
             {peakPct !== null && (
               <div
                 title={peakLabel}
@@ -433,6 +468,7 @@ export function PowerThrottleCard({
               )}
             </div>
 
+            {levelLines}
             {peakPct !== null && (
               <div
                 title={peakLabel}
@@ -501,6 +537,7 @@ export function PowerThrottleCard({
             })}
 
             {/* Spøkelsesmarkør for nylig toppforbruk (peak hold) */}
+            {levelLines}
             {peakPct !== null && (
               <div
                 title={peakLabel}
@@ -573,6 +610,17 @@ export function PowerThrottleCard({
           </div>
         </div>
       </div>
+
+      {levels.some((marker) => marker.name) && (
+        <ul className="relative flex flex-wrap gap-x-4 gap-y-1 mb-2 text-[11px] text-slate-300 tabular-nums">
+          {levels.filter((marker) => marker.name).map((marker) => (
+            <li key={marker.value} className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full shrink-0" style={{ background: marker.color }} />
+              {marker.name} <strong className="font-semibold">{marker.label}</strong>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {footer && (
         <div className="relative pt-3 mt-1 border-t border-slate-800/80 text-xs text-slate-300">

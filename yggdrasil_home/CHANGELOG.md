@@ -11,6 +11,8 @@ Home Assistant OS displays this changelog directly in the add-on's **Changelog**
 - **Energy core:** Power Now and Hourly Forecast can be a living energy core that moves faster and glows brighter as the power rises. Numeric sensors can use it too. The simple arc is still there.
 - **Edit every card:** The pencil in **Customize** now works on all cards. Choose the card type (energy core, simple arc, throttle or 24-hour ring), title, width, and which key figures to show. The same choices, with a preview, come up when you add a card.
 - **Drag and drop:** Drag a card to where you want it in **Customize**, with a mouse or a finger. A line shows where it lands.
+- **Peak cut on the meters:** Power Now and Hourly Forecast tell when automations hold devices back, and which ones, for both the peak guard and Smart Load Control. They also warn when the peak guard is about to cut.
+- **Levels on the throttle:** Hourly Forecast shows where a cut ends and starts, and the target, as on the arc gauge, with an explanation below.
 - **Animated cards with pictures:** **Add Card** now opens with the animated cards, shown as they look. Pick one, then the device.
 
 ### Changed
