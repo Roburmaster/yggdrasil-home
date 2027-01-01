@@ -173,7 +173,7 @@ All wide screens share the same layout. If a wall tablet needs its own, make a v
 
 Narrower screens show one column, from the top left of the grid to the bottom right. There you can change the order by dragging the title bar or with the arrows. That order is set again when you move cards on a wide screen.
 
-The pencil edits any card. Power Now and Hourly Forecast can be an energy core, a simple arc or a throttle, and Power Now can also show the last 24 hours as a ring. All cards can have their own title, and the key figures card can leave out numbers you do not need.
+The pencil edits any card. Power Now and Hourly Forecast can be an energy core, a simple arc or a throttle, and Power Now can also show the last 24 hours as a ring. Both can also show the energy used so far this hour: choose **Used this hour**. All cards can have their own title, and the key figures card can leave out numbers you do not need.
 
 **Add Card** starts with the animated cards. Pick one, then the device it should show. New cards are placed at the bottom.
 

@@ -18,7 +18,7 @@ const rgb = (hex: string) => [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i +
 /** The last 24 hours of a sensor as a clock face around a plasma orb that burns with the current value. */
 export function OrbitCard({ entityId, title }: ShowcaseCardProps) {
   const { t, locale } = useLanguage()
-  const { states, nowMs, loadHistory } = useShowcase()
+  const { states, nowMs, loadHistory, extra } = useShowcase()
   const entity = states[entityId]
   const ids = useMemo(() => [entityId], [entityId])
   const history = useSensorHistory(ids, 24, true, loadHistory)
@@ -131,6 +131,7 @@ export function OrbitCard({ entityId, title }: ShowcaseCardProps) {
             ))}
           </dl>
         ) : <p className="text-xs text-slate-400 text-center">{history.failed ? t.sensor.noHistory : history.data ? '' : t.sensor.loading}</p>}
+        {extra && <div className="showcase-panel rounded-xl px-3 py-2.5">{extra}</div>}
         <p className="text-[11px] text-slate-400 text-center @lg:text-left">{t.showcase.orbitHint}</p>
       </Split>
     </Shell>

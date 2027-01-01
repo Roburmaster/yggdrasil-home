@@ -871,7 +871,7 @@ export const TRANSLATIONS = {
       levels: { reset: 'Kutt slutter under', cut: 'Kutt starter over', target: 'Mål' },
     },
     cardForm: {
-      back: 'Tilbake til kortene', show: 'Vis på kortet',
+      back: 'Tilbake til kortene', show: 'Vis på kortet', hourUse: 'Brukt denne timen',
       looks: { core: 'Energikjerne', arc: 'Enkel bue', throttle: 'Throttle', day: 'Døgnring', digital: 'Digital', analog: 'Med visere' },
     },
     powerLimit: {
@@ -2129,7 +2129,7 @@ export const TRANSLATIONS = {
       levels: { reset: 'Cut ends below', cut: 'Cut starts above', target: 'Target' },
     },
     cardForm: {
-      back: 'Back to the cards', show: 'Show on the card',
+      back: 'Back to the cards', show: 'Show on the card', hourUse: 'Used this hour',
       looks: { core: 'Energy core', arc: 'Simple arc', throttle: 'Throttle', day: '24-hour ring', digital: 'Digital', analog: 'With hands' },
     },
     powerLimit: {

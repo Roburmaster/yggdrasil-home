@@ -44,6 +44,7 @@ import { CardTitle } from './components/CardTitle'
 import { LazyClock } from './components/LazyClock'
 import { LazyShowcase } from './components/LazyShowcase'
 import type { ArcGaugeProps } from './components/ArcGauge'
+import { HourUse } from './components/HourUse'
 import { MeterCard } from './components/MeterCard'
 import { lookOf } from './utils/meterLook'
 import { PowerThrottleCard } from './components/PowerThrottleCard'
@@ -491,6 +492,8 @@ export function App() {
       )
     }
 
+    const hourUse = card.showHourUse && <HourUse kwh={hourlyEnergyKwh} locale={locale} />
+
     switch (card.builtinKind) {
       case 'power_gauge':
       case 'power_throttle': {
@@ -501,7 +504,7 @@ export function App() {
               {cutNotice && <div className="mb-2 pr-11">{cutNotice}</div>}
               <LazyShowcase
                 card={{ id: card.id, type: 'entity', entityStyle: 'orbit', entityId: bindings.totalPower, width: card.width, customTitle: card.customTitle || t.powerNow }}
-                context={showcase}
+                context={{ ...showcase, extra: hourUse }}
               />
             </>
           )
@@ -546,6 +549,7 @@ export function App() {
             footer={
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
                 {cutNotice && <div className="w-full mb-1">{cutNotice}</div>}
+                {hourUse}
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
                   {tvRoomPowerW !== null && (
                     <span className="inline-flex items-center gap-1.5 text-slate-300">
@@ -611,6 +615,7 @@ export function App() {
             footer={
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {cutNotice && <div className="w-full mb-1">{cutNotice}</div>}
+                {hourUse}
                 <div className="flex items-center gap-3 tabular-nums">
                   <span className="inline-flex items-center gap-1.5 text-amber-300">
                     <Flame className="w-3.5 h-3.5" />
@@ -661,9 +666,10 @@ export function App() {
                 </span>
               )
             ),
-            footer: (!goals ? <>{cutNotice && <div className="mb-2">{cutNotice}</div>}<span className="text-slate-400">{t.powerLimit.notChosen}</span></> :
+            footer: (!goals ? <>{cutNotice && <div className="mb-2">{cutNotice}</div>}{hourUse && <div className="mb-2">{hourUse}</div>}<span className="text-slate-400">{t.powerLimit.notChosen}</span></> :
               <div className="flex flex-wrap items-center justify-between gap-2 tabular-nums">
                 {cutNotice && <div className="w-full mb-1">{cutNotice}</div>}
+                {hourUse}
                 <span className="text-slate-400">{t.remainingBudgetThisHour(shortNumber(goals.targetKwh))}</span>
                 <span
                   className={`font-semibold ${
