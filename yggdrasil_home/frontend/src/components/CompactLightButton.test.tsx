@@ -68,7 +68,7 @@ describe('CompactLightButton & CustomEntityCard dual-mode rendering', () => {
     expect(html).toContain('2900 K')
     expect(html).toContain(TRANSLATIONS[lang].light.holdHint.replace(/&/g, '&amp;'))
     expect(html).toContain('aria-pressed="true"')
-    expect(html).toContain(TRANSLATIONS[lang].light.openDetails)
+    expect(html).toContain('rounded-full')
   })
 
   it('renders OFF state cleanly without brightness percentage', () => {

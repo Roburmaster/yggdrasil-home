@@ -555,12 +555,14 @@ export function AddCardModal({
                         onChange={(v) => setCompactButton(v === 'button')}
                       />
                     )}
-                    <Choice
-                      label={t.cardWidthLabel}
-                      value={width}
-                      options={[['half', t.widthHalf], ['full', t.widthFull]]}
-                      onChange={setWidth}
-                    />
+                    {!(isLightButtonCapable && compactButton) && (
+                      <Choice
+                        label={t.cardWidthLabel}
+                        value={width}
+                        options={[['half', t.widthHalf], ['full', t.widthFull]]}
+                        onChange={setWidth}
+                      />
+                    )}
                   </div>
 
                   {combinable && (
@@ -614,16 +616,18 @@ export function AddCardModal({
                   {isLightButtonCapable && compactButton && primary && (
                     <div>
                       <span className="text-xs text-slate-400 block mb-1.5">{t.sensor.preview}</span>
-                      <CompactLightButton
-                        card={{ ...input, id: 'preview', type: 'entity' }}
-                        title={customTitle || primary}
-                        entityId={primary}
-                        entity={states[primary]}
-                        showcase={showcase}
-                        busy={false}
-                        preview
-                        onCallService={() => {}}
-                      />
+                      <div className="rounded-xl bg-slate-950/60 border border-slate-800/80 py-4 flex justify-center">
+                        <CompactLightButton
+                          card={{ ...input, id: 'preview', type: 'entity' }}
+                          title={customTitle || primary}
+                          entityId={primary}
+                          entity={states[primary]}
+                          showcase={showcase}
+                          busy={false}
+                          preview
+                          onCallService={() => {}}
+                        />
+                      </div>
                     </div>
                   )}
 
