@@ -56,6 +56,8 @@ export interface DashboardCardConfig {
   extraEntityIds?: string[]
   graph?: SensorGraph
   graphHours?: number
+  /** Compact on/off button for lights: tap toggles, long-press opens a centered detail overlay. */
+  compactButton?: boolean
   width: CardWidth
 }
 

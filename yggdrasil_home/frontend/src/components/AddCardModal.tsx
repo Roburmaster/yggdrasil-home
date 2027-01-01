@@ -25,6 +25,7 @@ import {
 import { lookOf, looksFor } from '../utils/meterLook'
 import { isShowcase, showcaseStyleFor } from '../utils/showcase'
 import { BuiltinCardForm } from './BuiltinCardForm'
+import { CompactLightButton } from './CompactLightButton'
 import { LazyShowcase } from './LazyShowcase'
 import { MeterCard } from './MeterCard'
 import { ShowcaseGallery } from './ShowcaseGallery'
@@ -116,6 +117,7 @@ export function AddCardModal({
   })
   const [gaugeMax, setGaugeMax] = useState(String(editing?.gaugeMax ?? 3000))
   const [width, setWidth] = useState<CardWidth>(editing?.width ?? 'half')
+  const [compactButton, setCompactButton] = useState(Boolean(editing?.compactButton))
   const [graph, setGraph] = useState<SensorGraph>(editing?.graph ?? 'large')
   const [graphHours, setGraphHours] = useState<number>(editing?.graphHours ?? DEFAULT_GRAPH_HOURS)
   const [structure, setStructure] = useState<HAStructureSnapshot | null>(null)
@@ -191,6 +193,7 @@ export function AddCardModal({
     }
     setSelected([e.entity_id])
     setTypedTitle(null)
+    if (!e.entity_id.startsWith('light.')) setCompactButton(false)
     const domain = e.entity_id.split('.')[0] ?? ''
     if (wanted) {
       setEntityStyle(wanted)
@@ -211,12 +214,14 @@ export function AddCardModal({
     else setGaugeMax('10')
   }
 
+  const isLightButtonCapable = primary.startsWith('light.') && (entityStyle === 'toggle' || entityStyle === 'aura')
   const max = Number.parseFloat(gaugeMax)
   const input: EntityCardInput = {
     entityId: primary,
     entityStyle,
     width,
     customTitle: customTitle.trim() || undefined,
+    ...(isLightButtonCapable && compactButton ? { compactButton: true } : {}),
     ...((entityStyle === 'gauge' || entityStyle === 'core' || entityStyle === 'throttle') && max > 0 && { gaugeMax: max }),
     ...(combinable && {
       ...(selected.length > 1 && { extraEntityIds: selected.slice(1) }),
@@ -539,6 +544,17 @@ export function AddCardModal({
                         onChange={setGraphHours}
                       />
                     )}
+                    {isLightButtonCapable && (
+                      <Choice
+                        label={t.light.displayMode}
+                        value={compactButton ? 'button' : 'card'}
+                        options={[
+                          ['card', t.light.displayCard],
+                          ['button', t.light.displayButton],
+                        ]}
+                        onChange={(v) => setCompactButton(v === 'button')}
+                      />
+                    )}
                     <Choice
                       label={t.cardWidthLabel}
                       value={width}
@@ -595,7 +611,23 @@ export function AddCardModal({
                     )
                   })()}
 
-                  {isShowcase(entityStyle) && (
+                  {isLightButtonCapable && compactButton && primary && (
+                    <div>
+                      <span className="text-xs text-slate-400 block mb-1.5">{t.sensor.preview}</span>
+                      <CompactLightButton
+                        card={{ ...input, id: 'preview', type: 'entity' }}
+                        title={customTitle || primary}
+                        entityId={primary}
+                        entity={states[primary]}
+                        showcase={showcase}
+                        busy={false}
+                        preview
+                        onCallService={() => {}}
+                      />
+                    </div>
+                  )}
+
+                  {isShowcase(entityStyle) && !(isLightButtonCapable && compactButton) && (
                     <div>
                       <span className="text-xs text-slate-400 block mb-1.5">{t.sensor.preview}</span>
                       <div inert className="flex">

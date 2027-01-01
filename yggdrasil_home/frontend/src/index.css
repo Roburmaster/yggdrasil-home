@@ -418,3 +418,55 @@
   pointer-events: none;
   filter: drop-shadow(0 18px 30px rgb(0 0 0 / 0.55));
 }
+
+/* Compact light button: long-press progress ring & centered detail overlay */
+@keyframes yggHoldRing {
+  from {
+    stroke-dashoffset: 170;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes yggOverlayFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes yggOverlayPop {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.ygg-hold-ring {
+  animation-name: yggHoldRing;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+.ygg-overlay-fade {
+  animation: yggOverlayFade 160ms ease-out;
+}
+
+.ygg-overlay-pop {
+  animation: yggOverlayPop 210ms cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ygg-hold-ring,
+  .ygg-overlay-fade,
+  .ygg-overlay-pop {
+    animation: none;
+  }
+}
